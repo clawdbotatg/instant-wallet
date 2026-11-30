@@ -276,7 +276,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
           <CopyLink green link={location.href} message="Link copied. Paste it into Safari or Chrome." label="Copy link" />
         )}
         <p className="fine">
-          Passkey signer · DIY hardware wallet · Powered by Safe
+          An Ethereum wallet in seconds that will last forever: no seed phrase, social recovery, backed by Safe.
         </p>
         {/* the app, the extension, and a copy you run yourself (if this site is ever gone, your passkey still opens your wallet there) */}
         {!inApp() && (

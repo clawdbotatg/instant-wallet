@@ -7,6 +7,10 @@ BR='design/brand/'; PUB=sys.argv[1] if len(sys.argv)>1 else 'web/public/'
 WALLET=BR+'source-wallet.jpg'
 DEVICE=BR+'source-device.jpg'
 os.makedirs(PUB+'icons',exist_ok=True)
+def shadow_all(pts,W,H):
+    m=Image.new('L',(W,H),0); p=m.load()
+    for q in pts: p[q]=255
+    return m
 def white_to_alpha(img, tol=246):
     """Background -> alpha via flood fill from the corners (so the white wallet body stays opaque);
     inside the flooded region alpha = 255-min(rgb) (exact un-composite over white) so soft shadows and
@@ -30,7 +34,7 @@ def white_to_alpha(img, tol=246):
     # up each column, then along each row from both sides for the slivers beside the object: a shadow starts
     # pale and gets darker up to the line where the object sits on it, then the object is suddenly lighter (a
     # step within 4 px; the far side of a shadow fades back slowly). A walk with no step that comes out the other
-    # side is all shadow. One that starts dark, or goes on too far, is not shadow.
+    # side is all shadow. One that starts with a sharp edge, gets dark, or goes on too far, is not shadow.
     from PIL import ImageFilter
     px0=rgb.load(); mp0=mn.load()
     def add_shadow(line, reach, stop_at_colour):
@@ -39,7 +43,8 @@ def white_to_alpha(img, tol=246):
         while i<n:
             if fp[line[i]] or not fp[line[i-1]]: i+=1; continue   # the start of each solid run
             start=i; low=mp0[line[i]]; lowi=i; end=None
-            if low>=225:
+            # a shadow starts pale, or carries on smoothly from the shadow next to it; an object's edge is a sharp step darker
+            if low>=225 or all(mp0[line[j]]>=mp0[line[j-1]]-6 for j in range(i,min(i+3,n))):
                 while i<n and not fp[line[i]]:
                     R,G,B=px0[line[i]]; v=mp0[line[i]]
                     if i-start>reach: end=-1; break
@@ -57,11 +62,36 @@ def white_to_alpha(img, tol=246):
         return ImageChops.lighter(flood, global_mask.filter(ImageFilter.MedianFilter(size)))
     found=[]
     for x in range(W): found+=add_shadow([(x,y) for y in range(H-1,-1,-1)],160,True)
+    # A pale flat part of the object passes for shadow going up (the wallet's back cover did). Sideways it does
+    # not: a shadow fades into the background, an object ends in a sharp edge. Drop every row of the find that
+    # ends at the background with a sharp edge.
+    fm=shadow_all(found,W,H); fmp=fm.load(); found=[]
+    for y in range(H):
+        x=0
+        while x<W:
+            if not fmp[x,y]: x+=1; continue
+            x0=x
+            while x<W and fmp[x,y]: x+=1
+            x1=x-1; ok=True
+            if x0>0 and fp[x0-1,y] and mp0[x0-1,y]-mp0[min(x0+3,x1),y]>14: ok=False
+            if x<W and fp[x,y] and mp0[x,y]-mp0[max(x1-3,x0),y]>14: ok=False
+            if ok: found+=[(i,y) for i in range(x0,x1+1)]
+    found_all=list(found)
     flood=merge(found,11); fp=flood.load(); found=[]
     for y in range(H):
         found+=add_shadow([(x,y) for x in range(W)],40,False)
         found+=add_shadow([(x,y) for x in range(W-1,-1,-1)],40,False)
     flood=merge(found,5)
+    # What is left of the shadow is scraps in the corners, where it meets the object on two sides. Round the
+    # solid part's sharp corners off (blur, then cut) and take any pale grey bit that falls outside and touches
+    # what was just removed. The object's own corners are rounder than that and stay.
+    solid=flood.point(lambda v:255-v); opened=solid.filter(ImageFilter.GaussianBlur(8)).point(lambda v:255 if v>105 else 0)
+    near=shadow_all(found_all,W,H).filter(ImageFilter.MaxFilter(21)).load(); op_=opened.load(); fp=flood.load()
+    for y in range(H):
+        for x in range(W):
+            if not fp[x,y] and not op_[x,y] and near[x,y]:
+                R,G,B=px0[x,y]; v=mp0[x,y]
+                if v>=150 and max(R,G,B)-v<=12: fp[x,y]=255
     # grow the flooded region by 2px so the anti-aliased rim gets the soft formula too
     from PIL import ImageFilter
     flood=flood.filter(ImageFilter.MaxFilter(3))
@@ -77,7 +107,15 @@ def white_to_alpha(img, tol=246):
     return out
 def trim(img,pad=0):
     bb=img.split()[3].point(lambda v:255 if v>8 else 0).getbbox()
-    l,t,r,b=bb; return img.crop((max(0,l-pad),max(0,t-pad),min(img.width,r+pad),min(img.height,b+pad)))
+    l,t,r,b=bb; out=img.crop((max(0,l-pad),max(0,t-pad),min(img.width,r+pad),min(img.height,b+pad)))
+    if not pad: return out
+    # fade the last pad pixels to nothing, so a soft shadow that runs off the picture has no hard edge
+    W,H=out.size; ramp=Image.new('L',(W,H),255); rp=ramp.load()
+    for y in range(H):
+        for x in range(W):
+            d=min(x,y,W-1-x,H-1-y)
+            if d<pad: rp[x,y]=255*d//pad
+    out.putalpha(ImageChops.multiply(out.split()[3],ramp)); return out
 def fit(img,size):
     im=img.copy(); im.thumbnail((size,size),Image.LANCZOS); return im
 def on_bg(mark,size,pad_frac,bg=(244,244,241,255)):

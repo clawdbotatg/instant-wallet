@@ -6,6 +6,7 @@ import { upstreamRpc } from "@/lib/rpcServer";
 import { nodeTransport } from "@/lib/torServer";
 import { GAS_BUDGET, GAS_TYPICAL, type Quote, type SendKind } from "@/lib/safe/fee";
 import { RELAY } from "@/lib/safe/describe";
+import { indexerChains } from "@/lib/indexer";
 
 /** The relay's key, chains, and fee quote: shared by /api/safe/relay and drops (lib/drops.ts). */
 
@@ -51,7 +52,9 @@ export const tipFloor = (chainId: number) => TIP_FLOOR[chainId] ?? 0n;
 
 const prices = new Map<string, { v: number; at: number }>();
 const STALE_OK = 10 * 60_000;
-/** The chain's native coin in dollars (ETH, POL, BNB, …): Coinbase for ETH as before, Alchemy's prices for the rest. */
+/** The chain's native coin in dollars (ETH, POL, BNB, …): your own indexer where it reads the network (a copy on your
+ * own computer: the price from the chain, through your node; 11-30, the review screen of a send said "No external
+ * traffic: api.coinbase.com" and had no fee), else Coinbase for ETH as before, Alchemy's prices for the rest. */
 export async function nativeUsd(chainId: number): Promise<number> {
   const info = chainById(chainId)!;
   if (info.nativeIsUsdc) return 1;
@@ -61,7 +64,11 @@ export async function nativeUsd(chainId: number): Promise<number> {
   try {
     let v: number;
     const opts = { cache: "no-store" as const, signal: AbortSignal.timeout(4000) };
-    if (sym === "ETH") {
+    const own = (await indexerChains()).has(chainId)
+      ? Number((await fetch(`${process.env.INDEXER_URL}/prices?chain=${chainId}`, opts).then(r => (r.ok ? r.json() : null)).catch(() => null))?.eth)
+      : 0;
+    if (own > 0) v = own;
+    else if (sym === "ETH") {
       const j = await fetch("https://api.coinbase.com/v2/prices/ETH-USD/spot", opts).then(r => r.json());
       v = Number(j?.data?.amount);
       if (!(v > 100)) throw new Error("no ETH price");

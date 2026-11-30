@@ -24,7 +24,14 @@ export const dynamic = "force-dynamic";
  * indexer (clawdbotatg/iw-indexer) for the networks it reads, from your node.
  */
 export async function GET(req: NextRequest) {
-  if (await tooMany(req, "portfolio", 600, 3600)) return Response.json({ error: "Too many. Wait a bit." }, { status: 429 }); // paid reads, per IP (audit 11-13, IW-6)
+  // &only=1,8453: just these networks (the page's 5 s round asks the ones the wallet holds coins on, and all of them
+  // every 30 s: one read of all 14 is about 30 Alchemy calls, and every open Home made one every 3 s). The rest
+  // come back as `late`: not read, the page keeps their rows.
+  const onlyQ = req.nextUrl.searchParams.get("only");
+  const only = onlyQ === null ? null : new Set(onlyQ.split(",").map(Number).filter(n => Number.isInteger(n) && n > 0));
+  // paid reads, per IP (audit 11-13, IW-6), counted per network read: 20,000 an hour is about 7 open pages on one
+  // Wi-Fi (600 reads of everything an hour was less than one page)
+  if (await tooMany(req, "portfolio-nets", 20_000, 3600, only ? Math.min(only.size, ALL_CHAINS.length) || 1 : ALL_CHAINS.length)) return Response.json({ error: "Too many. Wait a bit." }, { status: 429 });
   const a = req.nextUrl.searchParams.get("address");
   if (!a || !isAddress(a)) return NextResponse.json({ error: "address required" }, { status: 400 });
   const wallet = getAddress(a);
@@ -44,7 +51,7 @@ export async function GET(req: NextRequest) {
   const CHAINS = shut ? ALL_CHAINS.filter(c => shut.nodes[c.id]) : ALL_CHAINS;
   const fromIx = ix.size ? indexerAssets(wallet) : null;
   const one = (id: number) => (ix.has(id) ? fromIx!.then(l => l!.filter(x => x.chainId === id)).catch(() => chainAssets(id, wallet, scan)) : chainAssets(id, wallet, scan));
-  const work = CHAINS.map(c => one(c.id).catch((): Asset[] | null => LATE));
+  const work = CHAINS.map(c => (only && !only.has(c.id) ? Promise.resolve(LATE) : one(c.id).catch((): Asset[] | null => LATE)));
   after(Promise.allSettled(work));
   const perChain = await Promise.all(work.map(w => Promise.race([w, timer()])));
   const late = CHAINS.filter((_, i) => perChain[i] === LATE).map(c => c.id);

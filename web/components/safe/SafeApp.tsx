@@ -230,12 +230,26 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   const wantScan = useRef(false);
   // the coins Home draws (not hidden, not a position's receipt): the ones this browser proves (lib/safe/proven.ts)
   const drawn = useRef<(a: Asset) => boolean>(() => true);
-  const loadBalance = useCallback(async (scan?: boolean) => {
+  // Every network is read every 30 s (ALL_MS), and at once when the page opens, comes back, is pulled, is touched
+  // after sitting idle, a tx of ours lands or the receive code is up. The rounds in between read only the networks
+  // the wallet holds coins on (Austin 11-30). The real limit: Alchemy's calls a second on our key; one read of all 14
+  // networks is about 30 calls, and every open Home made one every 3 s. Flags, like wantScan.
+  const wantAll = useRef(true);
+  const lastAll = useRef(0);
+  const heldOn = useRef<number[]>([]);
+  const loadBalance = useCallback(async (scan?: boolean, all?: boolean) => {
     if (scan) wantScan.current = true;
+    if (scan || all) wantAll.current = true;
     if (!account || busy.current) return;
+    const full = wantAll.current || Date.now() < fastUntil.current || Date.now() - lastAll.current >= ALL_MS;
+    if (!full && !heldOn.current.length) return; // holds nothing anywhere: the 30 s read of everything is the only one
     busy.current = true;
-    const ask = wantScan.current ? "&scan=1" : "";
+    const ask = (wantScan.current ? "&scan=1" : "") + (full ? "" : `&only=${heldOn.current.join(",")}`);
     wantScan.current = false;
+    if (full) {
+      wantAll.current = false;
+      lastAll.current = Date.now();
+    }
     // a timeout: iOS can freeze a fetch while the app is in the background (e.g. sending from Rainbow) and never settle
     // it, which held `busy` forever and stopped every later balance read
     const p = await fetch(`/api/portfolio?address=${account.address}${ask}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) })
@@ -248,13 +262,15 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       see(account.address, (p.assets as Asset[]).filter(a => drawn.current(a)), p.late);
       setPortfolio(prev => {
         const m = keepLate(p, prev);
-        // nothing changed: keep the same object, so Home doesn't draw itself again every 3 s
-        if (prev && same(m, prev)) return prev;
+        heldOn.current = [...new Set(m.assets.filter(x => x.balance !== "0").map(x => x.chainId))];
+        // nothing changed: keep the same object, so Home doesn't draw itself again every round
+        // (which networks this round read is not a change)
+        if (prev && same({ ...m, late: 0 }, { ...prev, late: 0 })) return prev;
         savePortfolio(account.address, m);
         return m;
       });
       setFresh(true);
-    }
+    } else if (full) wantAll.current = true; // it didn't land: the next round reads everything again
   }, [account]);
   const stAsked = useRef(0);
   const stShown = useRef(0);
@@ -316,7 +332,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     setPortfolio(loadPortfolio(account.address));
     setFresh(false);
     refresh();
-    // balance every 3 s (every second while the receive code is up, its first 3 minutes: someone is paying you now),
+    // balance every 5 s on the networks the wallet holds coins on, every 30 s on all of them (every second while the receive code is up, its first 3 minutes: someone is paying you now),
     // keys every 12 s (a chain the wallet isn't on: every fifth time); nothing while the tab is hidden.
     // Left alone on Home for a minute (no touch, key or scroll, nothing open, nothing on its way): balance every 10 s,
     // keys once a minute. The first touch reads both at once and it's quick again.
@@ -328,13 +344,13 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       const was = idle();
       touched = Date.now();
       if (was && !document.hidden) {
-        loadBalance();
+        loadBalance(false, true);
         loadStates(true);
       }
     };
     const TOUCH = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
     TOUCH.forEach(e => window.addEventListener(e, touch, { passive: true, capture: true }));
-    const b = setInterval(() => document.hidden || ((Date.now() < fastUntil.current || ++n % (idle() ? 10 : 3) === 0) && loadBalance()), 1_000);
+    const b = setInterval(() => document.hidden || ((Date.now() < fastUntil.current || ++n % (idle() ? 10 : 5) === 0) && loadBalance()), 1_000);
     const k = setInterval(() => document.hidden || (++q % 5 !== 0 && idle()) || loadStates(q % 5 !== 0), 12_000);
     // back from another app: read now, don't wait for the next tick; and a newer deploy loads itself (a phone left
     // open ran old code for hours: nothing else ever reloads it), only on Home with nothing open or being sent
@@ -867,6 +883,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
 }
 
 // name in the address bar → the wallet of this browser's it opened (so a reload shows it at once)
+const ALL_MS = 30_000; // every network is read this often; in between, only the ones with coins (loadBalance)
 const URL_NAMES = "iws.urlNames";
 function urlNames(): Record<string, string> {
   try {

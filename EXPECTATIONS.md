@@ -158,7 +158,12 @@ Button sizes (11-11):
 - A slow read needs a real limit: one that was checked, named in a comment next to the number. Never a slow
   number picked just in case (11-12: Home re-read its waiting transactions every 5 minutes, to save a quota it
   never touched).
-- The real limits today: Safe's service (a quota shared with wedgie.dev), Zerion (positions), LI.FI (swap
+- Home's balance (11-30): every 5 seconds on the networks the wallet holds coins on, every 30 seconds on all of
+  them. All of them at once on a reload, back to the tab, a pull, the first touch after sitting idle, a
+  transaction of yours landing, and every second while the receive code is up. So money sent to a network you hold
+  nothing on shows within 30 seconds, at once on a reload. The limit: Alchemy's calls a second on our key (one read
+  of all 14 networks is about 30 calls; every open Home made one every 3 seconds).
+- The real limits today: Alchemy (calls a second on our key), Safe's service (a quota shared with wedgie.dev), Zerion (positions), LI.FI (swap
   prices, no key).
 
 `node web/tools/same-check.mjs` fails on a list re-read slower than every 30 seconds.

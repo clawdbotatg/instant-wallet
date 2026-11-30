@@ -19,7 +19,11 @@ export type Portfolio = { totalUsd: number | null; assets: Asset[]; late?: numbe
 export function keepLate(next: Portfolio, prev: Portfolio | null): Portfolio {
   if (!next.late?.length || !prev) return next;
   const kept = prev.assets.filter(a => next.late!.includes(a.chainId));
-  const assets = [...next.assets, ...kept].sort((x, y) => (y.usd ?? -1) - (x.usd ?? -1));
+  // the server's own order (dollars, then amount), and rows that tie stay where they were: Home asks for a few
+  // networks at a time most rounds, and equal rows must not swap places between one read and the next
+  const k = (a: Asset) => `${a.chainId}:${a.asset.toLowerCase()}`;
+  const was = new Map(prev.assets.map((a, i) => [k(a), i]));
+  const assets = [...next.assets, ...kept].sort((x, y) => (y.usd ?? -1) - (x.usd ?? -1) || Number(y.formatted) - Number(x.formatted) || (was.get(k(x)) ?? 1e9) - (was.get(k(y)) ?? 1e9));
   return { totalUsd: (next.totalUsd ?? 0) + kept.reduce((t, a) => t + (a.usd ?? 0), 0), assets, late: next.late };
 }
 

@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { inApp } from "@/lib/install";
 import { Badges } from "../Install";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Address, getAddress, isAddress } from "viem";
 import { CHAINS, publicClient } from "@/lib/chains";
 import { type Candidate, confirmKey, createPasskey, recoverKeys, walletAppBrowser, webauthnAvailable } from "@/lib/passkey";
@@ -138,7 +138,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
     }
   }
 
-  async function login() {
+  async function login(quiet = false) {
     setBusy("login");
     setError(null);
     try {
@@ -146,12 +146,24 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
       if ("confirm" in r) setConfirm(r.confirm); // the user says yes or no
       else onReady(r.account);
     } catch (e: any) {
-      setError(friendly(e));
+      if (!quiet) setError(friendly(e)); // a prompt nobody asked for, closed: just the welcome page
     } finally {
       setBusy(null);
       setReading(false);
     }
   }
+
+  // Opened by the browser extension (its window is /?ext=1) with no wallet in this browser: the passkey prompt at
+  // once, the same as a tap on Select existing passkey (Austin 11-30: the extension's button showed this page).
+  // The mark comes off the address first, so a reload or a sign out doesn't ask again.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("ext")) return;
+    q.delete("ext");
+    window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : "") + window.location.hash);
+    if (!initialConfirm && webauthnAvailable()) login(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function recover() {
     if (!wallet) return setError("Paste the wallet's address or name.");
@@ -270,7 +282,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
             <button className="btn btn-green wide" onClick={create} disabled={!!busy}>
               {busy === "create" ? "Making your wallet…" : "Create wallet"}
             </button>
-            <button className="btn btn-dark wide" onClick={login} disabled={!!busy}>
+            <button className="btn btn-dark wide" onClick={() => login()} disabled={!!busy}>
               {busy === "login" ? "Opening…" : "Select existing passkey"}
             </button>
             {/* a wait of 5 s or more gets a bar (EXPECTATIONS #2): an empty wallet hears from every network first */}

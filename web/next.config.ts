@@ -30,6 +30,10 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source: "/safe", destination: "/", permanent: false },
+      // one page for the app and the extension; the other guesses land on it
+      { source: "/app", destination: "/install", permanent: false },
+      { source: "/get", destination: "/install", permanent: false },
+      { source: "/download", destination: "/install", permanent: false },
       { source: "/safe/paper", destination: "/paper", permanent: false },
       { source: "/safe/recover", destination: "/recover", permanent: false },
     ];

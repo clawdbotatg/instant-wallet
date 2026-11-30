@@ -18,7 +18,9 @@ export default function Page() {
           hardware signer or more people, and pick how many must sign. Every transaction is shown in plain words before you sign.
         </p>
         <ul>
+          <li><a href="/install">Install Instant Wallet</a></li>
           <li><a href="https://apps.apple.com/app/id6820719211">Instant Wallet for iPhone on the App Store</a></li>
+          <li><a href="https://chromewebstore.google.com/detail/instant-wallet/pbdhealfpnimcjjipgfhdplmecogkhdg">Instant Wallet for Chrome on the Chrome Web Store</a></li>
           <li><a href="https://wedgie.dev">wedgie: the open-source DIY Ethereum hardware wallet</a></li>
           <li><a href="https://github.com/clawdbotatg/instant-wallet">Source on GitHub</a></li>
           <li><a href="/privacy">Privacy</a></li>

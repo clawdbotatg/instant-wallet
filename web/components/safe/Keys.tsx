@@ -1,5 +1,6 @@
 "use client";
 
+import { inApp } from "@/lib/install";
 import { recoveryChecked } from "./RecoveryAlert";
 import { RpcSetting } from "./RpcSetting";
 import { LocalRelay } from "./LocalRelay";
@@ -931,6 +932,12 @@ export function Keys({
 
       <LocalRelay />
       <LocalOff />
+
+      {!inApp() && (
+        <a className="btn wide" href="/install">
+          Install the app or extension
+        </a>
+      )}
 
       {/* the whole wallet on your own computer, if this site is ever gone: README "Run it fully local" */}
       <a

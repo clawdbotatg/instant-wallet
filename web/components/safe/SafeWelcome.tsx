@@ -278,11 +278,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
         )}
         <p className="fine">
           An Ethereum wallet in seconds that will last forever:
-          {["No seed phrase", "Social recovery", "Backed by Safe"].map((t) => (
-            <span key={t} style={{ display: "block" }}>
-              • {t}
-            </span>
-          ))}
+          <span style={{ display: "block" }}>No seed phrase · Social recovery · Backed by Safe</span>
         </p>
         {/* the app, the extension, and a copy you run yourself (if this site is ever gone, your passkey still opens your wallet there) */}
         {!inApp() && <Badges />}

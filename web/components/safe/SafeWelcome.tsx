@@ -264,7 +264,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
               Watch a wallet
             </button>
             {/* red: it swaps out the wallet's signers (EXPECTATIONS #2, Button colors) */}
-            <button className="pill stop" style={{ justifySelf: "center" }} onClick={() => setRecovering(true)}>
+            <button className="btn btn-red wide" onClick={() => setRecovering(true)} disabled={!!busy}>
               Recover a wallet
             </button>
           </div>

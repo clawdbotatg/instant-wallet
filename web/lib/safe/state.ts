@@ -395,19 +395,45 @@ export const signersKey = (s: { owners: Address[]; threshold: number }) => `${s.
  * balance and Settings' copy buttons (Austin 11-15/16). Only networks with coins on them; `safeOnly` (a watched
  * address): only where it is a Safe on chain, so a plain or 7702 account has none.
  */
-export function signerGroups(states: ChainState[], assets: { chainId: number; usd?: number | null }[], safeOnly = false): ChainState[][] {
+export function signerGroups<T extends SignerRow>(states: T[], assets: { chainId: number; usd?: number | null }[], safeOnly = false): T[][] {
   const usdOn = (id: number) => assets.filter(a => a.chainId === id).reduce((t, a) => t + (a.usd ?? 0), 0);
-  const sum = (l: ChainState[]) => l.reduce((t, s) => t + usdOn(s.chainId), 0);
-  const g: Record<string, ChainState[]> = {};
+  const sum = (l: T[]) => l.reduce((t, s) => t + usdOn(s.chainId), 0);
+  const g: Record<string, T[]> = {};
   for (const s of states) if (assets.some(a => a.chainId === s.chainId) && (!safeOnly || s.deployed)) (g[signersKey(s)] ??= []).push(s);
   return Object.values(g)
     .map(l => l.sort((a, b) => usdOn(b.chainId) - usdOn(a.chainId)))
     .sort((a, b) => sum(b) - sum(a));
 }
 
-/** Every chain's state; `skip` leaves chains out (the caller keeps what it knew of them). */
-export async function readAll(a: SafeAccount, skip?: Set<number>): Promise<ChainState[]> {
-  return Promise.all(CHAINS.filter(c => !skip?.has(c.id)).map(c => readChain(c.id, a).catch(() => null))).then(r => r.filter((x): x is ChainState => !!x));
+/** What Home's signers row needs of a network: kept from the last open, so the row is there at once. */
+export type SignerRow = Pick<ChainState, "chainId" | "owners" | "threshold" | "deployed">;
+const ROW = (a: Address) => `iws.signers.${a.toLowerCase()}`;
+export function loadSignerRow(a: Address): SignerRow[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(ROW(a)) || "[]");
+    return Array.isArray(l) ? l.filter(x => typeof x?.chainId === "number" && Array.isArray(x.owners) && typeof x.threshold === "number") : [];
+  } catch {
+    return [];
+  }
+}
+export function saveSignerRow(a: Address, states: SignerRow[]) {
+  try {
+    localStorage.setItem(ROW(a), JSON.stringify(states.map(({ chainId, owners, threshold, deployed }) => ({ chainId, owners, threshold, deployed }))));
+  } catch {}
+}
+
+/**
+ * Every chain's state; `skip` leaves chains out (the caller keeps what it knew of them). `onEach` gets each network
+ * the moment it is read: one slow network (a node over Tor: 12 s cold, measured 11-30) never holds up the others.
+ */
+export async function readAll(a: SafeAccount, skip?: Set<number>, onEach?: (s: ChainState) => void): Promise<ChainState[]> {
+  return Promise.all(
+    CHAINS.filter(c => !skip?.has(c.id)).map(c =>
+      readChain(c.id, a)
+        .then(s => (s && onEach?.(s), s))
+        .catch(() => null),
+    ),
+  ).then(r => r.filter((x): x is ChainState => !!x));
 }
 
 /** SafeWebAuthnSignerProxy's runtime size (the burner and both wedgie slots; checked on a Base fork 2026-10-06). */

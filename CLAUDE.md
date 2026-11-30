@@ -12,3 +12,9 @@ EXPECTATIONS.md #2 and to that check in the same change, then fix every place it
 is "mountain man": as CROPS as possible, on by default, whatever it costs. instantwallet.io and the app are "finance
 bro": very smooth, no added waits or node calls. A setting that trades one for the other takes its default from
 `web/lib/mode.ts`, never `isLocal()`.
+
+## What to show first (Austin, 11-30)
+
+Any picture or blurb of Instant Wallet (store screenshots, share cards, a README top) leads with the wallet itself and
+these points: fast (a wallet in seconds), clean, no seed phrase, social recovery, backed by Safe. The model is the share
+card, `web/public/og4.png`. Never lead with another site's page.

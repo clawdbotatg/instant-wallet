@@ -25,6 +25,43 @@ def white_to_alpha(img, tol=246):
         for nx,ny in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)):
             if 0<=nx<W and 0<=ny<H and fp[nx,ny]==0 and bp[nx,ny]:
                 fp[nx,ny]=255; q.append((nx,ny))
+    # The cast shadow is darker than tol, so the flood stops at its rim and it stayed a solid pale blob
+    # (Austin 11-30: a white spot under the logo). Add it to the flooded region. Walk in from the flooded edge,
+    # up each column, then along each row from both sides for the slivers beside the object: a shadow starts
+    # pale and gets darker up to the line where the object sits on it, then the object is suddenly lighter (a
+    # step within 4 px; the far side of a shadow fades back slowly). A walk with no step that comes out the other
+    # side is all shadow. One that starts dark, or goes on too far, is not shadow.
+    from PIL import ImageFilter
+    px0=rgb.load(); mp0=mn.load()
+    def add_shadow(line, reach, stop_at_colour):
+        # line: the pixels of one column or row, in walking order. Returns the pixels that are shadow.
+        got=[]; i=1; n=len(line)
+        while i<n:
+            if fp[line[i]] or not fp[line[i-1]]: i+=1; continue   # the start of each solid run
+            start=i; low=mp0[line[i]]; lowi=i; end=None
+            if low>=225:
+                while i<n and not fp[line[i]]:
+                    R,G,B=px0[line[i]]; v=mp0[line[i]]
+                    if i-start>reach: end=-1; break
+                    if max(R,G,B)-v>12 or v<120: end=i-1 if stop_at_colour else -1; break   # something coloured or dark
+                    if v<low: low=v; lowi=i
+                    if i-4>=start and v>=mp0[line[i-4]]+8: end=lowi; break
+                    i+=1
+                if end is None: end=i-1
+                if end!=-1: got+=line[start:end+1]
+            while i<n and not fp[line[i]]: i+=1   # on past the rest of this run
+        return got
+    def merge(found, size):
+        global_mask=Image.new('L',(W,H),0); gp=global_mask.load()
+        for p in found: gp[p]=255
+        return ImageChops.lighter(flood, global_mask.filter(ImageFilter.MedianFilter(size)))
+    found=[]
+    for x in range(W): found+=add_shadow([(x,y) for y in range(H-1,-1,-1)],160,True)
+    flood=merge(found,11); fp=flood.load(); found=[]
+    for y in range(H):
+        found+=add_shadow([(x,y) for x in range(W)],40,False)
+        found+=add_shadow([(x,y) for x in range(W-1,-1,-1)],40,False)
+    flood=merge(found,5)
     # grow the flooded region by 2px so the anti-aliased rim gets the soft formula too
     from PIL import ImageFilter
     flood=flood.filter(ImageFilter.MaxFilter(3))

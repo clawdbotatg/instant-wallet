@@ -3,6 +3,11 @@
 A wallet you make in seconds with Face ID. No seed phrase. Live at https://instantwallet.io
 (and at https://xdai.io, the old Burner Wallet's address).
 
+<a href="https://apps.apple.com/app/id6820719211"><img src="web/public/brand/app-store.svg" alt="Download on the App Store" height="40"></a>
+<a href="https://chromewebstore.google.com/detail/instant-wallet/pbdhealfpnimcjjipgfhdplmecogkhdg"><img src="web/public/brand/chrome-web-store.png" alt="Available in the Chrome Web Store" height="40"></a>
+
+Or [run it on your own computer](#run-it-fully-local-if-instantwalletio-is-gone). All three: https://instantwallet.io/install
+
 - Your wallet is a Gnosis Safe. Your phone's passkey is its first signer.
 - Same address on 14 networks. The list: `docs/NETWORKS.md`.
 - Our relay sends your transactions. The fee comes out of the wallet, in USDC or the network's coin.

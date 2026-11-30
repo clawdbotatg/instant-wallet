@@ -1,7 +1,7 @@
 import { APP_STORE, CHROME_STORE, RUN_LOCAL } from "@/lib/install";
 
 /** /install: every way to get Instant Wallet, in the welcome page's colors (Austin 11-30): the iPhone app green, the
- * extension dark gray, this browser white, Run it locally the small red one. The same on every device. */
+ * extension dark gray, this browser white, Run it locally red. The same on every device. */
 export function Install() {
   const out = { target: "_blank", rel: "noopener noreferrer" };
   return (
@@ -21,7 +21,7 @@ export function Install() {
           <a className="btn wide" href="/">
             Open in this browser
           </a>
-          <a className="pill stop" style={{ justifySelf: "center" }} href={RUN_LOCAL} {...out}>
+          <a className="btn btn-red wide" href={RUN_LOCAL} {...out}>
             Run it locally ↗
           </a>
         </div>

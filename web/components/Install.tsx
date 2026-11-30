@@ -1,17 +1,9 @@
-"use client";
-import { useEffect, useState } from "react";
-import { APP_STORE, CHROME_STORE, RUN_LOCAL, installFor } from "@/lib/install";
+import { APP_STORE, CHROME_STORE, RUN_LOCAL } from "@/lib/install";
 
-/** /install: every way to get Instant Wallet. Green is the one for this device; with none, opening the wallet is. */
+/** /install: every way to get Instant Wallet, in the welcome page's colors (Austin 11-30): the iPhone app green, the
+ * extension dark gray, this browser white, Run it locally the small red one. The same on every device. */
 export function Install() {
-  const [fits, setFits] = useState<ReturnType<typeof installFor>>(null);
-  const [known, setKnown] = useState(false);
-  useEffect(() => (setFits(installFor()), setKnown(true)), []);
   const out = { target: "_blank", rel: "noopener noreferrer" };
-  const rows = [
-    { id: "iphone", href: APP_STORE, label: "iPhone app" },
-    { id: "extension", href: CHROME_STORE, label: "Chrome extension" },
-  ].sort((a, b) => Number(b.id === fits) - Number(a.id === fits));
   return (
     <div className="app">
       <div className="welcome">
@@ -20,16 +12,17 @@ export function Install() {
           <h1>Install</h1>
         </div>
         <div className="stack">
-          {rows.map((r) => (
-            <a key={r.id} className={`btn wide ${r.id === fits ? "btn-green" : ""}`} href={r.href} {...out}>
-              {r.label} ↗
-            </a>
-          ))}
-          <a className="btn wide" href={RUN_LOCAL} {...out}>
-            Run it on your own computer ↗
+          <a className="btn btn-green wide" href={APP_STORE} {...out}>
+            iPhone app ↗
           </a>
-          <a className={`btn wide ${known && !fits ? "btn-green" : ""}`} href="/">
+          <a className="btn btn-dark wide" href={CHROME_STORE} {...out}>
+            Chrome extension ↗
+          </a>
+          <a className="btn wide" href="/">
             Open in this browser
+          </a>
+          <a className="pill stop" style={{ justifySelf: "center" }} href={RUN_LOCAL} {...out}>
+            Run it locally ↗
           </a>
         </div>
         <p className="fine">The extension connects sites on your computer to your wallet. It holds no keys.</p>

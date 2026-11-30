@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import { APP_STORE, CHROME_STORE, RUN_LOCAL } from "@/lib/install";
 
 /** /install: every way to get Instant Wallet, in the welcome page's colors (Austin 11-30): the iPhone app green, the
@@ -27,6 +28,31 @@ export function Install() {
         </div>
         <p className="fine">The extension connects sites on your computer to your wallet. It holds no keys.</p>
       </div>
+    </div>
+  );
+}
+
+/** The stores' own badges, each straight to its page, and one of ours for a copy on your own computer (Austin 11-30:
+ * people know a badge goes right to the store). The artwork is the stores', unchanged, served from here. */
+export function Badges() {
+  const out = { target: "_blank", rel: "noopener noreferrer" };
+  const h = 40;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+      <a href={APP_STORE} {...out} style={{ lineHeight: 0 }}>
+        <img src="/brand/app-store.svg" alt="Download on the App Store" height={h} />
+      </a>
+      <a href={CHROME_STORE} {...out} style={{ lineHeight: 0 }}>
+        <img src="/brand/chrome-web-store.png" alt="Available in the Chrome Web Store" height={h} />
+      </a>
+      <a href={RUN_LOCAL} {...out} style={{ lineHeight: 0 }} aria-label="Open source: run it locally">
+        <svg height={h} viewBox="0 0 124 40" role="img">
+          <rect x=".5" y=".5" width="123" height="39" rx="6.5" fill="#000" stroke="#a6a6a6" />
+          <path d="M10 13l7 7-7 7M20 28h9" fill="none" stroke="#3ad15f" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <text x="37" y="15.5" fill="#fff" fontSize="8.5" fontWeight="500">Open source</text>
+          <text x="37" y="30" fill="#fff" fontSize="14.5" fontWeight="600" letterSpacing="-.3">Run it locally</text>
+        </svg>
+      </a>
     </div>
   );
 }

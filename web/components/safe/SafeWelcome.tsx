@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { inApp } from "@/lib/install";
+import { Badges } from "../Install";
 import { useState } from "react";
 import { type Address, getAddress, isAddress } from "viem";
 import { CHAINS, publicClient } from "@/lib/chains";
@@ -284,11 +285,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
           ))}
         </p>
         {/* the app, the extension, and a copy you run yourself (if this site is ever gone, your passkey still opens your wallet there) */}
-        {!inApp() && (
-          <a className="fine" href="/install">
-            Install the app or extension
-          </a>
-        )}
+        {!inApp() && <Badges />}
       </div>
     </div>
   );

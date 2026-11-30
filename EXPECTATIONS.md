@@ -163,6 +163,9 @@ Button sizes (11-11):
   transaction of yours landing, and every second while the receive code is up. So money sent to a network you hold
   nothing on shows within 30 seconds, at once on a reload. The limit: Alchemy's calls a second on our key (one read
   of all 14 networks is about 30 calls; every open Home made one every 3 seconds).
+- When something outside is the slow part, a yellow pill at the top names it (11-30): "Slow internet…", "Slow node…"
+  for your own node, "Slow node (Tor)…" for a .onion. A node over Tor is never a default: only an address typed
+  into Settings → Your node, and saving one says "Much slower." `components/NetBar.tsx`, `lib/slow.ts`.
 - The real limits today: Alchemy (calls a second on our key), Safe's service (a quota shared with wedgie.dev), Zerion (positions), LI.FI (swap
   prices, no key).
 

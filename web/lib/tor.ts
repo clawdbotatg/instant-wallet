@@ -1,5 +1,6 @@
 import type { AnonRpcWorker } from "@anon-rpc/browser-harness";
 import { NODE_HEADER, isLocal } from "./local";
+import { NODE_MS, began } from "./slow";
 
 /**
  * Your node over Tor (docs/ANON-RPC.md). A node address whose host ends in .onion (Settings → Your node) is reached
@@ -88,8 +89,10 @@ export const torFetch =
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (!isOnion(url)) return fetch(input, init);
     // a copy on your own computer: its server reaches Tor directly (app/api/local/tor), no gateway, no Tor here
+    // the yellow pill says "Slow node (Tor)…" while a read waits: its turn, Tor's start and the answer all count
+    const done = began("tor", NODE_MS);
     if (isLocal())
-      return fetch(`${location.origin}/api/local/tor`, { ...init, method: "POST", headers: { "content-type": "application/json", [NODE_HEADER]: url } });
+      return fetch(`${location.origin}/api/local/tor`, { ...init, method: "POST", headers: { "content-type": "application/json", [NODE_HEADER]: url } }).finally(done);
     await slot();
     try {
       const w = await tor();
@@ -100,5 +103,6 @@ export const torFetch =
       return r;
     } finally {
       free();
+      done();
     }
   };

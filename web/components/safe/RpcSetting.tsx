@@ -43,7 +43,7 @@ export function RpcSetting({ chainId, toast }: { chainId: number; toast: (m: str
         .getChainId()
         .catch(() => null);
       setBusy(false);
-      if (id === chainId) return toast(`Using your node on ${name} over Tor`);
+      if (id === chainId) return toast(`Using your node on ${name} over Tor. Much slower.`);
       setOwnRpc(chainId, prev ?? null);
       return toast(id === null ? "No answer over Tor. Check the address." : `That isn't ${name}`);
     }

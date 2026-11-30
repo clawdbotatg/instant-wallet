@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { NODE_MS, type Slow, began, slowNow } from "@/lib/slow";
 
 /**
  * A yellow pill at the top when the internet is the slow part, not us (Austin 11-06: a send's green bar crawled on bad
@@ -9,6 +10,9 @@ import { useEffect, useState } from "react";
  * A call that's slow on our side by design gets longer before it counts (`slowAfter`): a swap quote asks LI.FI
  * (6–15 s), a relayed send or a drop claim waits its turn and then for the network (up to 60 s). The quick reads
  * around them (the chain every few seconds) still say when the internet is slow.
+ * Your own node (Settings → Your node) is named when it is the slow part (Austin 11-30: a node over Tor made every
+ * screen wait and nothing said why): "Slow node…", or "Slow node (Tor)…" for a .onion (lib/tor.ts reports those,
+ * they don't go through fetch). It counts after NODE_MS.
  */
 const SLOW_MS = 5000;
 const HOLD_MS = 8000;
@@ -25,37 +29,48 @@ function slowAfter(input: unknown, init?: RequestInit): number {
   return SLOW_MS;
 }
 
-const open = new Map<number, number>(); // id → when it starts to count as slow
-let lastSlow = 0;
+/** Your own nodes' addresses (Settings → Your node, `iws.rpc`), read at most every few seconds. */
+let nodes: string[] = [];
+let nodesAt = 0;
+function isNode(input: unknown): boolean {
+  try {
+    if (Date.now() - nodesAt > 3000) {
+      nodesAt = Date.now();
+      nodes = Object.values(JSON.parse(localStorage.getItem("iws.rpc") || "{}") || {}).map(String);
+    }
+    if (!nodes.length) return false;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : ((input as Request)?.url ?? "");
+    return nodes.some(u => url.startsWith(u));
+  } catch {
+    return false;
+  }
+}
+
 let patched = false;
 
 function patch() {
   if (patched || typeof window === "undefined") return;
   patched = true;
   const real = window.fetch.bind(window);
-  let n = 0;
   window.fetch = (async (...args: Parameters<typeof fetch>) => {
-    const id = ++n;
-    const late = Date.now() + slowAfter(args[0], args[1]);
-    open.set(id, late);
+    const done = isNode(args[0]) ? began("node", NODE_MS) : began("net", slowAfter(args[0], args[1]));
     try {
       return await real(...args);
     } finally {
-      open.delete(id);
-      if (Date.now() >= late) lastSlow = Date.now();
+      done();
     }
   }) as typeof fetch;
 }
 
+const WORDS: Record<Slow, string> = { net: "Slow internet…", node: "Slow node…", tor: "Slow node (Tor)…" };
+
 export function NetBar() {
-  const [state, setState] = useState<"ok" | "slow" | "offline">("ok");
+  const [state, setState] = useState<"ok" | Slow | "offline">("ok");
   useEffect(() => {
     patch();
     const tick = () => {
-      const now = Date.now();
       if (typeof navigator !== "undefined" && navigator.onLine === false) return setState("offline");
-      const stuck = [...open.values()].some(late => now >= late);
-      setState(stuck || now - lastSlow < HOLD_MS ? "slow" : "ok");
+      setState(slowNow(HOLD_MS) ?? "ok");
     };
     const i = setInterval(tick, 1000);
     addEventListener("online", tick);
@@ -69,7 +84,7 @@ export function NetBar() {
   if (state === "ok") return null;
   return (
     <div className="netbar" role="status">
-      {state === "offline" ? "No internet" : "Slow internet…"}
+      {state === "offline" ? "No internet" : WORDS[state]}
     </div>
   );
 }

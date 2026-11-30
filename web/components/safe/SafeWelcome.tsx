@@ -10,20 +10,28 @@ import { type Candidate, confirmKey, createPasskey, recoverKeys, walletAppBrowse
 import { RECOVERY_MODULES } from "@/lib/safe/config";
 import { abi, rolesAddress } from "@/lib/safe/core";
 import { type SafeAccount, accountFor, knownAccounts } from "@/lib/safe/state";
-import { AddressInput, Band, CopyLink, Who } from "../bits";
+import { AddressInput, Band, CopyLink, TimedBar, Who } from "../bits";
 import { ErrorLine } from "./WedgieButton";
 import { friendly } from "@/lib/friendly";
 
 /** Has this address got code or money anywhere? (Picks the real key out of a login's candidates.) */
+/** True as soon as one says true; false once all have said false. */
+const firstYes = (ps: Promise<boolean>[]) =>
+  new Promise<boolean>(done => {
+    let left = ps.length;
+    if (!left) done(false);
+    for (const p of ps) p.catch(() => false).then(y => (y ? done(true) : --left || done(false)));
+  });
+
 async function used(a: SafeAccount): Promise<boolean> {
-  const checks = await Promise.all(
-    CHAINS.map(async c => {
-      const pc = publicClient(c.id);
-      const [code, bal] = await Promise.all([pc.getCode({ address: a.address }).catch(() => undefined), pc.getBalance({ address: a.address }).catch(() => 0n)]);
-      return (!!code && code !== "0x") || bal > 0n;
-    }),
-  );
-  if (checks.some(Boolean)) return true;
+  // the first network that says yes answers: a slow one (a node over Tor that is still starting, 10 s) never holds
+  // up a wallet another network already knows (Austin 11-30). Only an empty wallet waits for them all.
+  const checks = CHAINS.map(async c => {
+    const pc = publicClient(c.id);
+    const [code, bal] = await Promise.all([pc.getCode({ address: a.address }).catch(() => undefined), pc.getBalance({ address: a.address }).catch(() => 0n)]);
+    return (!!code && code !== "0x") || bal > 0n;
+  });
+  if (await firstYes(checks)) return true;
   const p = await fetch(`/api/portfolio?address=${a.address}`).then(r => r.json()).catch(() => null);
   return !!p?.assets?.some((x: { balance: string }) => BigInt(x.balance) > 0n);
 }
@@ -76,8 +84,9 @@ export type Confirm = { account: SafeAccount; guardians: Address[] };
  * Sign in with a passkey already on this device (the picker): its wallet, or `confirm` for a wallet it took over by
  * recovery (the user says yes or no first). Also the address page's Switch account.
  */
-export async function signIn(): Promise<{ account: SafeAccount } | { confirm: Confirm }> {
+export async function signIn(onKey?: () => void): Promise<{ account: SafeAccount } | { confirm: Confirm }> {
   const { credentialId, candidates } = await recoverKeys();
+  onKey?.(); // the passkey answered: what's left is reading the networks
   const accts = candidates.map((c: Candidate) => accountFor(credentialId, c.qx, c.qy));
   // a passkey this browser has opened before: its key is saved, so an empty wallet doesn't need a second Face ID to
   // tell its key from the other candidate (Austin 11-12: a new wallet asked twice on every switch)
@@ -88,9 +97,10 @@ export async function signIn(): Promise<{ account: SafeAccount } | { confirm: Co
   const seen = new Map<string, Promise<boolean>>();
   const usedOnce = (c: (typeof accts)[number]) => seen.get(c.address) ?? (seen.set(c.address, used(c)), seen.get(c.address)!);
   if (!pick) {
-    const flags = await Promise.all(accts.map(usedOnce));
-    const hits = accts.filter((_, i) => flags[i]);
-    if (hits.length === 1) pick = hits[0];
+    // the first one a network knows is it: the other candidate is a key nobody holds, so we don't wait to hear it's empty
+    const flags = accts.map(usedOnce);
+    const any = await firstYes(flags);
+    if (any) pick = await Promise.race(flags.map((f, i) => f.then(y => (y ? accts[i] : new Promise<never>(() => {})))));
   }
   // a key that took over another wallet by recovery: its own address is empty, Safe's index knows the wallet
   for (const c of pick ? [pick] : accts) {
@@ -107,6 +117,7 @@ export async function signIn(): Promise<{ account: SafeAccount } | { confirm: Co
 
 export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAccount) => void; initialConfirm?: Confirm | null }) {
   const [busy, setBusy] = useState<"create" | "login" | "recover" | null>(null);
+  const [reading, setReading] = useState(false); // the passkey answered, the networks are being read
   const [recovering, setRecovering] = useState(false);
   const [watching, setWatching] = useState(false); // Watch a wallet: any address, read only
   const [wallet, setWallet] = useState<Address | null>(null);
@@ -131,13 +142,14 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
     setBusy("login");
     setError(null);
     try {
-      const r = await signIn();
+      const r = await signIn(() => setReading(true));
       if ("confirm" in r) setConfirm(r.confirm); // the user says yes or no
       else onReady(r.account);
     } catch (e: any) {
       setError(friendly(e));
     } finally {
       setBusy(null);
+      setReading(false);
     }
   }
 
@@ -261,6 +273,8 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
             <button className="btn btn-dark wide" onClick={login} disabled={!!busy}>
               {busy === "login" ? "Opening…" : "Select existing passkey"}
             </button>
+            {/* a wait of 5 s or more gets a bar (EXPECTATIONS #2): an empty wallet hears from every network first */}
+            {reading && <TimedBar ms={10000} />}
             <button className="btn wide" onClick={() => (setWallet(null), setError(null), setWatching(true))} disabled={!!busy}>
               Watch a wallet
             </button>

@@ -42,6 +42,58 @@ const ERC20 = parseAbi(["function symbol() view returns (string)", "function dec
 
 type Lc = { request(a: { method: string; params: unknown[] }): Promise<any> };
 const made = new Map<string, Promise<Lc>>();
+
+/**
+ * What Colibri keeps between visits (the sync committee it has checked), held here so one entry can be dropped: the
+ * same browser Cache it would use by itself ("colibri-storage"), so what it already saved is still there. No Cache
+ * (Node, an old browser): null, and Colibri keeps its own.
+ */
+type Store = { get(k: string): Uint8Array | null; set(k: string, v: Uint8Array): void; del(k: string): void };
+let kept: Promise<Store | null> | undefined;
+function store(m: { default: { register_storage(s: Store): Promise<void> } }): Promise<Store | null> {
+  return (kept ||= (async () => {
+    if (typeof caches === "undefined") return null;
+    try {
+      const at = "http://colibri.storage/";
+      const cache = await caches.open("colibri-storage");
+      const mem = new Map<string, Uint8Array>();
+      await Promise.all((await cache.keys()).map(async q => {
+        const r = await cache.match(q);
+        if (r) mem.set(q.url.slice(at.length), new Uint8Array(await r.arrayBuffer()));
+      }));
+      const s: Store = {
+        get: k => mem.get(k) ?? null,
+        set: (k, v) => {
+          const copy = new Uint8Array(v);
+          mem.set(k, copy);
+          cache.put(at + k, new Response(copy, { headers: { "content-type": "application/octet-stream" } })).catch(() => {});
+        },
+        del: k => {
+          mem.delete(k);
+          cache.delete(at + k).catch(() => {});
+        },
+      };
+      await m.default.register_storage(s);
+      return s;
+    } catch {
+      return null;
+    }
+  })());
+}
+
+/**
+ * A checkpoint your node can start a light client from: the newest two the block it calls finalized knows (both
+ * final by now), the first one it has a bootstrap for. See `client` for why the newest one of all can't be trusted
+ * to work.
+ */
+async function servable(beacon: string): Promise<string | undefined> {
+  const j = await fetch(`${beacon}/eth/v1/beacon/states/finalized/finality_checkpoints`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  for (const root of [j?.data?.current_justified?.root, j?.data?.finalized?.root]) {
+    if (!/^0x[0-9a-f]{64}$/i.test(root || "")) continue;
+    if (await fetch(`${beacon}/eth/v1/beacon/light_client/bootstrap/${root}`).then(r => r.ok).catch(() => false)) return root;
+  }
+}
+
 /** One light client per chain, node and prover, for the page's life (it keeps the sync committee it has checked). */
 function client(chainId: number, rpc: string, from: LightFrom, wasm?: string): Promise<Lc> {
   // your own node proves it, unless a prover was set by hand; either way what it starts from comes from your node
@@ -50,24 +102,45 @@ function client(chainId: number, rpc: string, from: LightFrom, wasm?: string): P
   const k = `${chainId}|${rpc}|${from.prover || ""}|${from.beacon || ""}`;
   let c = made.get(k);
   if (!c) {
-    c = import("@corpus-core/colibri-stateless").then(m => {
+    c = import("@corpus-core/colibri-stateless").then(async m => {
       if (wasm) m.set_wasm_url(wasm);
+      const st = how.prover_mode === "local" ? await store(m as any) : null;
       // "latest" may be 90 s old (measured 11-11: proofs run 14 to 38 s old) (the default, 1 minute, failed on a phone when the prover ran behind: "proof for
       // latest too old"). A proof that is still too old is asked for again, twice, a block apart.
-      const lc = new m.default({ chainId, rpcs: [rpc], ...own, ...how, proofStrategy: m.Strategy.VerifiedOnly, max_latest_age_seconds: 90, ...(isOnion(rpc) ? { fetch: torFetch() } : {}) }) as unknown as Lc;
-      const request = async (a: { method: string; params: unknown[] }, left = 2): Promise<any> => {
-        try {
-          return await lc.request(a);
-        } catch (e: any) {
-          if (!left || !/too old/i.test(String(e?.message || e))) throw e;
-          await new Promise(r => setTimeout(r, 4000));
-          return request(a, left - 1);
-        }
+      const make = (more: { trusted_checkpoint?: string } = {}): Lc => {
+        const lc = new m.default({ chainId, rpcs: [rpc], ...own, ...how, ...more, proofStrategy: m.Strategy.VerifiedOnly, max_latest_age_seconds: 90, ...(isOnion(rpc) ? { fetch: torFetch() } : {}) }) as unknown as Lc;
+        const request = async (a: { method: string; params: unknown[] }, left = 2): Promise<any> => {
+          try {
+            return await lc.request(a);
+          } catch (e: any) {
+            if (!left || !/too old/i.test(String(e?.message || e))) throw e;
+            await new Promise(r => setTimeout(r, 4000));
+            return request(a, left - 1);
+          }
+        };
+        return { request };
       };
+      const lc = make();
+      if (how.prover_mode !== "local") return lc;
       // building its own proofs, its first "latest" call fails ("cannot verify freshness of latest block without
       // block context") until it has asked for a block once: so it asks here, before anything else can
-      if (how.prover_mode === "local") return request({ method: "eth_blockNumber", params: [] }).then(() => ({ request }) as Lc);
-      return { request } as Lc;
+      try {
+        await lc.request({ method: "eth_blockNumber", params: [] });
+        return lc;
+      } catch (e: any) {
+        // Stuck on a checkpoint (seen 11-30 in Free Trapper, on Lighthouse): Colibri starts from the node's newest
+        // finalized checkpoint and saves it before it has that checkpoint's sync committee (the bootstrap). When the
+        // epoch's first slot had no block, Lighthouse has no bootstrap for it, ever (404), and Colibri asks for that
+        // same one on every visit: no balance is proven again. So drop the saved one and start from one the node can
+        // serve. Same trust: it is your node's word either way.
+        if (!st || !from.beacon || !/bootstrap|sync committee branch|status: 404/i.test(String(e?.message || e))) throw e;
+        const root = await servable(from.beacon);
+        if (!root) throw e;
+        st.del(`states_${chainId}`);
+        const again = make({ trusted_checkpoint: root });
+        await again.request({ method: "eth_blockNumber", params: [] });
+        return again;
+      }
     });
     made.set(k, c);
     c.catch(() => made.delete(k));

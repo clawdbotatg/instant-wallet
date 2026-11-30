@@ -14,7 +14,9 @@ Built 11-13, steps 1 to 4, behind Settings → Your node (11-24: on by default i
 - No prover (11-25): a local copy with `BEACON_URL_<chainId>` set (`run-local.sh` finds it) proves from your node
   alone, through `app/api/beacon`. Colibri's "local" mode: about 1.2 s a call in Node, against 0.3 to 0.6 s with the
   prover; in a browser, 50 coins proven 8 s after Home drew them. Checked against Alchemy and Colibri's beacon API
-  standing in for a node; not yet against a real node of ours (Free Trapper's).
+  standing in for a node. Against a real node (11-30, Free Trapper: reth + Lighthouse): both balances proven, once
+  the node gave proofs for past blocks (reth: `--rpc.eth-proof-window 128`; buidlguidl-client: `--proofs`) and the
+  light client stopped holding on to a checkpoint Lighthouse has no bootstrap for (`client` in `light.ts`).
 - Home's coins come from our server: `GET /api/portfolio` (Alchemy balances + prices), read in
   `SafeApp.tsx` `loadBalance`, drawn in the `card assets` rows.
 - So today a balance is trusted twice: Alchemy, and our server.

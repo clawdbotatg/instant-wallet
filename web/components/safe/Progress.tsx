@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { type Hash, formatGwei } from "viem";
 import { chainById, publicClient } from "@/lib/chains";
 import type { Stage } from "@/lib/safe/send";
+import { type Pool, poolWords, readPool, watchesPool } from "@/lib/mempool";
 
 // rough seconds to land: Ethereum's ~12 s blocks (often 2), ~2 s on the rest
 const LAND_S: Record<number, number> = { 1: 20 };
@@ -19,6 +20,7 @@ export function Progress({ stage, chainId, hash }: { stage: Stage | string | nul
   const [t0, setT0] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [why, setWhy] = useState<string | null>(null);
+  const [pool, setPool] = useState<Pool | null>(null);
   const info = chainById(chainId);
   const expect = landS(chainId);
   const secs = t0 ? Math.max(0, Math.round((now - t0) / 1000)) : 0;
@@ -31,8 +33,22 @@ export function Progress({ stage, chainId, hash }: { stage: Stage | string | nul
     return () => clearInterval(i);
   }, [on]);
 
+  // your own node's mempool, from the moment there's a hash (lib/mempool.ts): seen, next block or not, how long
+  const watched = on && !!hash && watchesPool(chainId);
   useEffect(() => {
-    if (!on || !slow) return setWhy(null);
+    if (!watched || !hash) return setPool(null);
+    let live = true;
+    const look = () => readPool(chainId, hash).then(p => live && p && setPool(p), () => {});
+    look();
+    const i = setInterval(look, 2000);
+    return () => {
+      live = false;
+      clearInterval(i);
+    };
+  }, [watched, hash, chainId]);
+
+  useEffect(() => {
+    if (!on || !slow || watched) return setWhy(null);
     if (!hash) return setWhy("The relay hasn't answered yet. It gives up at 60 s.");
     let live = true;
     const look = async () => {
@@ -53,7 +69,7 @@ export function Progress({ stage, chainId, hash }: { stage: Stage | string | nul
       live = false;
       clearInterval(i);
     };
-  }, [on, slow, hash, chainId]);
+  }, [on, slow, watched, hash, chainId]);
 
   if (!on) return null;
   // fills toward 90% over the usual time, then creeps
@@ -68,7 +84,7 @@ export function Progress({ stage, chainId, hash }: { stage: Stage | string | nul
         <span>{secs} s</span>
         {hash && info?.explorer && <Eject href={`${info.explorer}/tx/${hash}`} />}
       </p>
-      {why && <p className="fine">{why}</p>}
+      {pool ? <p className="fine">{poolWords(chainId, pool, now)}</p> : why && <p className="fine">{why}</p>}
     </div>
   );
 }

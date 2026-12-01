@@ -275,6 +275,23 @@ else
 fi
 
 # 6. run: the app on $PORT, https on 443 in front of it
+# An indexer, simulator or apps server left by an earlier run makes way (seen 12-01 in Free Trapper: last night's
+# indexer still held port 4100, so the new one logged EADDRINUSE and ran beside it on the same database). Its
+# restart loop goes first, or it would start it again.
+makeway() {
+  command -v lsof >/dev/null || return 0
+  local pid par
+  for pid in $(lsof -ti "tcp:$1" -sTCP:LISTEN 2>/dev/null); do
+    par=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)
+    [ -n "$par" ] && [ "$par" != 1 ] && [ "$par" != $$ ] && ps -o command= -p "$par" 2>/dev/null | grep -q "run-local.sh" && kill "$par" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+  done
+  for _ in 1 2 3 4 5 6 7 8 9 10; do lsof -ti "tcp:$1" -sTCP:LISTEN >/dev/null 2>&1 || return 0; sleep 0.5; done
+  return 0
+}
+[ -n "$IX" ] && makeway 4100
+[ -n "$SIM" ] && makeway 8645
+[ -n "${APPS:-}" ] && makeway "$APPS_IN"
 say "Starting"
 # the store (shared tx queue, names, limits) in a file, so a restart keeps it
 (cd web && exec env KV_FILE="$DIR/store.json" $CLEAR ${IX:+INDEXER_URL=http://127.0.0.1:4100} ${SIM:+SIM_URL=http://127.0.0.1:8645} npx next start -p "$PORT") &

@@ -6,7 +6,7 @@ import { CHAINS, chainById, explorerAddress, explorerTx, publicClient, nativeSym
 import { amount as fmtAmount, compactUsd, usd, feeText } from "@/lib/format";
 import { abi } from "@/lib/safe/core";
 import type { Quote } from "@/lib/safe/fee";
-import { type FeeToken, type Signer, type Stage, Shared, Stale, asItself, feeCalls, getQuote, itselfSend, ownerSigners, ownersSend, pickFee, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Signer, type Stage, Shared, Stale, asItself, feeCalls, feeCoinNames, getQuote, itselfSend, landsFee, ownerSigners, ownersSend, pickFee, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { POPULAR, type SwapRoute, type Token, swapCalls } from "@/lib/safe/swap";
 import { uniswapRoute } from "@/lib/safe/uniswap";
@@ -300,10 +300,15 @@ export function SafeSwap({
       live = false;
     };
   }, [route?.tx.data, signers.join(), itself, funded]);
-  const feeToken: FeeToken = pickFee(fee, fromEth ? "eth" : fromUsdc ? "usdc" : null, { usdc: BigInt(usdcHeld?.balance ?? "0"), eth: BigInt(ethHeld?.balance ?? "0") }, base ?? 0n);
+  // what the swap lands on this network pays the fee too: the fee is the batch's last call, after the swap (Martin
+  // 12-01: all in EURe on Gnosis, no xDAI or USDC, and no way back). Counted at the least the route may give.
+  const lands = landsFee(route, chainId);
+  const feeHave = { usdc: BigInt(usdcHeld?.balance ?? "0") + lands.usdc, eth: BigInt(ethHeld?.balance ?? "0") + lands.eth };
+  const feeToken: FeeToken = pickFee(fee, fromEth ? "eth" : fromUsdc ? "usdc" : null, feeHave, base ?? 0n);
   const feeAmt = fee ? BigInt(feeToken === "usdc" ? fee.feeUsdc : fee.feeEth) : 0n;
   const feeLabel = fee ? feeText(fee, feeToken, nativeSymbol(chainId)) : "…";
-  const feeBalance = BigInt((feeToken === "usdc" ? usdcHeld?.balance : ethHeld?.balance) ?? "0");
+  const feeBalance = feeHave[feeToken];
+  const feeCoinIn = fromUsdc || fromEth || lands.usdc > 0n || lands.eth > 0n; // a coin that can pay the fee is part of this swap
   const spentInFeeToken = (feeToken === "usdc" && fromUsdc) || (feeToken === "eth" && fromEth) ? (base ?? 0n) : 0n;
   const feeShort = !itself && !!fee && feeBalance < spentInFeeToken + feeAmt;
 
@@ -349,6 +354,7 @@ export function SafeSwap({
         wedgie,
         quote: fee ?? undefined,
         swapGas: BigInt(route.gas),
+        lands,
         self,
         onStage,
       });
@@ -569,7 +575,8 @@ export function SafeSwap({
       )}
 
       {needsComputer && !itself && <p className="err">Swaps on this wallet need a signer on your computer. Open Instant Wallet there.</p>}
-      {feeShort && <p className="err">Not enough {feeToken === "usdc" ? "USDC" : nativeSymbol(chainId)} on <Net chainId={chainId} /> for this plus the fee.</p>}
+      {feeShort && feeCoinIn && <p className="err">Not enough {feeToken === "usdc" ? "USDC" : nativeSymbol(chainId)} on <Net chainId={chainId} /> for this plus the fee.</p>}
+      {feeShort && !feeCoinIn && <p className="err">No {feeCoinNames(chainId)} on <Net chainId={chainId} /> for the fee. Swap to one: the fee comes out of it.</p>}
       {error && <ErrorLine text={error} />}
       {itself ? (
         <MineGo address={account.address} chainId={chainId} busy={busy ? stageLabel(stage) : undefined} disabled={!ready} onGo={() => swap()} onError={setError} />

@@ -13,7 +13,7 @@ import { parse } from "@/lib/parse";
 import { openWalletConnect } from "@/lib/walletconnect";
 import { transfer } from "@/lib/safe/core";
 import type { Quote } from "@/lib/safe/fee";
-import { type FeeToken, type Signer, type Stage, Shared, asItself, budgetSend, feeCalls, getQuote, itselfSend, ownersSend, pickFee, plan, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Signer, type Stage, Shared, asItself, budgetSend, feeCalls, feeCoinNames, getQuote, itselfSend, ownersSend, pickFee, plan, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
 import { hotAvailable } from "@/lib/safe/hot";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
@@ -330,7 +330,8 @@ export function SafeSend({
             </div>
           )}
         </div>
-        {feeShort && <p className="err">Not enough {feeToken === "usdc" ? "USDC" : nativeSymbol(chainId)} on <Net chainId={chainId} /> for this plus the fee.</p>}
+        {feeShort && sameAs(feeToken) && <p className="err">Not enough {feeToken === "usdc" ? "USDC" : nativeSymbol(chainId)} on <Net chainId={chainId} /> for this plus the fee.</p>}
+        {feeShort && !sameAs(feeToken) && <p className="err">No {feeCoinNames(chainId)} on <Net chainId={chainId} /> for the fee. Swap some {asset?.symbol} to one first.</p>}
         {error && <ErrorLine text={error} />}
         {itself ? (
           <MineGo address={account.address} chainId={chainId} busy={busy ? stageLabel(stage) : undefined} onGo={() => send()} onError={setError} />

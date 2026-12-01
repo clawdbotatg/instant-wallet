@@ -48,6 +48,22 @@ export function pickFee(q: Quote | null | undefined, moved: FeeToken | null, hav
   const covers = (t: FeeToken) => have[t] >= (t === moved ? spend : 0n) + BigInt(t === "usdc" ? q.feeUsdc : q.feeEth);
   return order.find(covers) ?? order[0];
 }
+/** What a swap lands on `chainId` in a coin the fee can be paid in (USDC, the network's coin), at the least the route
+ *  may give. The fee is the batch's last call, so it can come out of this: a wallet with neither coin can still swap
+ *  to one. Nothing when the swap lands on another network. */
+export function landsFee(r: { to: { chainId: number; address: Address }; toAmountMin: string } | null | undefined, chainId: number): { usdc: bigint; eth: bigint } {
+  const none = { usdc: 0n, eth: 0n };
+  if (!r || r.to.chainId !== chainId) return none;
+  if (r.to.address === zeroAddress) return { usdc: 0n, eth: BigInt(r.toAmountMin) };
+  const usdc = chainById(chainId)?.usdc;
+  return usdc && eq(r.to.address, usdc) ? { usdc: BigInt(r.toAmountMin), eth: 0n } : none;
+}
+/** The coins the fee can be paid in on a network, as words: "USDC or xDAI". */
+export function feeCoinNames(chainId: number): string {
+  const c = chainById(chainId);
+  const sym = c?.native.symbol ?? "ETH";
+  return c?.usdc && sym !== "USDC" ? `USDC or ${sym}` : sym;
+}
 /** A signer is an owner's address. How it signs is worked out per address (`howSigns`): there are no kinds of owner. */
 export type Signer = Address;
 export type How = "faceid" | "wedgie" | "wallet" | "friend";
@@ -165,6 +181,7 @@ type OwnersOpts = {
   wedgie?: Wedgie | null;
   setup?: boolean; // a level change: bigger gas budget
   swapGas?: bigint; // a swap: its route's own gas, on top of the Safe tx
+  lands?: { usdc: bigint; eth: bigint }; // a swap: what it lands here that the fee can come out of (landsFee)
   dappGas?: bigint; // a site's calls (WalletConnect): their own gas, on top of the Safe tx
   quote?: Quote; // the one the user saw, if still fresh and for the same kind of send
   label?: string; // what it does, in words: shown on the computer that finishes it with the wedgie
@@ -199,7 +216,7 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
   const h = await have;
   // neither coin covers the fee: say so now, not as a failed send (Austin 11-16: "any time the wallet detects that
   // we don't have gas, show that clearly")
-  if (h && h.usdc < BigInt(q.feeUsdc) && h.eth < BigInt(q.feeEth)) throw new Error(noFeeText(chainId, q));
+  if (h && h.usdc + (opts.lands?.usdc ?? 0n) < BigInt(q.feeUsdc) && h.eth + (opts.lands?.eth ?? 0n) < BigInt(q.feeEth)) throw new Error(noFeeText(chainId, q));
   const t: SafeTx = batch([...opts.calls, feeCall(q, opts.feeToken)], opts.nonce ?? (await freshNonce(chainId, a.address, st)));
   return { opts, t, h: safeTxHash(chainId, a.address, t), fee: q };
 }

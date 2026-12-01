@@ -22,7 +22,7 @@ Names only. Values live in Vercel and in `web/.env.local` (gitignored).
 |---|---|
 | `ALCHEMY_API_KEY` | every chain read, balances, prices. Server only; browsers go through `/api/rpc/<chain>` |
 | `RELAYER_PRIVATE_KEY` | the relay's key (pays gas, gets the fee) |
-| `RELAY_KV_URL`, `RELAY_KV_TOKEN` | Upstash: relay limits, alerts, drops, the shared tx queue |
+| `RELAY_KV_URL`, `RELAY_KV_TOKEN` | Upstash: relay limits, alerts, drops, the shared tx queue. Where it is and how to read it: `docs/STORE.md` |
 | `NEXT_PUBLIC_CHAINS` | optional. All 14 by default; `8453,1` for a few; `31337` for a local anvil |
 | `KV_FILE` | optional: without Upstash, keep the store in this JSON file (run-local.sh) |
 | `INDEXER_URL` | optional: your own indexer (github.com/clawdbotatg/iw-indexer); coins and prices on the networks it reads come from it, not Alchemy (run-local.sh starts it when you give a node) |

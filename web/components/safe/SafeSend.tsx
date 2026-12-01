@@ -138,6 +138,8 @@ export function SafeSend({
   const spentInFeeToken = (feeToken === "usdc" && sendingUsdc) || (feeToken === "eth" && sendingEth) ? (base ?? 0n) : 0n;
   const feeShort = !!quote && feeBalance < spentInFeeToken + fee;
   const ready = !!resolved && !!asset && base !== null && base > 0n && !tooMuch;
+  // why Review is grey, on a hover (Austin 12-01: atg..eth looked right and nothing said it wasn't)
+  const why = ready ? undefined : !toInput.trim() ? "Add who to send to." : !resolved ? `No address for ${toInput.trim()}. Check the spelling.` : !asset ? "Nothing to send yet." : tooMuch ? "More than you have." : "Add an amount.";
 
   async function review() {
     setError(null);
@@ -422,7 +424,7 @@ export function SafeSend({
             </div>
           )}
           {error && <ErrorLine text={error} />}
-          <button className="btn btn-green wide" disabled={!ready} onClick={review}>
+          <button className="btn btn-green wide" disabled={!ready} title={why} onClick={review}>
             Review
           </button>
         </>

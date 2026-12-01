@@ -1121,6 +1121,7 @@ export function AddressInput({
   const [addr, setAddr] = useState<Address | null>(null);
   const [name, setName] = useState<string | null>(null); // the name that was looked up: as typed, or lil.inst.eth for a bare "lil"
   const [looking, setLooking] = useState(false);
+  const [missed, setMissed] = useState(false); // the lookup answered: no such name
   const tell = useRef(onChange);
   tell.current = onChange;
   useEffect(() => {
@@ -1128,6 +1129,7 @@ export function AddressInput({
     const set = (a: Address | null, n: string | null) => {
       setAddr(a);
       setName(n);
+      setMissed(false);
       tell.current(a, n ?? undefined);
     };
     // capitals that fail the checksum are taken anyway, set right; the red line under the box says so (Austin 11-20)
@@ -1143,7 +1145,7 @@ export function AddressInput({
       if (!live) return;
       setLooking(false);
       if (j?.address) (lookedUp.set(lookup, getAddress(j.address)), set(getAddress(j.address), lookup));
-      else if (j) (lookedUp.delete(lookup), set(null, null));
+      else if (j) (lookedUp.delete(lookup), set(null, null), setMissed(v.includes(".") && (!j.error || j.error === "not an ENS name"))); // not on "Too many"; a word alone stays quiet, like "Looking up…"
     }, 350);
     return () => {
       live = false;
@@ -1212,6 +1214,8 @@ export function AddressInput({
         {after}
       </div>
       {looking && <span className="fine">Looking up {text}…</span>}
+      {/* a name that was looked up and isn't there (atg..eth): say so, or Review is grey with no reason (Austin 12-01) */}
+      {missed && !looking && <span className="err">No address for {nameIn(text)}. Check the spelling.</span>}
       {/* 40 hex characters that fail the checksum: a wrong capital, or a wrong character (the two look the same). It is
           used anyway; one red line says so, and its link shows where the address leads. No buttons (Austin 11-20) */}
       {addr && !name && !isAddress(nameIn(text)) && (

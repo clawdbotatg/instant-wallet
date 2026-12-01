@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Address, getAddress, isAddress, zeroAddress } from "viem";
 import { CHAINS, chainById, moneyChain } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
-import { type ChainState, type SafeAccount, type SignerRow, loadSignerRow, saveSignerRow, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
+import { type ChainState, type SafeAccount, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
 import { type Asset, type Portfolio, keepLate } from "@/lib/types";
 import { loadHidden, loadPortfolio, loadShown, saveHidden, savePortfolio, saveShown } from "@/lib/store";
 import { dropOtherBudgetsCalls } from "@/lib/safe/core";
@@ -60,7 +60,6 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [fresh, setFresh] = useState(false); // false while portfolio is last open's, saved
   const [states, setStates] = useState<ChainState[]>([]);
-  const [rowWas, setRowWas] = useState<SignerRow[]>([]); // the signers row from the last open
   const [view, setView] = useState<View>({ kind: "home" });
   const [app, setApp] = useState<AppEntry | null>(null); // a Safe App open full screen (components/safe/Apps.tsx)
   const [showUsd, setShowUsdState] = useState(true);
@@ -283,8 +282,8 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     notOn.current = new Set(states.filter(s => !s.deployed).map(s => s.chainId));
   }, [states]);
   useEffect(() => {
-    // keep the row for the next open: what was read now, and what is still only known from last time
-    if (account && states.length) saveSignerRow(account.address, [...states, ...loadSignerRow(account.address).filter(r => !states.some(s => s.chainId === r.chainId))]);
+    // kept for the next open (it starts from these, below)
+    if (account && states.length) saveStatesWas(account.address, states);
   }, [account, states]);
   const loadStates = useCallback(async (quiet?: boolean) => {
     if (!account) return;
@@ -342,7 +341,8 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     if (!account) return;
     // last open's balance at once, the fresh one replaces it when it lands
     setPortfolio(loadPortfolio(account.address));
-    setRowWas(loadSignerRow(account.address));
+    // every network as it was last open, at once; each one's fresh read replaces it (loadStates)
+    setStates(prev => (prev.length ? prev : loadStatesWas(account.address)));
     setFresh(false);
     refresh();
     // balance every 5 s on the networks the wallet holds coins on, every 30 s on all of them (every second while the receive code is up, its first 3 minutes: someone is paying you now),
@@ -582,8 +582,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   const isSafe = states.some(s => s.deployed);
   const can = account.watch && !states.length ? false : !isSafe || canSign(account, states);
   const signsAs = account.watch && account.me && states.some(s => s.deployed && s.owners.some(o => o.toLowerCase() === account.me!.toLowerCase())) ? account.me : null;
-  // a network not read yet is drawn as it was last open (kept in this browser), so the row is there at once
-  const groups = signerGroups<SignerRow>([...states, ...rowWas.filter(r => !states.some(s => s.chainId === r.chainId))], assets, !!account.watch); // readChain drops a network whose code isn't a Safe: 7702 too
+  const groups = signerGroups(states, assets, !!account.watch); // readChain drops a network whose code isn't a Safe: 7702 too
   const feeTokenOn = (chainId: number): "usdc" | "eth" => {
     const usdcAddr = chainById(chainId)?.usdc?.toLowerCase();
     // USDC only when there's plenty for a fee there (Ethereum fees are dollars); else ETH

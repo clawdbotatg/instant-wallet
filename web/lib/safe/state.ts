@@ -405,20 +405,26 @@ export function signerGroups<T extends SignerRow>(states: T[], assets: { chainId
     .sort((a, b) => sum(b) - sum(a));
 }
 
-/** What Home's signers row needs of a network: kept from the last open, so the row is there at once. */
+/** What a signers row needs of a network. */
 export type SignerRow = Pick<ChainState, "chainId" | "owners" | "threshold" | "deployed">;
-const ROW = (a: Address) => `iws.signers.${a.toLowerCase()}`;
-export function loadSignerRow(a: Address): SignerRow[] {
+
+/**
+ * Every network's state as last read, kept in this browser: the next open knows at once which networks the wallet is
+ * on and who signs there, and each network's fresh read replaces its part (Austin 11-30: with a slow node the wallet
+ * took seconds to know it was on Ethereum). A nonce is never taken from here: signing reads it fresh (`freshNonce`).
+ */
+const WAS = (a: Address) => `iws.states.${a.toLowerCase()}`;
+export function loadStatesWas(a: Address): ChainState[] {
   try {
-    const l = JSON.parse(localStorage.getItem(ROW(a)) || "[]");
-    return Array.isArray(l) ? l.filter(x => typeof x?.chainId === "number" && Array.isArray(x.owners) && typeof x.threshold === "number") : [];
+    const l = JSON.parse(localStorage.getItem(WAS(a)) || "[]", (_, v) => (v && typeof v === "object" && typeof v.$n === "string" ? BigInt(v.$n) : v));
+    return Array.isArray(l) ? l.filter(x => typeof x?.chainId === "number" && Array.isArray(x.owners) && typeof x.threshold === "number" && Array.isArray(x.recoveries)) : [];
   } catch {
     return [];
   }
 }
-export function saveSignerRow(a: Address, states: SignerRow[]) {
+export function saveStatesWas(a: Address, states: ChainState[]) {
   try {
-    localStorage.setItem(ROW(a), JSON.stringify(states.map(({ chainId, owners, threshold, deployed }) => ({ chainId, owners, threshold, deployed }))));
+    localStorage.setItem(WAS(a), JSON.stringify(states, (_, v) => (typeof v === "bigint" ? { $n: v.toString() } : v)));
   } catch {}
 }
 

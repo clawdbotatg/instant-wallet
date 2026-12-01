@@ -3,19 +3,22 @@
  * block, how long until that block. Only where reads go to your node (Settings → Your node, or No external traffic)
  * and the network has a public mempool and fixed block times. Three reads every 2 s, all to your node.
  */
-import { type Hash, formatGwei } from "viem";
+import { type Hash, type PublicClient, formatGwei } from "viem";
 import { ownRpc, publicClient } from "./chains";
-import { noExt } from "./local";
+import { isLocal } from "./local";
 import { isOnion } from "./tor";
 
 /** Seconds per block, where it is fixed. No rollup: its mempool is the sequencer's, your node never sees it. */
 export const SLOT_S: Record<number, number> = { 1: 12, 100: 5 };
 
-/** Is this network's mempool watched? Not over Tor: a read there takes as long as a block. */
+/**
+ * Is this network's mempool watched? With Settings → Your node, or on a copy on your own computer (it asks the node
+ * that copy knows: readPool). Not over Tor: a read there takes as long as a block.
+ */
 export function watchesPool(chainId: number): boolean {
   if (!SLOT_S[chainId]) return false;
   const own = ownRpc(chainId);
-  return own ? !isOnion(own) : !!noExt()?.chains.includes(chainId);
+  return own ? !isOnion(own) : isLocal();
 }
 
 export type Pool = {
@@ -40,8 +43,8 @@ export function nextBaseFee(b: { baseFeePerGas?: bigint | null; gasUsed: bigint;
   return base + (base * (b.gasUsed - target)) / target / 8n;
 }
 
-export async function readPool(chainId: number, hash: Hash): Promise<Pool | null> {
-  const pc = publicClient(chainId);
+/** Asked of one node. */
+export async function poolFrom(pc: Pick<PublicClient, "getTransaction" | "getBlock">, hash: Hash): Promise<Pool | null> {
   const [tx, latest, pending] = await Promise.all([
     pc.getTransaction({ hash }).catch(() => null),
     pc.getBlock().catch(() => null),
@@ -53,13 +56,27 @@ export async function readPool(chainId: number, hash: Hash): Promise<Pool | null
   if (tx.blockNumber != null) return { at: "block", blockTime };
   // a node that builds no block of its own answers "pending" with the newest one: nothing to learn from that
   const built = pending && pending.number !== latest.number && pending.transactions.length > 0 && pending.hash !== latest.hash;
+  const inNext = built ? (pending.transactions as string[]).includes(hash) : undefined;
+  // left out of a block with room in it means the node hasn't rebuilt yet, not that others are ahead
+  const full = built && pending.gasUsed * 10n >= pending.gasLimit * 9n;
   return {
     at: "pool",
     blockTime,
     cap: tx.maxFeePerGas ?? tx.gasPrice ?? undefined,
     nextBase: nextBaseFee(latest),
-    ...(built ? { inNext: (pending.transactions as string[]).includes(hash), nextCount: pending.transactions.length } : {}),
+    ...(inNext ? { inNext, nextCount: pending!.transactions.length } : inNext === false && full ? { inNext, nextCount: pending!.transactions.length } : {}),
   };
+}
+
+/**
+ * From your node: straight from the browser when it's set there (Settings → Your node), else through a copy on your
+ * own computer, which asks the node it knows (app/api/local/pool). null: no node for this network.
+ */
+export async function readPool(chainId: number, hash: Hash): Promise<Pool | null> {
+  if (ownRpc(chainId)) return poolFrom(publicClient(chainId) as any, hash);
+  const j = await fetch(`/api/local/pool?chainId=${chainId}&hash=${hash}`, { cache: "no-store" }).then(r => r.json());
+  if (!j?.at) return null;
+  return { ...j, cap: j.cap == null ? undefined : BigInt(j.cap), nextBase: j.nextBase == null ? undefined : BigInt(j.nextBase) };
 }
 
 const gwei = (wei: bigint) => {

@@ -5,7 +5,7 @@
  */
 const g = globalThis as any;
 g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-const { nextBaseFee, nextBlockIn, poolWords } = await import("../lib/mempool");
+const { nextBaseFee, nextBlockIn, poolFrom, poolWords } = await import("../lib/mempool");
 
 let bad = 0;
 const ok = (c: boolean, what: string) => (console.log(`${c ? "✓" : "✗"} ${what}`), c || bad++);
@@ -34,5 +34,10 @@ if (rpc) {
   ok(pending.number !== latest.number && pending.transactions.length > 0, "the node builds a pending block");
   const tx = await pc.getTransaction({ hash: pending.transactions[0] as `0x${string}` }).catch(() => null);
   ok(!!tx, "a tx from the pending block is found by its hash");
+  const p = await poolFrom(pc as any, pending.transactions[0] as `0x${string}`);
+  console.log(p, p && poolWords(1, p, Date.now()));
+  ok(p?.at === "block" || (p?.at === "pool" && p.inNext === true), "that tx: in the node's next block (or just mined)");
+  const none = await poolFrom(pc as any, `0x${"12".repeat(32)}`);
+  ok(none?.at === "none", "an unknown hash: not in the mempool");
 }
 process.exit(bad ? 1 : 0);

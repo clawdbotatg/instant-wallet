@@ -1,29 +1,31 @@
 /**
- * What your own node knows about a transaction on its way (Austin 11-30): is it in the mempool, will it make the next
- * block, how long until that block. Only where reads go to your node (Settings → Your node, or No external traffic)
- * and the network has a public mempool and fixed block times. Three reads every 2 s, all to your node.
+ * What the mempool knows about a transaction on its way (Austin 11-30): is it there, will it make the next block, how
+ * long until that block. Asked of your own node where there is one (Settings → Your node, or the node a copy on your
+ * own computer knows), else of ours. Only networks with a public mempool and fixed block times. Three reads a look,
+ * while a send waits: on our site about 20 calls for an Ethereum send (/api/rpc allows 2000 a minute an IP).
  */
 import { type Hash, type PublicClient, formatGwei } from "viem";
 import { ownRpc, publicClient } from "./chains";
-import { isLocal } from "./local";
+import { isLocal, noExt } from "./local";
 import { isOnion } from "./tor";
 
 /** Seconds per block, where it is fixed. No rollup: its mempool is the sequencer's, your node never sees it. */
 export const SLOT_S: Record<number, number> = { 1: 12, 100: 5 };
 
-/**
- * Is this network's mempool watched? With Settings → Your node, or on a copy on your own computer (it asks the node
- * that copy knows: readPool). Not over Tor: a read there takes as long as a block.
- */
+/** Is this network's mempool watched? Not over Tor: a read there takes as long as a block. */
 export function watchesPool(chainId: number): boolean {
   if (!SLOT_S[chainId]) return false;
   const own = ownRpc(chainId);
-  return own ? !isOnion(own) : isLocal();
+  return !(own && isOnion(own));
 }
+/** How often: your node every 2 s, ours every 3. */
+export const poolEveryMs = (chainId: number) => (ownRpc(chainId) || isLocal() ? 2000 : 3000);
 
 export type Pool = {
   /** not seen / in the mempool / in a block */
   at: "none" | "pool" | "block";
+  /** asked of your own node */
+  mine?: boolean;
   /** the newest block's time, in seconds */
   blockTime: number;
   /** what the tx pays at most, and what the next block will ask (wei per gas) */
@@ -69,14 +71,21 @@ export async function poolFrom(pc: Pick<PublicClient, "getTransaction" | "getBlo
 }
 
 /**
- * From your node: straight from the browser when it's set there (Settings → Your node), else through a copy on your
- * own computer, which asks the node it knows (app/api/local/pool). null: no node for this network.
+ * Your node first: straight from the browser when it's set there (Settings → Your node), or through a copy on your
+ * own computer, which asks the node it knows (app/api/local/pool). No node of yours: ours (never with No external
+ * traffic on).
  */
 export async function readPool(chainId: number, hash: Hash): Promise<Pool | null> {
-  if (ownRpc(chainId)) return poolFrom(publicClient(chainId) as any, hash);
-  const j = await fetch(`/api/local/pool?chainId=${chainId}&hash=${hash}`, { cache: "no-store" }).then(r => r.json());
-  if (!j?.at) return null;
-  return { ...j, cap: j.cap == null ? undefined : BigInt(j.cap), nextBase: j.nextBase == null ? undefined : BigInt(j.nextBase) };
+  const own = !!ownRpc(chainId);
+  if (!own && isLocal()) {
+    const j = await fetch(`/api/local/pool?chainId=${chainId}&hash=${hash}`, { cache: "no-store" })
+      .then(r => r.json())
+      .catch(() => null);
+    if (j?.at) return { ...j, mine: true, cap: j.cap == null ? undefined : BigInt(j.cap), nextBase: j.nextBase == null ? undefined : BigInt(j.nextBase) };
+    if (noExt()) return null;
+  }
+  const p = await poolFrom(publicClient(chainId) as any, hash);
+  return p && { ...p, mine: own };
 }
 
 const gwei = (wei: bigint) => {
@@ -93,7 +102,7 @@ export function nextBlockIn(chainId: number, blockTime: number, nowMs: number): 
 
 /** The one line under the bar. */
 export function poolWords(chainId: number, p: Pool, nowMs: number): string {
-  if (p.at === "none") return "Not in your node's mempool yet.";
+  if (p.at === "none") return p.mine ? "Not in your node's mempool yet." : "Not in the mempool yet.";
   if (p.at === "block") return "In a block. Checking the result…";
   if (p.cap != null && p.nextBase != null && p.cap < p.nextBase) return `In the mempool. Pays ${gwei(p.cap)} gwei, the next block needs ${gwei(p.nextBase)}.`;
   const s = nextBlockIn(chainId, p.blockTime, nowMs);

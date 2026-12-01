@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { type Hash, formatGwei } from "viem";
 import { chainById, publicClient } from "@/lib/chains";
 import type { Stage } from "@/lib/safe/send";
-import { type Pool, poolWords, readPool, watchesPool } from "@/lib/mempool";
+import { type Pool, poolEveryMs, poolWords, readPool, watchesPool } from "@/lib/mempool";
 
 // rough seconds to land: Ethereum's ~12 s blocks (often 2), ~2 s on the rest
 const LAND_S: Record<number, number> = { 1: 20 };
@@ -33,14 +33,14 @@ export function Progress({ stage, chainId, hash }: { stage: Stage | string | nul
     return () => clearInterval(i);
   }, [on]);
 
-  // your own node's mempool, from the moment there's a hash (lib/mempool.ts): seen, next block or not, how long
+  // the mempool, from the moment there's a hash (lib/mempool.ts): seen, next block or not, how long
   const watched = on && !!hash && watchesPool(chainId);
   useEffect(() => {
     if (!watched || !hash) return setPool(null);
     let live = true;
     const look = () => readPool(chainId, hash).then(p => live && p && setPool(p), () => {});
     look();
-    const i = setInterval(look, 2000);
+    const i = setInterval(look, poolEveryMs(chainId));
     return () => {
       live = false;
       clearInterval(i);

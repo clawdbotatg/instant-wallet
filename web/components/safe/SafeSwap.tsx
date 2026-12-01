@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Hash, formatUnits, getAddress, parseUnits, zeroAddress } from "viem";
 import { CHAINS, chainById, explorerAddress, explorerTx, publicClient, nativeSymbol } from "@/lib/chains";
-import { amount as fmtAmount, compactUsd, usd, feeText } from "@/lib/format";
+import { amount as fmtAmount, compactUsd, usd, feeText, feeWords } from "@/lib/format";
 import { abi } from "@/lib/safe/core";
 import type { Quote } from "@/lib/safe/fee";
 import { type FeeToken, type Signer, type Stage, Shared, Stale, asItself, feeCalls, feeCoinNames, getQuote, itselfSend, landsFee, ownerSigners, ownersSend, pickFee, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { POPULAR, type SwapRoute, type Token, swapCalls } from "@/lib/safe/swap";
+import { cowCan, cowQuote, cowSend } from "@/lib/safe/cowSend";
 import { uniswapRoute } from "@/lib/safe/uniswap";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { hotAvailable } from "@/lib/safe/hot";
@@ -41,7 +42,7 @@ const tokenOpt = (t: Token | Found): Opt => ({
 const same = (x: { chainId: number; address: string }, y: { chainId: number; address: string }) =>
   x.chainId === y.chainId && x.address.toLowerCase() === y.address.toLowerCase();
 
-/** A test hook: localStorage "iws.swapVia" = "uniswap" | "lifi" forces one source. */
+/** A test hook: localStorage "iws.swapVia" = "uniswap" | "lifi" | "cow" forces one source. */
 function forcedVia(): string | null {
   try {
     return localStorage.getItem("iws.swapVia");
@@ -89,7 +90,7 @@ export function SafeSwap({
   const chainId = from?.chainId ?? CHAINS[0].id;
   const [toChain, setToChain] = useState(fund ?? chainId);
   const [to, setTo] = useState<Token | null>(null);
-  const [routes, setRoutes] = useState<{ uni: SwapRoute | null; lifi: SwapRoute | null; lifiErr?: string } | null>(null);
+  const [routes, setRoutes] = useState<{ uni: SwapRoute | null; lifi: SwapRoute | null; lifiErr?: string; cow?: SwapRoute | null } | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [tick, setTick] = useState(0);
   const routeRef = useRef<SwapRoute | null>(null); // the price on screen, for the quiet re-quote
@@ -222,7 +223,7 @@ export function SafeSwap({
       const sameChain = f.chainId === to.chainId;
       const force = forcedVia();
       const uniP =
-        sameChain && force !== "lifi"
+        sameChain && force !== "lifi" && force !== "cow"
           ? uniswapRoute({ safe: account.address, from: f, to, amount: base!, slippageBps: SLIPPAGE_BPS, usdc: chainById(f.chainId)?.usdc }).catch(() => null)
           : Promise.resolve(null);
       const qs = new URLSearchParams({
@@ -253,32 +254,32 @@ export function SafeSwap({
       // networks only LI.FI can do it, so it's asked (and the screen says so)
       const bunker = isLocal() && sameChain && !force;
       const compare = sameChain && !force && !bunker;
-      let [uni, lifi] = await Promise.all([uniP, force === "uniswap" || bunker ? Promise.resolve<SwapRoute | string>("off") : askLifi(compare)]);
+      // CoW (lib/safe/cow.ts): no relay and no fee coin. Asked alongside on our site; never with No external traffic on
+      const cowP = (force ? force === "cow" : !bunker) && !noExt() && cowCan(account, st, signers, f, to) ? cowQuote(f, to, base!, SLIPPAGE_BPS).then(r => (typeof r === "string" ? null : r)) : Promise.resolve(null);
+      let [uni, lifi, cow] = await Promise.all([uniP, force === "uniswap" || force === "cow" || bunker ? Promise.resolve<SwapRoute | string>("off") : askLifi(compare), cowP]);
       if (!live) return;
       if (bunker && !uni) lifi = await askLifi(false);
       if (!live) return;
       if (compare && (!uni || (typeof lifi !== "string" && BigInt(lifi.toAmount) > BigInt(uni.toAmount)))) lifi = await askLifi(false);
       if (!live) return;
       setQuoting(false);
-      if (quiet && !uni && typeof lifi === "string") return; // a quiet re-quote that found nothing: the price on screen is still good
-      setRoutes({ uni, lifi: typeof lifi === "string" ? null : lifi, lifiErr: typeof lifi === "string" ? lifi : undefined });
+      if (quiet && !uni && !cow && typeof lifi === "string") return; // a quiet re-quote that found nothing: the price on screen is still good
+      setRoutes({ uni, lifi: typeof lifi === "string" ? null : lifi, lifiErr: typeof lifi === "string" ? lifi : undefined, cow });
     }, 450);
     return () => {
       live = false;
       clearTimeout(timer);
     };
     // base as a string: a new bigint each render
-  }, [fromKey, base?.toString(), to?.chainId, to?.address, tick, stage, tooMuch]);
+  }, [fromKey, base?.toString(), to?.chainId, to?.address, tick, stage, tooMuch, signers.join(), st?.deployed]);
 
   // the winner: whichever lands more of the same token (both pay the relay the same kind of fee)
-  const route: SwapRoute | null = useMemo(() => {
+  const best: SwapRoute | null = useMemo(() => {
     if (!routes) return null;
     const { uni, lifi } = routes;
     if (uni && lifi) return BigInt(uni.toAmount) >= BigInt(lifi.toAmount) ? uni : lifi;
     return uni ?? lifi;
   }, [routes]);
-  const other = route && routes ? (route === routes.uni ? routes.lifi : routes.uni) : null;
-  routeRef.current = route;
 
   // the fee: in the token being swapped when it's USDC or ETH, else USDC if it covers the fee, else ETH (pickFee)
   const usdcAddr = chainById(chainId)?.usdc;
@@ -288,29 +289,38 @@ export function SafeSwap({
   const fromEth = from?.asset === zeroAddress;
   const funded = useRelayFunded(); // a copy on your own computer: its relay just got its money, ask for the fee again
   useEffect(() => {
-    if (!route || !st || itself) return;
+    if (!best || !st || itself) return;
     let live = true;
     if (funded) setError(null);
     (async () => {
-      const k = await sendKind(account, st, "owners", signers, { swapGas: BigInt(route.gas) });
-      const q = await getQuote(chainId, k, BigInt(route.gas));
+      const k = await sendKind(account, st, "owners", signers, { swapGas: BigInt(best.gas) });
+      const q = await getQuote(chainId, k, BigInt(best.gas));
       if (live) setFee(q);
     })().catch(e => live && setError(friendly(e)));
     return () => {
       live = false;
     };
-  }, [route?.tx.data, signers.join(), itself, funded]);
+  }, [best?.tx.data, signers.join(), itself, funded]);
   // what the swap lands on this network pays the fee too: the fee is the batch's last call, after the swap (Martin
   // 12-01: all in EURe on Gnosis, no xDAI or USDC, and no way back). Counted at the least the route may give.
-  const lands = landsFee(route, chainId);
+  const lands = landsFee(best, chainId);
   const feeHave = { usdc: BigInt(usdcHeld?.balance ?? "0") + lands.usdc, eth: BigInt(ethHeld?.balance ?? "0") + lands.eth };
   const feeToken: FeeToken = pickFee(fee, fromEth ? "eth" : fromUsdc ? "usdc" : null, feeHave, base ?? 0n);
   const feeAmt = fee ? BigInt(feeToken === "usdc" ? fee.feeUsdc : fee.feeEth) : 0n;
-  const feeLabel = fee ? feeText(fee, feeToken, nativeSymbol(chainId)) : "…";
   const feeBalance = feeHave[feeToken];
   const feeCoinIn = fromUsdc || fromEth || lands.usdc > 0n || lands.eth > 0n; // a coin that can pay the fee is part of this swap
   const spentInFeeToken = (feeToken === "usdc" && fromUsdc) || (feeToken === "eth" && fromEth) ? (base ?? 0n) : 0n;
-  const feeShort = !itself && !!fee && feeBalance < spentInFeeToken + feeAmt;
+  const relayShort = !itself && !!fee && feeBalance < spentInFeeToken + feeAmt;
+  // CoW wins when it lands more (by enough to be worth its second Face ID), when nothing else has a route, or when
+  // the wallet has no coin for the relay's fee: CoW takes its cost out of the coin being sold (Martin 12-01)
+  const cow = (!itself && routes?.cow) || null;
+  const cowWins = !!cow && (!best || relayShort || BigInt(cow.toAmount) * 1000n > BigInt(best.toAmount) * 1003n);
+  const route: SwapRoute | null = cowWins ? cow : best;
+  const other = !route || !routes ? null : cowWins ? (best && BigInt(best.toAmount) < BigInt(cow!.toAmount) ? best : null) : route === routes.uni ? routes.lifi : routes.uni;
+  routeRef.current = route;
+  const feeShort = !cowWins && relayShort;
+  const cowFeeN = cowWins && from ? Number(formatUnits(BigInt(cow!.cowFee ?? "0"), from.decimals)) : 0;
+  const feeLabel = cowWins ? feeWords(cowFeeN, cow!.from.symbol, from?.price ? cowFeeN * from.price : null) : fee ? feeText(fee, feeToken, nativeSymbol(chainId)) : "…";
 
   async function max() {
     if (!from || !st) return;
@@ -328,10 +338,10 @@ export function SafeSwap({
   const [canSelf, setCanSelf] = useState(false);
   useEffect(() => setCanSelf(hotAvailable()), [stage]);
 
-  useOfferMine(stage === "form" && !itself && canSelf && st?.deployed && route && !needsComputer && !quoting ? () => swap(true) : null);
+  useOfferMine(stage === "form" && !itself && canSelf && st?.deployed && route && route.via !== "cow" && !needsComputer && !quoting ? () => swap(true) : null);
 
   async function swap(self = false) {
-    if (!route || !st || (!fee && !self && !itself)) return;
+    if (!route || !st || (!fee && !self && !itself && route.via !== "cow")) return;
     if (route.until < Date.now()) return setTick(n => n + 1); // a stale price: get a fresh one first
     setError(null);
     let wedgie: Wedgie | null = null;
@@ -345,7 +355,7 @@ export function SafeSwap({
       const fresh = () => {
         if (route.until < Date.now()) throw new Stale("Signed, but the price expired. Sign again for the new price.");
       };
-      const h = itself ? await itselfSend({ account, state: st, calls: swapCalls(route), check: fresh, onStage }) : await ownersSend({
+      const h = route.via === "cow" ? await cowSend({ account, state: st, route, onStage }) : itself ? await itselfSend({ account, state: st, calls: swapCalls(route), check: fresh, onStage }) : await ownersSend({
         account,
         state: st,
         calls: swapCalls(route),
@@ -429,8 +439,8 @@ export function SafeSwap({
   const lost = fromUsd && toUsd ? 1 - toUsd / fromUsd : null;
   // the same as the card you sign on Home: the batch we'd send (the swap + the fee), run by the simulator.
   // Not across networks (what you get lands on the other one), nor before the wallet is on this network.
-  const ran = !!route && !!fee && !!from && !!to && !!st?.deployed && tokenOf(from).chainId === to.chainId;
-  const ready = !!route && (itself || (!!fee && !feeShort && !needsComputer)) && !quoting;
+  const ran = !!route && route.via !== "cow" && !!fee && !!from && !!to && !!st?.deployed && tokenOf(from).chainId === to.chainId;
+  const ready = !!route && (itself || ((cowWins || !!fee) && !feeShort && !needsComputer)) && !quoting;
 
   return (
     <div className="stack swap">
@@ -525,7 +535,7 @@ export function SafeSwap({
             <span className="via">
               {route ? (
                 <>
-                  {route.via === "uniswap" ? "Uniswap" : `LI.FI · ${route.tool}`}
+                  {route.via === "uniswap" ? "Uniswap" : route.via === "cow" ? "CoW" : `LI.FI · ${route.tool}`}
                   {other && <span className="fine"> (beat {other.via === "uniswap" ? "Uniswap" : "LI.FI"})</span>}
                   {route.via === "lifi" && isLocal() && <span className="fine"> (sees your wallet)</span>}
                 </>
@@ -585,10 +595,10 @@ export function SafeSwap({
           {busy ? stageLabel(stage) : "Sign to swap"}
         </button>
       )}
-      {!busy && canSelf && st?.deployed && route && !needsComputer && !quoting && !fee?.self && (
+      {!busy && canSelf && st?.deployed && route && route.via !== "cow" && !needsComputer && !quoting && !fee?.self && (
         <FromMine onClick={() => swap(true)} />
       )}
-      <Progress stage={stage} chainId={chainId} hash={hash} />
+      <Progress stage={stage} chainId={chainId} hash={hash} {...(route?.via === "cow" ? { seconds: 20, waiting: "Waiting for CoW to fill it." } : {})} />
     </div>
   );
 }

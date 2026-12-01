@@ -15,14 +15,15 @@ const landS = (chainId: number) => LAND_S[chainId] ?? 4;
  * Under the button while a send is on its way: a bar toward the chain's usual time, what's happening, the explorer
  * link once there's a hash, and when it's slow, why (not seen yet / waiting in the mempool at what tip).
  */
-export function Progress({ stage, chainId, hash }: { stage: Stage | string | null; chainId: number; hash?: Hash | null }) {
+/** `seconds`, `waiting`: a wait that isn't a transaction of ours (a CoW order being filled): its usual time, and what to say when it's slow. */
+export function Progress({ stage, chainId, hash, seconds, waiting }: { stage: Stage | string | null; chainId: number; hash?: Hash | null; seconds?: number; waiting?: string }) {
   const on = stage === "sending" || stage === "confirming";
   const [t0, setT0] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [why, setWhy] = useState<string | null>(null);
   const [pool, setPool] = useState<Pool | null>(null);
   const info = chainById(chainId);
-  const expect = landS(chainId);
+  const expect = seconds ?? landS(chainId);
   const secs = t0 ? Math.max(0, Math.round((now - t0) / 1000)) : 0;
   const slow = secs > expect * 2;
 
@@ -49,7 +50,7 @@ export function Progress({ stage, chainId, hash }: { stage: Stage | string | nul
 
   useEffect(() => {
     if (!on || !slow || watched) return setWhy(null);
-    if (!hash) return setWhy("The relay hasn't answered yet. It gives up at 60 s.");
+    if (!hash) return setWhy(waiting ?? "The relay hasn't answered yet. It gives up at 60 s.");
     let live = true;
     const look = async () => {
       const pc = publicClient(chainId);

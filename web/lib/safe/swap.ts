@@ -244,7 +244,8 @@ export const POPULAR: Record<number, Omit<Token, "chainId">[]> = {
 
 /** A priced, ready-to-sign route. Amounts in base units (strings, so it survives JSON). */
 export type SwapRoute = {
-  via: "uniswap" | "lifi";
+  via: "uniswap" | "lifi" | "cow";
+  cowFee?: string; // CoW: its cost, in the coin being sold, already taken out of toAmount (lib/safe/cow.ts)
   tool: string; // what does the work: "Uniswap", "Across", "NearIntents", …
   from: Token;
   to: Token;
@@ -268,6 +269,7 @@ const approve = (token: Address, spender: Address, amount: bigint): Call => ({
 
 /** The batch's calls (the relay's fee goes after these). */
 export function swapCalls(r: SwapRoute): Call[] {
+  if (r.via === "cow") throw new Error("A CoW swap is an order, not a transaction."); // lib/safe/cowSend.ts signs it
   const swap: Call = { to: r.tx.to, value: BigInt(r.tx.value), data: r.tx.data };
   if (r.from.address === zeroAddress || !r.approval) return [swap];
   return [approve(r.from.address, r.approval, BigInt(r.fromAmount)), swap, approve(r.from.address, r.approval, 0n)];

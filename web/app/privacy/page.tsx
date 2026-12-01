@@ -41,7 +41,7 @@ export default function Privacy() {
           Plausible counts page visits, with no cookies and nothing that identifies you. It gets only the kind of page
           (never an address, a link or what you do in it), your browser&apos;s type and your country.
         </li>
-        <li>Blockchain data (balances, prices, swaps) comes from Alchemy, Uniswap and LI.FI; they see your wallet address.</li>
+        <li>Blockchain data (balances, prices, swaps) comes from Alchemy, Uniswap, LI.FI and CoW; they see your wallet address.</li>
         <li>Buying or selling crypto goes through Coinbase or Ramp, under that company&apos;s own privacy policy.</li>
         <li>The camera is used only to scan QR codes, on your phone. Nothing is recorded or uploaded.</li>
         <li>

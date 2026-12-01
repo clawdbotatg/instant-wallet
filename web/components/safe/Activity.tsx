@@ -8,6 +8,7 @@ import { MULTICALL3 } from "@/lib/safe/config";
 import { callsOf, relayFee } from "@/lib/safe/describe";
 import { type Sending, onSending, sendingNow } from "@/lib/safe/sending";
 import { type Move, chainHistory, inTokens, moved, moves } from "clear-signing-safe-kit";
+import { isCowApproval } from "@/lib/safe/cow";
 import { Net, Eject, Money, WhatFor, When, Who } from "../bits";
 import { type Line, Lines, explainCalls, intents } from "./WhatItDoes";
 
@@ -419,7 +420,8 @@ async function rowsOn(chainId: number, safe: Address): Promise<Row[]> {
       }
       // what it ran: known when the Safe logged it (Safe L2) or was called directly; what for, in clear signing's words
       const calls = t.to ? callsOf({ to: t.to as Address, value: BigInt(t.value), data: t.data as Hex, operation: t.operation as 0 | 1 }) : [];
-      const w = intents(chainId, safe, calls, await explainCalls(chainId, safe, calls), true);
+      // a CoW order's approval, run by the solver in the swap's own transaction: it is the swap (lib/safe/cow.ts)
+      const w = isCowApproval(calls) ? [{ text: "Swap · CoW", src: "code" as const }] : intents(chainId, safe, calls, await explainCalls(chainId, safe, calls), true);
       const words = w.length ? w : undefined;
       const row: Row = { chainId, at: t.executionDate, hash: String(t.transactionHash).toLowerCase(), link: link(t.transactionHash), pay: [], get: [], words };
       if (!t.isSuccessful) return { ...row, failed: true };

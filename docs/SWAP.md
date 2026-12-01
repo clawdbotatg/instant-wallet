@@ -109,3 +109,24 @@ LI.FI diamond / Universal Router addresses pinned per chain, approvals exact and
 - Integrator fee: none for now.
 - "To" list: a short curated list per chain + what you hold + paste-an-address (not LI.FI's whole list).
 - Level 2+ swaps need the owners (option c): the phone alone can't swap there yet.
+
+## CoW (added 2026-12-01)
+
+A third source, for a swap with no relay and no coin for the fee (Martin from Gnosis, 12-01: all in EURe, no xDAI or
+USDC, stuck). `lib/safe/cow.ts`, `lib/safe/cowSend.ts`, `app/api/swap/cow`.
+
+- The wallet signs an order off chain (ERC-1271: the Safe's fallback handler checks the passkey). A solver fills it
+  and takes its cost out of the coin being sold. Nothing goes through our relay.
+- The approval is a signed Safe transaction, for exactly what is sold, that the solver runs just before the swap (the
+  order's pre-hook). Nothing stays approved. Not filled in 5 minutes: nothing happened at all.
+- Two Face IDs: the approval, then the order. If the phone refuses the second, the next tap asks only for the order.
+- When it's used: it lands 0.3% more than Uniswap and LI.FI, or they have no route, or the wallet can't pay the
+  relay's fee. Only on one network CoW is on (Ethereum, Gnosis, Base, Arbitrum, Polygon, Avalanche, BNB), selling a
+  coin (not the network's own), from a wallet already set up there and signed by its passkey alone.
+- Not on a copy on your own computer unless forced (`localStorage iws.swapVia = "cow"`), never with No external
+  traffic on. CoW is asked for a price with no wallet address; it learns the wallet on a swap it wins.
+- Activity names it "Swap · CoW".
+- Tested live: `tools/cow-live.mts` (Base and Gnosis, no browser: a Safe with none of the network's coin sells one)
+  and `tools/cow-e2e.mjs` (the Swap screen on Base).
+- Not built: a wedgie or more signers, selling the network's own coin, sending any coin with no fee coin (an order
+  that buys the same coin for someone else).

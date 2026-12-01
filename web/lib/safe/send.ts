@@ -468,7 +468,9 @@ const used = new Map<string, bigint>();
 // one queued from this page: held only while the queue still has it (or can't be read). A removed one frees its
 // number (review 10-31: queue 10, remove it, the next got 11 and could never run)
 const queued = new Map<string, bigint>();
-async function freshNonce(chainId: number, safe: Address, st: ChainState): Promise<bigint> {
+/** A number a signed transaction took without the relay (a CoW order's approval, run by the solver). */
+export const nonceUsed = (chainId: number, safe: Address, nonce: bigint) => void used.set(`${chainId}:${safe}`, nonce);
+export async function freshNonce(chainId: number, safe: Address, st: ChainState): Promise<bigint> {
   let n = st.nonce;
   if (st.deployed) n = await publicClient(chainId).readContract({ address: safe, abi: abi.safe, functionName: "nonce" }).catch(() => st.nonce);
   const base = n;

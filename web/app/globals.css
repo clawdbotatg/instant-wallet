@@ -147,7 +147,7 @@ div.asset:active { background: none; }
 .proven-mark > [role="button"] { display: grid; place-items: center; width: 38px; height: 38px; margin: 0 -9px; cursor: pointer; }
 .fold.folded { overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
 .fold-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.hidden-link { display: block; margin: 6px auto 2px; border: 0; background: none; padding: 6px 10px; font-family: inherit; cursor: pointer; }
+.hidden-link { display: block; margin: 6px auto 2px; border: 0; background: none; padding: 6px 10px; font-family: inherit; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 .fab { position: fixed; right: max(18px, calc(50vw - 222px)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 74px; height: 74px; border-radius: 50%; border: 0;
   display: grid; place-items: center; color: #fff; background: var(--green-fill); cursor: pointer; z-index: 30;

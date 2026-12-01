@@ -129,9 +129,10 @@ export function publicClient(chainId: number) {
     const info = chainById(chainId);
     if (!info) throw new Error(`chain ${chainId} not enabled`);
     // reads asked in the same tick go out as one request (/api/rpc takes up to 50), not one request each
-    const to = (url: string) => http(url, { batch: { batchSize: 50, wait: 0 } });
+    const to = (url: string, fetchFn?: typeof fetch) => http(url, { batch: { batchSize: 50, wait: 0 }, fetchFn });
     const own = ownRpc(chainId);
-    c = createPublicClient({ chain: info.chain, transport: own ? split(isOnion(own) ? onion(own) : to(own), to(proxyPath(chainId))) : to(proxyPath(chainId)), batch: { multicall: false } });
+    const ours = to(proxyPath(chainId), proxyFetch(chainId));
+    c = createPublicClient({ chain: info.chain, transport: own ? split(isOnion(own) ? onion(own) : to(own), ours) : ours, batch: { multicall: false } });
     clients.set(chainId, c);
   }
   return c;
@@ -151,6 +152,19 @@ export async function codeOnce(chainId: number, address: Address): Promise<`0x${
   if (code && code !== "0x" && !code.startsWith("0xef0100")) codes.set(k, code);
   return code;
 }
+
+// A network the proxy can't serve (404: no RPC for it, or the RPC key is refused there) isn't asked again for ten
+// minutes on a copy on your own computer (seen there 11-30: seven networks asked four times a minute, forever), one
+// minute on our site (a refusal there is a fault that may pass).
+const REFUSED_MS = isLocal() ? 600_000 : 60_000;
+const refused = new Map<number, number>();
+const proxyFetch = (chainId: number): typeof fetch => async (input, init) => {
+  const no = () => new Response(JSON.stringify({ error: "chain not enabled" }), { status: 404, headers: { "content-type": "application/json" } });
+  if (Date.now() - (refused.get(chainId) ?? 0) < REFUSED_MS) return no();
+  const res = await fetch(input, init);
+  if (res.status === 404) refused.set(chainId, Date.now());
+  return res;
+};
 
 const proxyPath = (chainId: number) => `${typeof window === "undefined" ? "" : window.location.origin}/api/rpc/${chainId}`;
 

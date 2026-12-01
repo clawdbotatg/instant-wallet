@@ -23,11 +23,16 @@ const ALLOW = new Set([
 // every page asks again and again, so a rush of people doesn't mean a rush of Alchemy calls.
 const SHORT: Record<string, number> = { eth_chainId: 3600_000, net_version: 3600_000, eth_blockNumber: 2000, eth_gasPrice: 4000, eth_maxPriorityFeePerGas: 4000 };
 const recent = new Map<string, { at: number; text: string }>();
+// a network the RPC key is refused on (Alchemy answers 403: not turned on for this key): not asked again for ten
+// minutes (one on our site, where it's a fault that may pass), and told as "chain not enabled" (404), which the page doesn't retry (viem retries a 403 three times)
+const refused = new Map<number, number>();
+const REFUSED_MS = process.env.VERCEL ? 60_000 : 600_000;
+const notEnabled = () => NextResponse.json({ error: "chain not enabled" }, { status: 404 });
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ chain: string }> }) {
   const chainId = Number((await params).chain);
   const url = chainById(chainId) && upstreamRpc(chainId);
-  if (!url) return NextResponse.json({ error: "chain not enabled" }, { status: 404 });
+  if (!url || Date.now() - (refused.get(chainId) ?? 0) < REFUSED_MS) return notEnabled();
   const body = await req.text();
   if (body.length > 256_000) return NextResponse.json({ error: "too large" }, { status: 413 });
   let j: any;
@@ -76,6 +81,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cha
   const clean = list.map(x => ({ jsonrpc: "2.0", id: x.id ?? null, method: x.method, params: Array.isArray(x.params) ? x.params : [] }));
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Array.isArray(j) ? clean : clean[0]), cache: "no-store", signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!res) return NextResponse.json({ error: "The network didn't answer." }, { status: 504 });
+  if (res.status === 403) {
+    refused.set(chainId, Date.now());
+    return notEnabled();
+  }
   const text = await res.text();
   if (ttl && res.ok && /"result"/.test(text)) {
     const r = JSON.parse(text);

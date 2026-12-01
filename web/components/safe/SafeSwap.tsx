@@ -42,10 +42,13 @@ const tokenOpt = (t: Token | Found): Opt => ({
 const same = (x: { chainId: number; address: string }, y: { chainId: number; address: string }) =>
   x.chainId === y.chainId && x.address.toLowerCase() === y.address.toLowerCase();
 
-/** A test hook: localStorage "iws.swapVia" = "uniswap" | "lifi" | "cow" forces one source. */
+/** A test hook: localStorage "iws.swapVia" = "uniswap" | "lifi" | "cow" forces one source. On a phone: open the
+ * site with ?swapVia=cow, which holds until that tab is closed. */
 function forcedVia(): string | null {
   try {
-    return localStorage.getItem("iws.swapVia");
+    const q = new URLSearchParams(location.search).get("swapVia");
+    if (q) sessionStorage.setItem("iws.swapVia", q);
+    return sessionStorage.getItem("iws.swapVia") ?? localStorage.getItem("iws.swapVia");
   } catch {
     return null;
   }

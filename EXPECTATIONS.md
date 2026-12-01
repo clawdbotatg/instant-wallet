@@ -14,7 +14,7 @@ What Instant Wallet must always do. If a change breaks one, it doesn't ship. In 
 ## 1. You know exactly what you sign
 
 - Every transaction says what it does in plain English. Never hex, never a function name. The one exception is
-  `<Raw>`: a small "Raw" link under every signing screen, closed until tapped, with the exact bytes and the hashes
+  `<Raw>`: a small "Details" link under every signing screen, closed until tapped, with the exact bytes and the hashes
   the keys sign (ERC-8213), so anyone can check them against another tool or the wedgie.
 - Money out is red with a −. Money in is green with a +. Dollars next to it.
 - The coins come from the simulator (iw-sim, sim.instantwallet.io), its answer checked. You can point the

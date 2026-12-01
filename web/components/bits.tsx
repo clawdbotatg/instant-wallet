@@ -474,7 +474,7 @@ export function WhatFor({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The raw view under every signing screen (ERC-8213, lib/safe/raw.ts): a small "Raw" link that opens the exact
+ * The raw view under every signing screen (ERC-8213, lib/safe/raw.ts): a small "Details" link that opens the exact
  * bytes and hashes being signed, each copied on a tap. Closed by default: the screen itself stays plain words
  * (EXPECTATIONS #1). The one place the wallet shows hex.
  */
@@ -485,7 +485,7 @@ export function Raw({ rows }: { rows: { label: string; value: string }[] }) {
   return (
     <>
       <button data-raw className="hidden-link fine" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Close raw" : "Raw"}
+        {open ? "Close details" : "Details"}
       </button>
       {open && (
         <div className="recess stack" style={{ gap: 8 }}>

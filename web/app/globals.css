@@ -305,6 +305,13 @@ html[data-brand="xdai"] {
   --green-fill: linear-gradient(#ff8a2a, #d9480f);
   color-scheme: dark;
 }
+/* the QR card stays white (a code must be dark on light), so what's written on it is the light page's dark ink */
+html[data-brand="xdai"] .qr {
+  --paper: #f4f4f1; --card: #ffffff; --ink: #1a1b1a; --muted: #6b6e6b; --line: #e2e2dd;
+  --shell: linear-gradient(#ffffff, #eeeeea); --recess: linear-gradient(#dcdcd8, #ebebe7);
+  --recess-shadow: inset 0 3px 5px rgba(60, 60, 62, 0.28), inset 0 -1px 0 #fff, 0 1px 0 #fff;
+  color: var(--ink); color-scheme: light;
+}
 html[data-brand="xdai"] img[src="/mark.png"] { content: url(/brand/xdai/logo.png); }
 html[data-brand="xdai"] img[src="/mark-160.png"] { content: url(/brand/xdai/logo-160.png); }
 html[data-brand="xdai"] .welcome .mark { width: 240px; max-width: 70%; }

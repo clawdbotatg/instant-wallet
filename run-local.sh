@@ -6,6 +6,10 @@
 #   ./run-local.sh --install  keep it running in the background, and start it at login (--uninstall: stop that)
 #   ./run-local.sh --remove   take local.instantwallet.io out of /etc/hosts (and --uninstall)
 #
+#   ./run-local.sh --pq       the post-quantum test wallet (docs/PQ.md) at https://local.pq.instantwallet.io:8443, next
+#                             to your normal copy: its own passkeys, its own folder (~/.instantwallet-local-pq).
+#                             Goes first, before --install / --uninstall / --remove.
+#
 # The first run asks for your Mac password twice (the certificate, the hosts line) and for an Alchemy key.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -13,15 +17,30 @@ ROOT="$PWD"
 
 NAME=local.instantwallet.io
 DIR="$HOME/.instantwallet-local"
+HTTPS=443
+LABEL=io.instantwallet.local
+PORT="${IW_PORT:-3000}"
+# --pq: the post-quantum test wallet. Its passkeys belong to pq.instantwallet.io, so they are never your real
+# wallet's. Another name, folder and ports, so it runs beside the normal copy and touches nothing of it.
+PQ=""
+if [ "${1:-}" = "--pq" ]; then
+  shift
+  PQ=1
+  NAME=local.pq.instantwallet.io
+  DIR="$HOME/.instantwallet-local-pq"
+  HTTPS="${IW_HTTPS:-8443}"
+  LABEL=io.instantwallet.local.pq
+  PORT="${IW_PORT:-3010}"
+  export NEXT_PUBLIC_PQ=1
+fi
+SITE="https://$NAME$([ "$HTTPS" = 443 ] || echo ":$HTTPS")"
 # Next.js sends usage counts to Vercel by default: not from your computer
 export NEXT_TELEMETRY_DISABLED=1
 ENV=web/.env.local
-PORT="${IW_PORT:-3000}"
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 # --install: start it now and every time you log in, in the background (a LaunchAgent). Its log: ~/.instantwallet-local/run.log
-LABEL=io.instantwallet.local
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 uninstall() { launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true; rm -f "$PLIST"; }
 if [ "${1:-}" = "--install" ]; then
@@ -33,7 +52,7 @@ if [ "${1:-}" = "--install" ]; then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>$PWD/run-local.sh</string></array>
+  <key>ProgramArguments</key><array><string>$PWD/run-local.sh</string>${PQ:+<string>--pq</string>}</array>
   <key>EnvironmentVariables</key><dict>
     <key>NO_OPEN</key><string>1</string>
     <key>PATH</key><string>$(dirname "$(command -v node)"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
@@ -47,10 +66,10 @@ if [ "${1:-}" = "--install" ]; then
 PL
   # the copy in this window, if any, makes way
   pkill -f "next start -p $PORT" 2>/dev/null || true
-  pkill -f "local-ssl-proxy@2.0.5 --source 443" 2>/dev/null || true
-  pkill -f "local-ssl-proxy@2.0.5 --source ${IW_APPS_PORT:-4174}" 2>/dev/null || true
+  pkill -f "local-ssl-proxy@2.0.5 --source $HTTPS " 2>/dev/null || true
+  [ -n "$PQ" ] || pkill -f "local-ssl-proxy@2.0.5 --source ${IW_APPS_PORT:-4174}" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
-  echo "Installed. It starts now (a few minutes the first time) and every time you log in: https://$NAME"
+  echo "Installed. It starts now (a few minutes the first time) and every time you log in: $SITE"
   echo "Log: $DIR/run.log. Stop it for good: ./run-local.sh --uninstall"
   exit 0
 fi
@@ -258,14 +277,18 @@ if [ -n "$APPS" ]; then
   done
 fi
 
+# the post-quantum copy runs beside the normal one, whose indexer, simulator and apps hold their ports: it takes
+# coins and prices from Alchemy, and the simulator and apps from our site
+if [ -n "$PQ" ]; then IX=""; SIM=""; APPS=""; fi
+
 # 5. build
-for p in "$PORT" 443 ${SIM:+8645}; do
+for p in "$PORT" "$HTTPS" ${SIM:+8645}; do
   if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "Port $p is in use. Stop what's on it (or IW_PORT=3001 ./run-local.sh)."; exit 1; fi
 done
 # build only when the code changed since the last build (git's commit and any edits)
 # the apps' address is built into the page, so a change of it is a new build
 [ -n "$APPS" ] && export NEXT_PUBLIC_APPS_URL="https://$NAME:$APPS_PORT"
-STAMP="$(git rev-parse HEAD 2>/dev/null)-$(git status --porcelain -- web 2>/dev/null | shasum | cut -c1-12)${APPS:+-apps$APPS_PORT}"
+STAMP="${PQ:+pq-}$(git rev-parse HEAD 2>/dev/null)-$(git status --porcelain -- web 2>/dev/null | shasum | cut -c1-12)${APPS:+-apps$APPS_PORT}"
 if [ -f web/.next/BUILD_ID ] && [ "$(cat "$DIR/built" 2>/dev/null)" = "$STAMP" ]; then
   say "Already built"
 else
@@ -314,12 +337,12 @@ if [ -n "$APPS" ]; then
   npx -y local-ssl-proxy@2.0.5 --source "$APPS_PORT" --target "$APPS_IN" --cert "$DIR/$NAME.pem" --key "$DIR/$NAME-key.pem" >/dev/null 2>&1 &
   APPSX=$!
 fi
-npx -y local-ssl-proxy@2.0.5 --source 443 --target "$PORT" --cert "$DIR/$NAME.pem" --key "$DIR/$NAME-key.pem" >/dev/null 2>&1 &
+npx -y local-ssl-proxy@2.0.5 --source "$HTTPS" --target "$PORT" --cert "$DIR/$NAME.pem" --key "$DIR/$NAME-key.pem" >/dev/null 2>&1 &
 PROXY=$!
 trap '[ -n "$IXP" ] && pkill -P $IXP 2>/dev/null; [ -n "$SIMP" ] && pkill -P $SIMP 2>/dev/null; [ -n "$APPSP" ] && pkill -P $APPSP 2>/dev/null; kill $APP $PROXY $IXP $SIMP $APPSP $APPSX 2>/dev/null; echo; echo "Stopped."' EXIT INT TERM
 
 for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT/api/version" >/dev/null && break; sleep 1; done
-say "Running at https://$NAME   (Ctrl+C to stop)"
+say "Running at $SITE   (Ctrl+C to stop)"
 echo "Sign in with your passkey. To send: Settings → Your relay, or Execute from my wallet."
-[ -n "${NO_OPEN:-}" ] || open "https://$NAME" 2>/dev/null || true
+[ -n "${NO_OPEN:-}" ] || open "$SITE" 2>/dev/null || true
 wait $APP

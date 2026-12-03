@@ -40,6 +40,7 @@ export function Deposit({ account, onReceive }: { account: SafeAccount; onReceiv
           ts,
           qx: account.qx,
           qy: account.qy,
+          pq: account.pq,
           r: a.r,
           s: a.s,
           authenticatorData: hex(a.authenticatorData),

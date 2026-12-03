@@ -8,9 +8,12 @@ const oracleAbi = parseAbi(["function getL1FeeUpperBound(uint256 unsignedTxSize)
 export const MAX_DATA = 32_000;
 
 /** What Ethereum will charge for a tx with this calldata, at most. null: not an OP-stack chain, or it can't be read. */
-export async function l1Fee(pc: Pick<PublicClient, "readContract">, chainId: number, data: Hex): Promise<bigint | null> {
+export const l1Fee = (pc: Pick<PublicClient, "readContract">, chainId: number, data: Hex) => l1FeeOf(pc, chainId, (data.length - 2) / 2 + 120); // + the envelope: nonce, fees, to, signature
+
+/** The same, for a tx of this many bytes. */
+export async function l1FeeOf(pc: Pick<PublicClient, "readContract">, chainId: number, bytes: number): Promise<bigint | null> {
   if (!OP_STACK.includes(chainId)) return null;
-  const size = BigInt((data.length - 2) / 2 + 120); // + the envelope: nonce, fees, to, signature
+  const size = BigInt(bytes);
   return pc.readContract({ address: ORACLE, abi: oracleAbi, functionName: "getL1FeeUpperBound", args: [size] }).catch(() => null);
 }
 

@@ -68,5 +68,5 @@ export async function dropSig(a: SafeAccount, change: string) {
   const h: Hex = keccak256(toBytes(`Instant Wallet drops\n${a.address.toLowerCase()}\n${change}\n${ts}`));
   const s = await assertChallenge(a.credentialId, h);
   const w = toWebAuthnSig(s.authenticatorData, s.clientDataJSON, s.r, s.s, h);
-  return { qx: a.qx, qy: a.qy, authenticatorData: w.authenticatorData, clientDataFields: w.clientDataFields, r: s.r, s: s.s, ts };
+  return { qx: a.qx, qy: a.qy, pq: a.pq, authenticatorData: w.authenticatorData, clientDataFields: w.clientDataFields, r: s.r, s: s.s, ts };
 }

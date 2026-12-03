@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Mono, Outfit } from "next/font/google";
 import { NetBar } from "@/components/NetBar";
+import { PQMark } from "@/components/PQMark";
 import { FundRelayHost } from "@/components/safe/FundRelayHost";
 import { BRAND_SCRIPT } from "@/lib/brand";
 import { description, shareCard } from "@/lib/share";
@@ -71,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* xdai.io's look, before first paint (lib/brand.ts) */}
         <script dangerouslySetInnerHTML={{ __html: BRAND_SCRIPT }} />
         <NetBar />
+        <PQMark />
         {children}
         <FundRelayHost />
       </body>

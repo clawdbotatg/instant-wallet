@@ -293,7 +293,7 @@ export function Claim({ burner }: { burner?: { key: Hex; onDone: () => void } } 
       let account = ready ?? acct;
       if (!account && make) {
         const pk = await createPasskey("Instant Wallet");
-        account = accountFor(pk.credentialId, pk.qx, pk.qy);
+        account = accountFor(pk.credentialId, pk.qx, pk.qy, undefined, pk.pq);
         saveAccount(account);
         setAccount(account);
       }

@@ -5,7 +5,8 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { type Address, type Hex, createPublicClient, getAddress, http, isAddress, isHex } from "viem";
 import { base } from "viem/chains";
 import { mustRpc } from "./rpcServer";
-import { abi, safeAddress, signerAddress } from "./safe/core";
+import { abi, safeAddress } from "./safe/core";
+import { ownerOf, pqKeyOf } from "./safe/pq/slh";
 import { once } from "./safe/relayGuard";
 import { P256_N, base64urlToBytes, hexToBytes, passkeyDomain } from "./webauthn";
 
@@ -50,7 +51,7 @@ export async function passkeyOwner(req: Request, b: any, use: string, want: (add
   }
 
   // ...and that passkey is this wallet's owner
-  const signer = signerAddress(b.qx, b.qy);
+  const signer = ownerOf(b.qx, b.qy, pqKeyOf(b.pq)); // the post-quantum site's signer needs both keys; this request, only the passkey
   try {
     const client = createPublicClient({ chain: base, transport: http(mustRpc(8453)) });
     const code = await client.getCode({ address });

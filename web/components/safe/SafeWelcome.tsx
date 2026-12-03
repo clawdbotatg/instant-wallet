@@ -85,9 +85,9 @@ export type Confirm = { account: SafeAccount; guardians: Address[] };
  * recovery (the user says yes or no first). Also the address page's Switch account.
  */
 export async function signIn(onKey?: () => void): Promise<{ account: SafeAccount } | { confirm: Confirm }> {
-  const { credentialId, candidates } = await recoverKeys();
+  const { credentialId, candidates, pq } = await recoverKeys();
   onKey?.(); // the passkey answered: what's left is reading the networks
-  const accts = candidates.map((c: Candidate) => accountFor(credentialId, c.qx, c.qy));
+  const accts = candidates.map((c: Candidate) => accountFor(credentialId, c.qx, c.qy, undefined, pq));
   // a passkey this browser has opened before: its key is saved, so an empty wallet doesn't need a second Face ID to
   // tell its key from the other candidate (Austin 11-12: a new wallet asked twice on every switch)
   const known = knownAccounts().find(k => k.credentialId === credentialId);
@@ -106,11 +106,11 @@ export async function signIn(onKey?: () => void): Promise<{ account: SafeAccount
   for (const c of pick ? [pick] : accts) {
     if (await usedOnce(c)) break;
     const w = await ownedBy(c.burnerSigner);
-    if (w) return { confirm: { account: accountFor(credentialId, c.qx, c.qy, w.wallet), guardians: w.guardians } };
+    if (w) return { confirm: { account: accountFor(credentialId, c.qx, c.qy, w.wallet, pq), guardians: w.guardians } };
   }
   if (!pick) {
     const c = await confirmKey(credentialId, candidates); // one more Face ID only when it's ambiguous
-    pick = accountFor(credentialId, c.qx, c.qy);
+    pick = accountFor(credentialId, c.qx, c.qy, undefined, pq);
   }
   return { account: pick };
 }
@@ -130,7 +130,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
     setError(null);
     try {
       const pk = await createPasskey("Instant Wallet");
-      onReady(accountFor(pk.credentialId, pk.qx, pk.qy));
+      onReady(accountFor(pk.credentialId, pk.qx, pk.qy, undefined, pk.pq));
     } catch (e: any) {
       setError(friendly(e));
     } finally {
@@ -171,7 +171,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
     setError(null);
     try {
       const pk = await createPasskey("Instant Wallet (recovered)");
-      onReady(accountFor(pk.credentialId, pk.qx, pk.qy, wallet));
+      onReady(accountFor(pk.credentialId, pk.qx, pk.qy, wallet, pk.pq));
     } catch (e: any) {
       setError(friendly(e));
     } finally {

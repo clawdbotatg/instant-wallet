@@ -23,7 +23,7 @@ async function change(a: SafeAccount, ch: object) {
   const r = await fetch("/api/alerts", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ wallet: a.address, change: c, sig: { qx: a.qx, qy: a.qy, authenticatorData: w.authenticatorData, clientDataFields: w.clientDataFields, r: s.r, s: s.s, ts } }),
+    body: JSON.stringify({ wallet: a.address, change: c, sig: { qx: a.qx, qy: a.qy, pq: a.pq, authenticatorData: w.authenticatorData, clientDataFields: w.clientDataFields, r: s.r, s: s.s, ts } }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || `error ${r.status}`);

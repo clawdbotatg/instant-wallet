@@ -5,7 +5,8 @@ import { type Address, type Hash, type Hex, encodeFunctionData, getAddress, isAd
 import { chainById, explorerTx, publicClient } from "@/lib/chains";
 import { recoverKeys, bio } from "@/lib/passkey";
 import { MULTISEND_CALL_ONLY } from "@/lib/safe/config";
-import { type Call, type Sig, abi, batch, execData, safeTxHash, signerAddress } from "@/lib/safe/core";
+import { type Call, type Sig, abi, batch, execData, safeTxHash } from "@/lib/safe/core";
+import { ownerOf } from "@/lib/safe/pq/slh";
 import { callsOf, relayFee } from "@/lib/safe/describe";
 import { unpackMultiSend } from "@/lib/safe/fee";
 import { connectHot, hotAvailable, hotHas, hotSend, hotSign } from "@/lib/safe/hot";
@@ -182,10 +183,10 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
     if (!w || !chain) return;
     const mine = loadAccount();
     if (mine && chain.owners.some(o => eq(o, mine.burnerSigner))) return add(await passkeySign(mine.credentialId, mine.burnerSigner, w.hash));
-    const { credentialId, candidates } = await recoverKeys();
-    const c = candidates.find(k => chain.owners.some(o => eq(o, signerAddress(k.qx, k.qy))));
+    const { credentialId, candidates, pq } = await recoverKeys();
+    const c = candidates.find(k => chain.owners.some(o => eq(o, ownerOf(k.qx, k.qy, pq))));
     if (!c) throw new Error("That passkey isn't a signer on this wallet.");
-    await add(await passkeySign(credentialId, signerAddress(c.qx, c.qy), w.hash));
+    await add(await passkeySign(credentialId, ownerOf(c.qx, c.qy, pq), w.hash));
   });
 
   // browser-wallet signers already connected here (no popup to find out): the rest show Connect first, then Sign

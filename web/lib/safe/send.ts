@@ -348,7 +348,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
     const hash = p.opts.self
       ? await hotSend(chainId, a.address, execData(t, signatures))
       : // no passkey here (a wallet opened to watch, signed by its wedgie): no burner key to send
-        await post({ chainId, kind: "exec", safe: a.address, tx: t, signatures, ...(a.burnerSigner !== zeroAddress ? { burner: { x: a.qx, y: a.qy } } : {}), wedgie: slots.length > 0 });
+        await post({ chainId, kind: "exec", safe: a.address, tx: t, signatures, ...(a.burnerSigner !== zeroAddress ? { burner: { x: a.qx, y: a.qy, pq: a.pq } } : {}), wedgie: slots.length > 0 });
     out.hash(hash);
     stage("confirming", hash);
     await waitFor(chainId, hash);

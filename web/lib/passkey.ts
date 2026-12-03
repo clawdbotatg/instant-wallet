@@ -1,6 +1,9 @@
 import { p256 } from "@noble/curves/nist.js";
 import { type Hex, keccak256, toBytes } from "viem";
 import { signerIdOf } from "./address";
+import { NO_PRF, isPQ } from "./pq";
+import { pqPublic } from "./safe/pq/client";
+import type { PQKey } from "./safe/pq/slh";
 import {
   P256_N,
   base64urlToBytes,
@@ -31,7 +34,8 @@ import {
 export const RP_NAME = "Instant Wallet";
 const PRF_SALT = toBytes(keccak256(toBytes("instant-wallet gas key v1")));
 
-export type NewPasskey = { credentialId: string; qx: Hex; qy: Hex; prf?: Uint8Array };
+/** `pq`: on the post-quantum site, the SLH-DSA key this passkey's PRF secret makes (lib/safe/pq). */
+export type NewPasskey = { credentialId: string; qx: Hex; qy: Hex; prf?: Uint8Array; pq?: PQKey };
 export type Candidate = { qx: Hex; qy: Hex };
 
 export function webauthnAvailable(): boolean {
@@ -151,7 +155,7 @@ export function createPasskey(label = "Instant Wallet"): Promise<NewPasskey> {
   making = makePasskey(label)
     .then(pk => {
       try {
-        sessionStorage.setItem(MADE, JSON.stringify({ label, at: Date.now(), pk: { credentialId: pk.credentialId, qx: pk.qx, qy: pk.qy } }));
+        sessionStorage.setItem(MADE, JSON.stringify({ label, at: Date.now(), pk: { credentialId: pk.credentialId, qx: pk.qx, qy: pk.qy, pq: pk.pq } }));
       } catch {}
       return pk;
     })
@@ -185,13 +189,17 @@ async function makePasskey(label: string): Promise<NewPasskey> {
   const key = await crypto.subtle.importKey("spki", spki, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
   const jwk = await crypto.subtle.exportKey("jwk", key);
   if (!jwk.x || !jwk.y) throw new Error("Could not read the passkey's public key");
-  saveHandle(bytesToBase64url(new Uint8Array(cred.rawId)), userId);
-  return {
-    credentialId: bytesToBase64url(new Uint8Array(cred.rawId)),
-    qx: bytesToHex(base64urlToBytes(jwk.x)),
-    qy: bytesToHex(base64urlToBytes(jwk.y)),
-    prf: prfOf(cred),
-  };
+  const credentialId = bytesToBase64url(new Uint8Array(cred.rawId));
+  saveHandle(credentialId, userId);
+  let prf = prfOf(cred);
+  let pq: PQKey | undefined;
+  if (isPQ()) {
+    // some passkeys only say "PRF is on" when made, and give the secret at the first sign-in: one more Face ID
+    if (!prf) prf = (await assert(random32(), credentialId)).prf;
+    if (!prf) throw new Error(NO_PRF);
+    pq = await pqPublic(prf);
+  }
+  return { credentialId, qx: bytesToHex(base64urlToBytes(jwk.x)), qy: bytesToHex(base64urlToBytes(jwk.y)), prf, pq };
 }
 
 type Assertion = {
@@ -256,7 +264,7 @@ function verify(c: Candidate, r: Hex, s: Hex, msg: Uint8Array): boolean {
 }
 
 /** One Face ID: which passkey was used, and the ≤4 public keys that could have made its signature. */
-export async function recoverKeys(): Promise<{ credentialId: string; candidates: Candidate[]; prf?: Uint8Array }> {
+export async function recoverKeys(): Promise<{ credentialId: string; candidates: Candidate[]; prf?: Uint8Array; pq?: PQKey }> {
   const a = await assert(random32());
   const { r, s } = parseDerSignature(a.signature);
   const msg = await message(a);
@@ -277,7 +285,8 @@ export async function recoverKeys(): Promise<{ credentialId: string; candidates:
     }
   }
   if (!candidates.length) throw new Error("Could not read a public key from that passkey");
-  return { credentialId: a.credentialId, candidates, prf: a.prf };
+  if (isPQ() && !a.prf) throw new Error(NO_PRF);
+  return { credentialId: a.credentialId, candidates, prf: a.prf, pq: isPQ() ? await pqPublic(a.prf!) : undefined };
 }
 
 /** A second Face ID with the same passkey picks the one candidate that verifies both signatures. */
@@ -295,7 +304,7 @@ export async function assertChallenge(credentialId: string | undefined, digest: 
   const challenge = hexToBytes(digest) as Uint8Array<ArrayBuffer>;
   if (challenge.length !== 32) throw new Error("digest must be 32 bytes");
   const a = await assert(challenge, credentialId);
-  return { credentialId: a.credentialId, authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, ...parseDerSignature(a.signature) };
+  return { credentialId: a.credentialId, authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, ...parseDerSignature(a.signature), prf: a.prf };
 }
 
 /** assertChallenge plus the PRF outputs for two caller-chosen salts (the post-quantum hybrid: lib/safe/pq). */

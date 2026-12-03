@@ -3,6 +3,7 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
+import { type PQKey, ownerOf, pqKeyOf } from "./pq/slh";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
 export type SafeAccount = {
@@ -11,6 +12,7 @@ export type SafeAccount = {
   qy: Hex;
   burnerSigner: Address;
   address: Address;
+  pq?: PQKey; // the post-quantum site: this passkey's SLH-DSA key. The signer then needs both (lib/safe/pq/slh.ts)
   hot?: Address; // MetaMask etc., once added
   wedgie?: { x: Hex; y: Hex }; // the wedgie's key, once paired
   paper?: Address; // the paper seed's address, once it's the recovery address
@@ -25,12 +27,13 @@ export const hasPasskey = (a: SafeAccount) => a.credentialId !== WATCH;
 /** Any Safe by its address. It signs with whatever this browser turns out to hold (lib/safe/send.ts `own`). */
 export const watchAccount = (address: Address): SafeAccount => ({ credentialId: WATCH, qx: "0x", qy: "0x", burnerSigner: zeroAddress, address: getAddress(address), watch: true });
 /** A Safe opened by its address that one of this browser's passkeys is a signer on: that passkey signs for it. */
-export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address), wedgie: k.wedgie, watch: true });
+export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address, k.pq), wedgie: k.wedgie, watch: true });
 
-export function accountFor(credentialId: string, qx: Hex, qy: Hex, recovering?: Address): SafeAccount {
-  const burnerSigner = signerAddress(qx, qy);
-  if (recovering) return { credentialId, qx, qy, burnerSigner, address: getAddress(recovering), recovered: true };
-  return { credentialId, qx, qy, burnerSigner, address: safeAddress(burnerSigner) };
+export function accountFor(credentialId: string, qx: Hex, qy: Hex, recovering?: Address, pq?: PQKey): SafeAccount {
+  const burnerSigner = ownerOf(qx, qy, pq);
+  const key = pq ? { pq } : {};
+  if (recovering) return { credentialId, qx, qy, burnerSigner, address: getAddress(recovering), recovered: true, ...key };
+  return { credentialId, qx, qy, burnerSigner, address: safeAddress(burnerSigner), ...key };
 }
 
 export function wedgieSigners(w: { x: Hex; y: Hex }): [Address, Address] {
@@ -76,7 +79,7 @@ export function loadAccount(): SafeAccount | null {
     if (!v) return null;
     const a = JSON.parse(v) as SafeAccount;
     // addresses are recomputed, never trusted from storage (except a recovered wallet's, which no key derives)
-    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined) };
+    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq)) };
   } catch {
     return null;
   }
@@ -98,7 +101,7 @@ export function knownAccounts(): SafeAccount[] {
   try {
     list = (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(a => ({
       ...a,
-      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined),
+      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq)),
     }));
   } catch {}
   const cur = loadAccount(); // the open wallet from before this list existed

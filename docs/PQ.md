@@ -1,0 +1,92 @@
+# Post-quantum Instant Wallet (test)
+
+2026-12-03. **A test. Not audited. Small money only.** It lives on the `pq` branch and at
+**pq.instantwallet.io**. instantwallet.io doesn't have this code and nothing there changes.
+
+## What it is
+
+The same wallet, but its signer needs two signatures for every transaction:
+
+1. **The passkey** (P-256), checked by Safe's audited passkey signer. Its key never leaves the phone's chip.
+2. **An SLH-DSA key** (NIST FIPS 205, SHA2-128s: hashes only), checked by `SlhSigner`, the contract the PQ wedgie
+   uses ([wedgie-pq](https://github.com/clawdbotatg/wedgie-pq)). Its key is made from the passkey's PRF secret.
+
+One Face ID gives both. Someone who breaks P-256 still needs the hash key. A page that steals the hash key still
+needs a Face ID for every transaction.
+
+## Kept apart from the real wallet
+
+- **Its own passkeys.** A passkey belongs to the site it was made on. One made at pq.instantwallet.io is not an
+  instantwallet.io passkey, so a test wallet can never be a real one.
+- **Its own contracts.** Three small contracts per wallet, at addresses worked out from the keys. No factory, nothing
+  shared with the real wallet's signers.
+- **Its own relay key and its own store.** Set in the test site's Vercel project.
+- **Its own branch.** `pq` is never merged to `main` without Austin's word.
+
+Everything is switched by one check, `isPQ()` (`web/lib/pq.ts`): the site's name starts with `pq.` or
+`local.pq.`, or `NEXT_PUBLIC_PQ=1`. False everywhere else.
+
+## The parts
+
+| Part | Where |
+|---|---|
+| The signer that needs both | `packages/foundry/contracts/pq/BothSigner.sol` (30 lines, no storage) |
+| The SLH-DSA check | wedgie-pq's `SlhSigner`, byte for byte (`contracts/pq/SlhSignerCode.sol`; the test pins its hash) |
+| Keys, signatures, addresses | `web/lib/safe/pq/slh.ts` (`@noble/post-quantum`) |
+| Signing off the main thread | `web/lib/safe/pq/client.ts`, `slhWorker.ts` |
+| One Face ID, two signatures | `web/lib/safe/sign.ts` |
+| The relay deploys the three contracts | `web/app/api/safe/relay/route.ts` |
+
+The three contracts go out through the deterministic deployer (`0x4e59…956C`) in the wallet's first send on a
+network: the passkey's signer, the `SlhSigner`, then `BothSigner` naming those two.
+
+The key: `HKDF-SHA256(the passkey's PRF secret, "instant-wallet pq slh-dsa-sha2-128s v1")`, 48 bytes, into
+SLH-DSA key generation. Any device the passkey syncs to makes the same key. The secret key is made for each
+signature and zeroed after; it is never stored.
+
+## Cost
+
+Measured on a Base fork (`PQBoth.fork.t.sol`, `tools/pq-e2e.mjs`):
+
+| | gas | bytes |
+|---|---|---|
+| A send | about 1.2M | 9,250 |
+| A wallet's first send on a network | about 2.5M | 15,650 |
+
+A plain passkey send is about 0.2M. On Base that is a cent or two. On Ethereum it follows gas: under a dollar on
+a quiet day, several dollars in a spike. Signing takes about 1.5 s on a laptop after the Face ID.
+
+## Check it
+
+```sh
+cd packages/foundry && BASE_RPC_URL=<an Alchemy URL> forge test --ffi --match-path test/safe/PQBoth.fork.t.sol -vv
+cd web && NEXT_PUBLIC_PQ=1 npx next build && node tools/pq-e2e.mjs
+```
+
+The first: a wallet is made and sends; the passkey alone, the hash key alone, another hash key, and a signature for
+another transaction are all refused; the app's addresses and codes are the contracts'. The second: the real page
+in headless Chrome with a virtual passkey: create, two sends through the relay, sign out, sign in, send.
+
+## On your own computer
+
+`./run-local.sh --pq` from this branch: https://local.pq.instantwallet.io:8443, beside your normal copy. It uses
+the pq.instantwallet.io passkeys.
+
+## Not post-quantum yet
+
+- **Any other signer.** A wedgie, a browser wallet or an invited passkey added to the wallet is a curve key. If it
+  can sign alone, the wallet is only as strong as it.
+- **Recovery addresses.** Curve keys. A forged recovery still waits 7 days and the owner can cancel it.
+- **The daily limit** works (it asks the same signer), not yet tried on the test site.
+- **Passkey sync** (iCloud, Google) may move the PRF secret with curve crypto. Not checked.
+- **A passkey with no PRF** can't make the key: the site says so.
+- Not timed on a phone yet.
+
+## Later
+
+- SLH-DSA-SHA2-128-24 (a NIST draft set, 3,856-byte signatures, about 142K gas in
+  [nconsigny/SPHINCS-](https://github.com/nconsigny/SPHINCS-)): about five times cheaper. `BothSigner` takes any
+  second signer, so it is a small change.
+- The PQ wedgie as a signer.
+
+The October try (rolling SPHINCS- keys) is in `docs/PQ-HYBRID.md` and the `/pq` lab page. This replaces it.

@@ -9,7 +9,8 @@ import { CHAINS, chainById } from "./chains";
 import { upstreamRpc } from "./rpcServer";
 import { kv } from "./kv";
 import { MULTICALL3, RECOVERY_MODULES } from "./safe/config";
-import { abi, safeAddress, signerAddress } from "./safe/core";
+import { abi, safeAddress } from "./safe/core";
+import { ownerOf, pqKeyOf } from "./safe/pq/slh";
 import { withLock } from "./safe/relayGuard";
 import { bytesToBase64url, hexToBytes, passkeyDomain } from "./webauthn";
 
@@ -81,7 +82,7 @@ export function changeDigest(wallet: Address, change: string, ts: number, scope 
   return keccak256(toBytes(`Instant Wallet ${scope}\n${wallet.toLowerCase()}\n${change}\n${ts}`));
 }
 
-export type Signed = { qx: Hex; qy: Hex; authenticatorData: Hex; clientDataFields: string; r: Hex; s: Hex; ts: number };
+export type Signed = { qx: Hex; qy: Hex; pq?: { seed: Hex; root: Hex }; authenticatorData: Hex; clientDataFields: string; r: Hex; s: Hex; ts: number };
 
 /**
  * A change is the wallet's own when its passkey signed it (P-256 over WebAuthn, as Safe's passkey signer checks)
@@ -116,7 +117,7 @@ export async function authorize(wallet: Address, change: string, s: Signed, host
   if (!(await once(`sig:${s.r.toLowerCase()}`, 600))) return "Already used. Try again.";
   // an owner on a chain where the wallet is deployed; only a wallet deployed nowhere goes by its counterfactual
   // address (else a passkey a recovery replaced would keep its say here forever)
-  const signer = signerAddress(s.qx, s.qy);
+  const signer = ownerOf(s.qx, s.qy, pqKeyOf(s.pq));
   // Base decides, as for a passkey login (passkeyAuth.ts): "an owner on any chain" let a removed passkey back in on a
   // chain where someone deployed the wallet's first setup (audit 11-13, IW-16)
   const on = await Promise.all(

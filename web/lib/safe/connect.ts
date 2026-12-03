@@ -2,6 +2,7 @@ import { type Address, type Hex, concat, encodeAbiParameters, encodeFunctionData
 import { publicClient } from "../chains";
 import { RECOVERY_MODULES, MULTICALL3 } from "./config";
 import { type Call, type Sig, abi, deploySafeCall, deploySignerCall, encodeSignatures, rolesAddress, safeMessageHash } from "./core";
+import { pqDeployCalls } from "./pq/slh";
 import { hotSignMessage } from "./hot";
 import { type Signer, type Stage, howSigns } from "./send";
 import { passkeySign } from "./sign";
@@ -79,8 +80,15 @@ export async function signForSite(
   const pc = publicClient(chainId);
   const pre: Call[] = [];
   if (face) {
-    const code = await pc.getCode({ address: a.burnerSigner }).catch(() => undefined);
-    if (!code || code === "0x") pre.push(deploySignerCall(a.qx, a.qy));
+    if (a.pq) {
+      // the post-quantum site: the signer is BothSigner, with the passkey's signer and an SlhSigner behind it
+      const parts = pqDeployCalls(a.qx, a.qy, a.pq);
+      const codes = await Promise.all(parts.map(d => pc.getCode({ address: d.address }).catch(() => undefined)));
+      parts.forEach((d, i) => (!codes[i] || codes[i] === "0x") && pre.push(d.call));
+    } else {
+      const code = await pc.getCode({ address: a.burnerSigner }).catch(() => undefined);
+      if (!code || code === "0x") pre.push(deploySignerCall(a.qx, a.qy));
+    }
   }
   if (!st.deployed && !a.recovered) pre.push(deploySafeCall(a.burnerSigner));
   if (!pre.length) return sig;

@@ -53,6 +53,10 @@ Measured on a Base fork (`PQBoth.fork.t.sol`, `tools/pq-e2e.mjs`):
 | A send | about 1.2M | 9,250 |
 | A wallet's first send on a network | about 2.5M | 15,650 |
 
+Real sends on Base (12-03, through the test site's relay, `tools/pq-live.mjs`): the first send `0x4e62da58…5a48b7`
+(2,528,089 gas, fee $0.05), a second `0x99086bf1…78b4af` (1,171,947 gas, fee $0.03). About 5 s from the tap to
+Executed.
+
 A plain passkey send is about 0.2M. On Base that is a cent or two. On Ethereum it follows gas: under a dollar on
 a quiet day, several dollars in a spike. Signing takes about 1.5 s on a laptop after the Face ID.
 
@@ -61,11 +65,19 @@ a quiet day, several dollars in a spike. Signing takes about 1.5 s on a laptop a
 ```sh
 cd packages/foundry && BASE_RPC_URL=<an Alchemy URL> forge test --ffi --match-path test/safe/PQBoth.fork.t.sol -vv
 cd web && NEXT_PUBLIC_PQ=1 npx next build && node tools/pq-e2e.mjs
+cd web && APP=https://pq.instantwallet.io node tools/pq-live.mjs    # real money, about $0.15
 ```
 
 The first: a wallet is made and sends; the passkey alone, the hash key alone, another hash key, and a signature for
 another transaction are all refused; the app's addresses and codes are the contracts'. The second: the real page
 in headless Chrome with a virtual passkey: create, two sends through the relay, sign out, sign in, send.
+
+## The site
+
+Vercel project `instant-wallet-pq` (BuidlGuidl team). It doesn't deploy on push: from the `pq` branch,
+`cd web && vercel deploy --prod`. Its relay is `0xa07C20D9403B5DfC70f44617abC4a40A6E719dF6` (the key is in the
+project's env and in `~/.instant-wallet-pq-relay.key` on Austin's Mac); it holds a little ETH on Base only.
+Networks: Base, Ethereum, Gnosis, Optimism, Arbitrum. Names, alerts and Deposit have no keys there, so they are off.
 
 ## On your own computer
 
@@ -80,7 +92,7 @@ the pq.instantwallet.io passkeys.
 - **The daily limit** works (it asks the same signer), not yet tried on the test site.
 - **Passkey sync** (iCloud, Google) may move the PRF secret with curve crypto. Not checked.
 - **A passkey with no PRF** can't make the key: the site says so.
-- Not timed on a phone yet.
+- Not timed on a phone yet, and not tried with a real passkey (only Chrome's virtual one).
 
 ## Later
 

@@ -20,7 +20,7 @@ needs a Face ID for every transaction.
   instantwallet.io passkey, so a test wallet can never be a real one.
 - **Its own contracts.** Three small contracts per wallet, at addresses worked out from the keys. No factory, nothing
   shared with the real wallet's signers.
-- **Its own relay key and its own store.** Set in the test site's Vercel project.
+- **Its own relay key** (`NEXT_PUBLIC_RELAY`, a new address with its own money) and **its own keys in the store** (`KV_PREFIX=pq:`: the same database, no key shared). Set in the test site's Vercel project, `instant-wallet-pq`.
 - **Its own branch.** `pq` is never merged to `main` without Austin's word.
 
 Everything is switched by one check, `isPQ()` (`web/lib/pq.ts`): the site's name starts with `pq.` or

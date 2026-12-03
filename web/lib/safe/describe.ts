@@ -43,7 +43,9 @@ export function callsOf(tx: Pick<SafeTx, "to" | "value" | "data" | "operation">)
 
 /** A line that starts with this is a warning: the page shows it red (the wedgie's red). */
 export const WARN = "⚠️ ";
-export const RELAY = "0x4cfab32186e65e2a39ec0e882e11380cbf2f8a2f"; // the relayer the fee rule names (wedgie-safe safe_book RELAY)
+// the relayer the fee rule names (wedgie-safe safe_book RELAY). NEXT_PUBLIC_RELAY: the post-quantum test site's own
+// relay (docs/PQ.md), so its sends never touch the real one's key or money
+export const RELAY = (process.env.NEXT_PUBLIC_RELAY || "0x4cfab32186e65e2a39ec0e882e11380cbf2f8a2f").toLowerCase();
 const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
 export const UNISWAP = UNIVERSAL_ROUTERS;
 const MAX = 2n ** 160n - 1n; // Permit2's "any amount" is uint160; an ERC-20's is uint256 (anything this big counts)

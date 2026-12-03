@@ -100,8 +100,22 @@ function memory(cmd: string[]): any {
   return null;
 }
 
+/**
+ * KV_PREFIX: every key gets it in front. The post-quantum test site (docs/PQ.md) shares the store's database but
+ * none of its keys: nothing it writes can be read as the real site's, and the other way round.
+ */
+const PREFIX = process.env.KV_PREFIX || "";
+export function prefixed(c: string[], p = PREFIX): string[] {
+  if (!p) return c;
+  const op = c[0];
+  if (op === "MGET") return c.map((x, i) => (i ? p + x : x));
+  if (op === "MSETNX") return c.map((x, i) => (i % 2 ? p + x : x));
+  if (op === "EVAL") return c.map((x, i) => (i >= 3 && i < 3 + Number(c[2]) ? p + x : x)); // EVAL script numkeys key… arg…
+  return c.map((x, i) => (i === 1 ? p + x : x));
+}
+
 export async function kv(cmd: (string | number)[]): Promise<any> {
-  const c = cmd.map(String);
+  const c = prefixed(cmd.map(String));
   if (!URL_ || !TOKEN) {
     // every Vercel deploy, previews too: memory per instance would mean no once, no bans, no limits (audit 11-13, IW-13)
     if (process.env.VERCEL) throw new Error("storage not configured");

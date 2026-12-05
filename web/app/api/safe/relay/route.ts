@@ -32,8 +32,8 @@ import { MAX_DATA, l1Fee, l1Owed } from "@/lib/safe/l1fee";
 import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor } from "@/lib/safe/relayCore";
 import { tooMany } from "@/lib/limit";
 import { fromLocalCopy, nodeOf } from "@/lib/local";
-import { fromPQ, pqGas } from "@/lib/pq";
-import { ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/slh";
+import { isPQ, pqGas, pqKind } from "@/lib/pq";
+import { NO_PQ_KEY, ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/slh";
 import {
   RelayRefused,
   admit,
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
     const kind = (req.nextUrl.searchParams.get("kind") || "exec") as SendKind;
     if (!(kind in GAS_BUDGET)) return NextResponse.json({ error: "bad kind" }, { status: 400 });
     const extra = BigInt(/^\d{1,9}$/.test(req.nextUrl.searchParams.get("extra") || "") ? req.nextUrl.searchParams.get("extra")! : 0);
-    const q = await quote(chainId, kind, extra, nodeOf(req), fromPQ(req));
+    const q = await quote(chainId, kind, extra, nodeOf(req), pqKind(kind));
     await relayFunded(chainId, q, nodeOf(req));
     return NextResponse.json(q);
   } catch (e: any) {
@@ -148,6 +148,7 @@ export async function POST(req: NextRequest) {
       const key = !!k && hex(k.x) && hex(k.y) && k.x.length === 66 && k.y.length === 66;
       // the post-quantum site: the key's signer is BothSigner, behind it the passkey's signer and an SlhSigner
       const pqKey = key ? pqKeyOf(k.pq) : undefined;
+      if (key && !pqKey && isPQ()) throw new RelayRefused(NO_PQ_KEY, 400);
       if (key && pqKey) {
         const parts = pqDeployCalls(k.x, k.y, pqKey);
         const codes = await Promise.all(parts.map(d => pc.getCode({ address: d.address })));
@@ -234,7 +235,7 @@ export async function POST(req: NextRequest) {
     turn = myTurn;
 
     // the fee must cover this send at today's gas price, with the same margins as the quote (+ L1 data on L2s)
-    const pq = fromPQ(req);
+    const pq = pqKind(kind);
     const q = await quote(chainId, kind, 0n, node, pq);
     await relayFunded(chainId, q, node); // an empty relay's estimate fails with the node's words, not ours
     // the fees this send will really carry, worked out before the estimate: the estimate used a tip of 1 wei, the

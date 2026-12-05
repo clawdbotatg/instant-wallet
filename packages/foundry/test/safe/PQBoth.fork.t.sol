@@ -3,6 +3,7 @@ pragma solidity ^0.8.28;
 
 import "./SafeBase.sol";
 import { BothSigner } from "../../contracts/pq/BothSigner.sol";
+import { Ensure } from "../../contracts/pq/Ensure.sol";
 import { SlhSignerCode } from "../../contracts/pq/SlhSignerCode.sol";
 
 /// EXPERIMENTAL post-quantum Instant Wallet (docs/PQ.md): a Safe whose one signer needs the passkey AND an
@@ -95,12 +96,15 @@ contract PQBothTest is SafeBase {
     function _first(uint256 amount) internal returns (uint256 gasUsed) {
         SafeTx memory t = _send(amount);
         bytes memory sigs = _sig(_hashAt(address(safe), t, 0));
-        IMulticall3.Call3[] memory c = new IMulticall3.Call3[](5);
+        // as the app sends it (lib/safe/pq/slh.ts pqDeployCalls): the helper first, then the two signers through it
+        address ensure = _at(type(Ensure).creationCode);
+        IMulticall3.Call3[] memory c = new IMulticall3.Call3[](6);
         c[0] = IMulticall3.Call3(PASSKEY_FACTORY, false, abi.encodeCall(IWebAuthnSignerFactory.createSigner, (k.x, k.y, k.verifiers)));
-        c[1] = _viaDeployer(_slhInit());
-        c[2] = _viaDeployer(_bothInit());
-        c[3] = IMulticall3.Call3(SAFE_FACTORY, false, abi.encodeCall(ISafeProxyFactory.createProxyWithNonce, (SAFE_L2, _initializer(both), SALT_NONCE)));
-        c[4] = _execCall(t, sigs);
+        c[1] = _viaDeployer(type(Ensure).creationCode);
+        c[2] = IMulticall3.Call3(ensure, false, abi.encodeCall(Ensure.ensure, (_slhInit())));
+        c[3] = IMulticall3.Call3(ensure, false, abi.encodeCall(Ensure.ensure, (_bothInit())));
+        c[4] = IMulticall3.Call3(SAFE_FACTORY, false, abi.encodeCall(ISafeProxyFactory.createProxyWithNonce, (SAFE_L2, _initializer(both), SALT_NONCE)));
+        c[5] = _execCall(t, sigs);
         vm.prank(relayer);
         uint256 g = gasleft();
         IMulticall3(MULTICALL3).aggregate3(c);
@@ -108,7 +112,8 @@ contract PQBothTest is SafeBase {
     }
 
     function test_the_apps_codes_and_addresses_are_the_contracts() public {
-        (bytes memory slhCode, bytes memory bothCode) = abi.decode(_ffi("codes", "", "", ""), (bytes, bytes));
+        (bytes memory slhCode, bytes memory bothCode, bytes memory ensureCode) = abi.decode(_ffi("codes", "", "", ""), (bytes, bytes, bytes));
+        assertEq(keccak256(ensureCode), keccak256(type(Ensure).creationCode), "ENSURE_CODE");
         assertEq(keccak256(slhCode), keccak256(SlhSignerCode.CODE), "SLH_CODE");
         assertEq(keccak256(SlhSignerCode.CODE), 0xb13bab45840cd1f449a7c2fdd84692307de47b7fc05c44cd1554bc95e12552c2, "wedgie-pq's pin");
         assertEq(keccak256(bothCode), keccak256(type(BothSigner).creationCode), "BOTH_CODE");
@@ -135,6 +140,19 @@ contract PQBothTest is SafeBase {
         emit log_named_uint("first send, gas (deploys 3 signers + the Safe)", g1);
         emit log_named_uint("a send, gas (execution only)", g2);
         emit log_named_uint("a send's signature bytes", sigs.length);
+    }
+
+    /// Review 12-04, finding 4: someone deploys the wallet's signers a moment before the relay's first send. A plain
+    /// deploy would burn the whole send; through the helper it goes on.
+    function test_first_send_still_lands_when_the_signers_were_deployed_first() public {
+        bytes memory a = _slhInit();
+        bytes memory b = _bothInit();
+        (bool ok,) = DEPLOYER.call(abi.encodePacked(bytes32(0), a));
+        (bool ok2,) = DEPLOYER.call(abi.encodePacked(bytes32(0), b));
+        assertTrue(ok && ok2);
+        uint256 g = _first(1e6);
+        assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+        emit log_named_uint("first send, signers already there, gas", g);
     }
 
     function test_the_passkey_alone_is_refused() public {

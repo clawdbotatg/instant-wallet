@@ -7,9 +7,9 @@
 export const isPQHost = (host: string) => /^(local\.)?pq\./.test(host.split(":")[0]);
 export const isPQ = () => process.env.NEXT_PUBLIC_PQ === "1" || (typeof window !== "undefined" && isPQHost(window.location.hostname));
 
-/** The header a post-quantum page sends the relay: its sends carry a 7,856-byte signature and ~1.4M more gas. */
-export const PQ_HEADER = "x-iw-pq";
-export const fromPQ = (req: { headers: Headers }) => req.headers.get(PQ_HEADER) === "1";
+/** A send the post-quantum site's relay makes carries a 7,856-byte signature and ~1.4M more gas. The relay's own
+ * setting decides, never the request (review 12-04, finding 9). A claim card is a curve key: no SLH-DSA check. */
+export const pqKind = (kind: string) => isPQ() && kind !== "claim";
 
 /** One way to say it everywhere. */
 export const NO_PRF = "This passkey can't make a post-quantum key. Try another browser or password manager.";

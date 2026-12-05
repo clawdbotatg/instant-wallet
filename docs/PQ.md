@@ -102,3 +102,13 @@ the pq.instantwallet.io passkeys.
 - The PQ wedgie as a signer.
 
 The October try (rolling SPHINCS- keys) is in `docs/PQ-HYBRID.md` and the `/pq` lab page. This replaces it.
+
+## Fixed after the 12-04 review (`docs/REVIEW-mythos-20261204.md`)
+
+- A missing SLH-DSA key is an error on the test site, never a plain passkey wallet (finding 6).
+- Each signature is checked before it leaves, and its key must be the wallet's (finding 7).
+- The two signers deploy through `Ensure.sol`, so one deployed by someone else first no longer burns the send (finding 4).
+- The relay's own setting says a send is post-quantum, not a header from the page (finding 9).
+
+Not fixed: recovery addresses and passkey sync are still curve keys (findings 1, 2). The page still trusts the
+relay's fee and address (finding 8): the same server serves both, so a check in the page adds nothing.

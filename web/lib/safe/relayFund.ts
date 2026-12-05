@@ -1,7 +1,6 @@
 import type { Address } from "viem";
 import { relayHeaders } from "../chains";
 import { isLocal } from "../local";
-import { PQ_HEADER, isPQ } from "../pq";
 
 /**
  * A copy on your own computer has its own relay (Settings → Your relay), and it pays for every send. Empty, or not
@@ -84,7 +83,7 @@ export async function relayJson(chainId: number, url: string, init: RequestInit 
   const byTap = tapped(); // asked now: the answer can come back after the browser has forgotten the tap
   let funded = 0; // tries since the sheet saw the money: the relay's node can be a block behind the read that saw it
   for (;;) {
-    const r = await fetch(url, { cache: "no-store", ...init, headers: { ...(init.headers as Record<string, string>), ...relayHeaders(chainId), ...(isPQ() ? { [PQ_HEADER]: "1" } : {}) } });
+    const r = await fetch(url, { cache: "no-store", ...init, headers: { ...(init.headers as Record<string, string>), ...relayHeaders(chainId) } });
     const j = await r.json().catch(() => ({}));
     const short: Short | undefined = !r.ok && isLocal() ? j?.relay : undefined;
     if (!short) return { ok: r.ok, status: r.status, j };

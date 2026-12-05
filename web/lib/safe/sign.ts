@@ -5,6 +5,7 @@ import { NO_PRF, isPQ } from "../pq";
 import { type Sig, type WebAuthnSig, encodeWebAuthn } from "./core";
 import { pqSign } from "./pq/client";
 import { encodeBoth } from "./pq/slh";
+import { knownAccounts } from "./state";
 
 /**
  * A passkey signature in the shape Safe's passkey signer checks: it rebuilds clientDataJSON as
@@ -28,7 +29,13 @@ async function signerBytes(credentialId: string, hash: Hex): Promise<Hex> {
   const webauthn = encodeWebAuthn(toWebAuthnSig(a.authenticatorData, a.clientDataJSON, a.r, a.s, hash));
   if (!isPQ()) return webauthn;
   if (!a.prf) throw new Error(NO_PRF);
-  return encodeBoth(webauthn, (await pqSign(a.prf, hash)).sig);
+  const made = await pqSign(a.prf, hash).finally(() => a.prf!.fill(0));
+  // the key this Face ID made must be the wallet's: a passkey that gives another secret on this device would sign
+  // with a key the wallet doesn't know (review 12-04, finding 7)
+  const want = knownAccounts().find(k => k.credentialId === credentialId)?.pq;
+  if (want && (want.seed.toLowerCase() !== made.pq.seed.toLowerCase() || want.root.toLowerCase() !== made.pq.root.toLowerCase()))
+    throw new Error("This passkey made a different post-quantum key than this wallet's. Nothing was sent.");
+  return encodeBoth(webauthn, made.sig);
 }
 
 /** Face ID over `hash`; returns the Safe contract signature for `signer` (the burner's signer contract). */

@@ -4,7 +4,7 @@
 import { encodeFunctionData, type Address } from "viem";
 import { FALLBACK_HANDLER } from "../lib/safe/config";
 import { describe } from "../lib/safe/describe";
-import { COMPOSABLE_COW, EXT_HANDLER, cowDomain, repeatAbi, repeatCall, repeatCalls } from "../lib/safe/repeat";
+import { ALLOWANCE_MODULE, COMPOSABLE_COW, EXT_HANDLER, allowanceCalls, cowDomain, repeatAbi, repeatCall, repeatCalls } from "../lib/safe/repeat";
 
 const safe: Address = "0x1add000000000000000000000000000000001add", evil: Address = "0x2222222222222222222222222222222222222222";
 let fails = 0;
@@ -22,5 +22,12 @@ ok(repeatCall(8453, safe, self("setFallbackHandler", [EXT_HANDLER])) === "on" &&
 ok(/Turn on standing orders/.test(describe(8453, safe, on[0])) && /ComposableCoW/.test(describe(8453, safe, on[1])) && /Turn off standing orders/.test(describe(8453, safe, off[0])), "the card names each");
 ok(/Set a fallback handler/.test(describe(8453, safe, self("setFallbackHandler", [evil]))), "another handler keeps its plain name");
 ok(/⚠️/.test(describe(8453, safe, self("setDomainVerifier", [cowDomain(8453), evil]))), "another checker is a warning");
+// allowances: Safe's AllowanceModule on and off
+const other: Address = "0x088f6cfD8BB1dDb1BB069CCb3fc1A98927D233f2";
+const aOn = allowanceCalls(safe, true, []), aOff = allowanceCalls(safe, false, [other, ALLOWANCE_MODULE]), aOff0 = allowanceCalls(safe, false, [ALLOWANCE_MODULE, other]);
+ok(aOn.length === 1 && /Turn on allowances/.test(describe(8453, safe, aOn[0])), "allowances on: one call, named");
+ok(aOff.length === 1 && /Turn off allowances/.test(describe(8453, safe, aOff[0])) && aOff[0].data.toLowerCase().includes(other.slice(2).toLowerCase()), "allowances off: named, after the module before it in the list");
+ok(aOff0[0].data.includes("0000000000000000000000000000000000000001" + "000000000000000000000000" + ALLOWANCE_MODULE.slice(2).toLowerCase()), "first in the list: after the list's start");
+ok(allowanceCalls(safe, false, [other]).length === 0, "not on: nothing to turn off");
 console.log(fails ? `${fails} FAILED` : "all good");
 process.exit(fails ? 1 : 0);

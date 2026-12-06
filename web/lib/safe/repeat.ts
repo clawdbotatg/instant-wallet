@@ -1,7 +1,7 @@
 import { type Address, type Hex, domainSeparator, encodeFunctionData, parseAbi } from "viem";
 import { FALLBACK_HANDLER } from "./config";
 import { COW_SETTLEMENT } from "./cow";
-import { type Call, selfCall } from "./core";
+import { type Call, SENTINEL, abi, selfCall } from "./core";
 
 /**
  * Standing orders (Austin 12-06: "Every day, I want to buy x amount of eth with my USDC"; the Daily app in
@@ -40,4 +40,19 @@ export function repeatCall(chainId: number, safe: Address, c: Call): "on" | "che
   if (d === handlerCall(safe, FALLBACK_HANDLER).data.toLowerCase()) return "off";
   if (d === checkerCall(chainId, safe).data.toLowerCase()) return "checker";
   return null;
+}
+
+/**
+ * Allowances (Austin 12-06, the Allowance app in instant-wallet-apps): Safe's own AllowanceModule v0.1.0, the one
+ * behind Safe{Wallet}'s spending limits, the same address on Base and Ethereum. On, another wallet can take what the
+ * owner gave it (a coin, an amount, a period) and nothing else. Settings turns the module on and off; the app sets
+ * the allowances. Proven with two Safes 1.5 on forks: instant-wallet-apps tools/allowance-fork.mts.
+ */
+export const ALLOWANCE_MODULE: Address = "0xCFbFaC74C26F8647cBDb8c5caf80BB5b32E43134";
+/** On: enable the module. Off: disable it (`modules` is the wallet's list, in the chain's order). */
+export function allowanceCalls(safe: Address, on: boolean, modules: Address[]): Call[] {
+  if (on) return [selfCall(safe, encodeFunctionData({ abi: abi.safe, functionName: "enableModule", args: [ALLOWANCE_MODULE] }))];
+  const i = modules.findIndex(m => m.toLowerCase() === ALLOWANCE_MODULE.toLowerCase());
+  if (i < 0) return [];
+  return [selfCall(safe, encodeFunctionData({ abi: abi.safe, functionName: "disableModule", args: [i === 0 ? SENTINEL : modules[i - 1], ALLOWANCE_MODULE] }))];
 }

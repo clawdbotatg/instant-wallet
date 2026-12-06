@@ -1041,6 +1041,7 @@ function Summary({ account, st, assets, onRefresh, onPoll, toast, copy, children
       </div>
       {children}
       {REPEAT_CHAINS.includes(st.chainId) && !account.watch && <ChainRepeat account={account} st={st} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />}
+      {REPEAT_CHAINS.includes(st.chainId) && !account.watch && <ChainRepeat kind="allowance" account={account} st={st} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />}
     </div>
   );
 }

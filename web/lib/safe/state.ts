@@ -1,5 +1,5 @@
 import { type Address, type Hex, getAddress, isHex, keccak256, size, toBytes, toHex, zeroAddress } from "viem";
-import { COMPOSABLE_COW, EXT_HANDLER, cowDomain, repeatAbi } from "./repeat";
+import { ALLOWANCE_MODULE, COMPOSABLE_COW, EXT_HANDLER, cowDomain, repeatAbi } from "./repeat";
 import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
@@ -207,6 +207,7 @@ export type ChainState = {
   wallets: Address[]; // every owner that signs through a browser wallet (MetaMask, a Ledger, a paper seed in a wallet)
   friends: Address[]; // other people's passkeys (invited: loadSigners), who sign from a transaction's link
   level: 1 | 2 | 3; // how many signing devices: this phone, + a browser wallet, + the wedgie
+  allowances: boolean; // Safe's AllowanceModule is on (lib/safe/repeat.ts): other wallets can take what the owner gave them
   repeat: boolean; // standing orders are on (lib/safe/repeat.ts): the handler and its checker of CoW orders
 };
 
@@ -251,6 +252,7 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
       friends: [],
       level: 1,
       repeat: false,
+      allowances: false,
     };
   const roles = rolesAddress(safe);
   // everything in one call (Multicall3), not 16 calls per chain every 12 s. The guard's slot is in it (last); Roles' code rides along.
@@ -352,7 +354,7 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
     stored,
     has60,
     modules,
-    strangers: modules.filter(m => !RECOVERY_DAYS[m] && m.toLowerCase() !== roles.toLowerCase()),
+    strangers: modules.filter(m => !RECOVERY_DAYS[m] && m.toLowerCase() !== roles.toLowerCase() && m.toLowerCase() !== ALLOWANCE_MODULE.toLowerCase()),
     guard,
     recovery: recoveries.find(r => r.request)?.request ?? null,
     roles: rolesOn ? roles : null,
@@ -370,6 +372,7 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
     friends,
     level,
     repeat,
+    allowances: modules.some(m => m.toLowerCase() === ALLOWANCE_MODULE.toLowerCase()),
   };
 }
 

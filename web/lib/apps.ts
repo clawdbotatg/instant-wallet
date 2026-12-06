@@ -22,6 +22,7 @@ const ALL: AppEntry[] = [
   { id: "ladder", name: "Ladder", what: "Sell a little ETH each time its price steps up, or buy as it drops", chains: [8453, 1], url: `${APPS_URL}/ladder`, icon: "/apps/ladder.svg" },
   { id: "daily", name: "Daily", what: "Buy a little ETH every day, or sell a little", chains: [8453, 1], url: `${APPS_URL}/daily`, icon: "/apps/daily.svg" },
   { id: "stop", name: "Stop loss", what: "Sell your ETH if its price drops to a line", chains: [8453, 1], url: `${APPS_URL}/stop`, icon: "/apps/stop.svg" },
+  { id: "allowance", name: "Allowance", what: "Let another wallet take a set amount each day, week or month", chains: [8453, 1], url: `${APPS_URL}/allowance`, icon: "/apps/allowance.svg" },
   { id: "ens", name: "ENS", what: "Get a name like alice.eth", chains: [1], url: `${APPS_URL}/ens`, icon: "/apps/ens.svg" },
   { id: "morpho", name: "Morpho", what: "Earn interest on USDC", chains: [8453, 1], url: `${APPS_URL}/morpho`, icon: "/apps/morpho.svg" },
   // tested in our frame on a Base fork, 10-28 (tools/apps-connect-probe.mjs): these connect. Aave, CoW Swap, Revoke,

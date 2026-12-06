@@ -71,13 +71,13 @@ const row = page.getByText("Standing orders:");
 await row.waitFor({ timeout: 60000 });
 await row.scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/daily-1-settings.png` });
-await page.getByRole("button", { name: "Turn on", exact: true }).click();
+await page.getByRole("button", { name: "Turn on standing orders", exact: true }).click();
 await sign("2-turn-on");
 for (let i = 0; i < 60 && handler().toLowerCase() !== HANDLER.toLowerCase(); i++) await page.waitForTimeout(1000);
 ok(handler().toLowerCase() === HANDLER.toLowerCase(), `the wallet is on the ExtensibleFallbackHandler (${handler()})`);
 const domain = cast(`call 0x9008D19f58AAbD9eD0D60971565AA8510560ab41 "domainSeparator()(bytes32)"`);
 ok(cast(`call ${HANDLER} "domainVerifiers(address,bytes32)(address)" ${safe} ${domain}`).toLowerCase() === COMPOSABLE.toLowerCase(), "ComposableCoW checks its CoW orders");
-await page.getByRole("button", { name: "Turn off", exact: true }).waitFor({ timeout: 60000 });
+await page.getByRole("button", { name: "Turn off standing orders", exact: true }).waitFor({ timeout: 60000 });
 await page.screenshot({ path: `${OUT}/daily-3-on.png` });
 ok(true, "Settings says On");
 

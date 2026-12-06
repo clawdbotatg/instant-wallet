@@ -59,11 +59,11 @@ await page.getByRole("button", { name: "Settings" }).click();
 const row = page.getByText("Standing orders:");
 await row.waitFor({ timeout: 60000 });
 await row.scrollIntoViewIfNeeded();
-await page.getByRole("button", { name: "Turn on", exact: true }).click();
+await page.getByRole("button", { name: "Turn on standing orders", exact: true }).click();
 await sign("0-turn-on");
 for (let i = 0; i < 60 && handler().toLowerCase() !== HANDLER.toLowerCase(); i++) await page.waitForTimeout(1000);
 ok(handler().toLowerCase() === HANDLER.toLowerCase(), "standing orders are on");
-await page.getByRole("button", { name: "Turn off", exact: true }).waitFor({ timeout: 60000 });
+await page.getByRole("button", { name: "Turn off standing orders", exact: true }).waitFor({ timeout: 60000 });
 
 // ---- the app: sell 0.05 ETH if ETH drops a tenth
 await page.goto(`${APP}/`);

@@ -1,5 +1,5 @@
 import { type Address, type Hex, decodeFunctionData, encodeAbiParameters, encodeFunctionData, formatUnits, getAddress, parseAbi } from "viem";
-import { COMPOSABLE_COW, EXT_HANDLER, repeatCall } from "./repeat";
+import { ALLOWANCE_MODULE, COMPOSABLE_COW, EXT_HANDLER, repeatCall } from "./repeat";
 import { chainById, nativeSymbol } from "../chains";
 import { amount } from "../format";
 import { KEY_ETH, KEY_FEE_USDC, KEY_USDC, MODULE_FACTORY, MULTICALL3, MULTISEND_CALL_ONLY, MULTISEND_UNWRAPPER, RECOVERY_DAYS, ROLE_BURNER, ROLES_MASTERCOPY } from "./config";
@@ -126,8 +126,10 @@ export function describe(chainId: number, safe: Address, c: Call): string {
         return `Swap signer ${addr(a[1])} for ${addr(a[2])}`;
       case "enableModule":
         if (eq(a[0], rolesAddress(safe))) return "Turn on the daily limit";
+        if (eq(a[0], ALLOWANCE_MODULE)) return `Turn on allowances: Safe's allowance module (${addr(ALLOWANCE_MODULE)})`;
         return RECOVERY_DAYS[getAddress(a[0])] ? `Turn on ${RECOVERY_DAYS[getAddress(a[0])]}-day recovery` : `Turn on module ${addr(a[0])}`;
       case "disableModule":
+        if (eq(a[1], ALLOWANCE_MODULE)) return "Turn off allowances";
         return RECOVERY_DAYS[getAddress(a[1])] ? `Turn off ${RECOVERY_DAYS[getAddress(a[1])]}-day recovery` : `Turn off module ${addr(a[1])}`;
     }
     const rep = repeatCall(chainId, safe, c);

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { zeroAddress } from "viem";
 import { feeText } from "@/lib/format";
 import { chainById, nativeSymbol } from "@/lib/chains";
-import { repeatCalls } from "@/lib/safe/repeat";
+import { allowanceCalls, repeatCalls } from "@/lib/safe/repeat";
 import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners, signerLabel, usesWedgie } from "@/lib/safe/send";
 import { type ChainState, type SafeAccount, readChain } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
@@ -18,15 +18,31 @@ import { ErrorLine } from "./WedgieButton";
  * needs it on. Same two taps as the daily limit: the first gets it ready (the wedgie connects, fee, nonce), Sign
  * signs, then a bar until the chain shows it.
  */
-export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: { account: SafeAccount; st: ChainState; assets: Asset[]; onRefresh: () => void; onPoll: () => void; toast: (m: string) => void }) {
+const WORDS = {
+  repeat: {
+    name: "Standing orders",
+    on: "The wallet gets a new fallback handler. CoW Protocol's ComposableCoW then answers for this wallet's CoW orders: a standing order (a daily buy, a stop loss) fills with no signature then.",
+    off: "The wallet goes back to its first fallback handler. A standing order can't fill any more.",
+  },
+  allowance: {
+    name: "Allowances",
+    on: "The wallet gets Safe's allowance module. A wallet you give an allowance can then take that coin, up to that amount, with no signature of yours.",
+    off: "Safe's allowance module comes off the wallet. Nobody can take an allowance any more.",
+  },
+} as const;
+
+/** `kind`: standing orders (the Daily and Stop loss apps), or allowances (the Allowance app). */
+export function ChainRepeat({ kind = "repeat", account, st, assets, onRefresh, onPoll, toast }: { kind?: keyof typeof WORDS; account: SafeAccount; st: ChainState; assets: Asset[]; onRefresh: () => void; onPoll: () => void; toast: (m: string) => void }) {
   const chainId = st.chainId;
+  const W = WORDS[kind];
+  const isOn = kind === "repeat" ? st.repeat : st.allowances;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState<{ p: Prepared; on: boolean; close: () => Promise<void> } | null>(null);
   const [wait, setWait] = useState<{ ms: number; on: boolean } | null>(null);
 
   // sent: refresh until the chain read shows it
-  const settled = !!wait && st.repeat === wait.on;
+  const settled = !!wait && isOn === wait.on;
   useEffect(() => {
     if (!wait || busy) return;
     if (settled) {
@@ -53,7 +69,7 @@ export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: {
       const signers = ownerSigners(fresh, account);
       // the wedgie connects now, while this is still the tap (a port prompt needs one)
       w = usesWedgie(account, fresh, signers) && wedgieSupported() ? await Wedgie.connect() : null;
-      const p = await prepareOwners({ account, state: fresh, calls: repeatCalls(chainId, account.address, on), signers, feeToken: haveUsdc || !haveEth ? "usdc" : "eth", setup: true, wedgie: w, label: on ? "Turn on standing orders" : "Turn off standing orders" });
+      const p = await prepareOwners({ account, state: fresh, calls: kind === "repeat" ? repeatCalls(chainId, account.address, on) : allowanceCalls(account.address, on, fresh.modules), signers, feeToken: haveUsdc || !haveEth ? "usdc" : "eth", setup: true, wedgie: w, label: `Turn ${on ? "on" : "off"} ${W.name.toLowerCase()}` });
       const ww = w;
       setReady({ p, on, close: async () => ww?.close() });
     } catch (e: any) {
@@ -95,12 +111,8 @@ export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: {
         </div>
       ) : ready ? (
         <div className="stack" style={{ gap: 8 }}>
-          <b>{ready.on ? "Turn on standing orders" : "Turn off standing orders"}</b>
-          <p className="fine">
-            {ready.on
-              ? "The wallet gets a new fallback handler. CoW Protocol's ComposableCoW then answers for this wallet's CoW orders: a standing order (a daily buy, a stop loss) fills with no signature then."
-              : "The wallet goes back to its first fallback handler. A standing order can't fill any more."}
-          </p>
+          <b>Turn {ready.on ? "on" : "off"} {W.name.toLowerCase()}</b>
+          <p className="fine">{ready.on ? W.on : W.off}</p>
           {/* the same Fee and Signed by rows as Send and Swap */}
           <div className="card">
             <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
@@ -129,10 +141,10 @@ export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: {
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <p>
-            Standing orders: <b>{st.repeat ? "On" : "Off"}</b>
+            {W.name}: <b>{isOn ? "On" : "Off"}</b>
           </p>
-          <button className="btn btn-sm" onClick={() => start(!st.repeat)} disabled={busy}>
-            {busy ? stageLabel("quote") : st.repeat ? "Turn off" : "Turn on"}
+          <button className="btn btn-sm" aria-label={`Turn ${isOn ? "off" : "on"} ${W.name.toLowerCase()}`} onClick={() => start(!isOn)} disabled={busy}>
+            {busy ? stageLabel("quote") : isOn ? "Turn off" : "Turn on"}
           </button>
         </div>
       )}

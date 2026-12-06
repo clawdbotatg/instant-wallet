@@ -59,7 +59,7 @@ To keep it running without a Terminal window, and start it every time you log in
    - **Execute from my wallet:** with MetaMask or another browser wallet, the dark gray button under Sign. No fee;
      your browser wallet pays the gas.
 
-### The apps (Earn, Borrow, Stake ETH, Ladder, Daily, Stop loss, ENS, Morpho) on your own computer
+### The apps (Earn, Borrow, Stake ETH, Ladder, Daily, Stop loss, Allowance, ENS, Morpho) on your own computer
 
 `./run-local.sh` gets them too: it clones [instant-wallet-apps](https://github.com/clawdbotatg/instant-wallet-apps)
 into `~/.instantwallet-local/instant-wallet-apps`, builds it, and serves it at `https://local.instantwallet.io:4174`.
@@ -87,6 +87,7 @@ With Settings → **No external traffic** on, the browser lets the apps talk to 
 | Ladder | nothing | all of it: its steps are CoW Protocol orders (`api.cow.fi`) |
 | Daily | nothing | all of it: CoW's watch tower posts each buy (`api.cow.fi`) |
 | Stop loss | nothing | all of it: CoW's watch tower posts the sale (`api.cow.fi`) |
+| Allowance | all of it: it only reads and writes the chain | nothing |
 | ENS | getting a name, setting your primary name | finding names that already point at the wallet (ENS's index) |
 
 If ports 4174 and 4175 are in use, or the apps don't build, the script says so and the wallet uses the hosted

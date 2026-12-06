@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ChainRepeat } from "./Repeat";
 import { type Hash, formatUnits, zeroAddress } from "viem";
 import { chainById, explorerTx, nativeSymbol } from "@/lib/chains";
 import { amount as fmtAmount, usd, feeText } from "@/lib/format";
@@ -42,7 +43,7 @@ const spenderLabel = (a: string) => (UNISWAP.some(u => eq(u, a)) ? "Uniswap" : e
  * back on that network, one tx (up to MAX_BATCH at a time). First tap gets the fee, the next one signs.
  */
 /** `bare`: no title (the app frame's bar says Revoke). */
-export function Revoke({ account, assets, states, bare, onDone }: { account: SafeAccount; assets: Asset[]; states: ChainState[]; bare?: boolean; onDone: () => void }) {
+export function Revoke({ account, assets, states, bare, onDone, onRefresh, onPoll, toast }: { account: SafeAccount; assets: Asset[]; states: ChainState[]; bare?: boolean; onDone: () => void; onRefresh?: () => void; onPoll?: () => void; toast?: (m: string) => void }) {
   const chains = states.filter(s => s.deployed).map(s => s.chainId);
   const [found, setFound] = useState<Record<number, Approval[] | string>>({}); // a string: why that network couldn't be read
   const [rows, setRows] = useState<Record<number, Row>>({});
@@ -160,7 +161,15 @@ export function Revoke({ account, assets, states, bare, onDone }: { account: Saf
           <div style={{ width: `${Math.round((100 * (read + 0.3)) / Math.max(1, chains.length))}%`, transitionDuration: "400ms" }} />
         </div>
       )}
-      {read === chains.length && all.length === 0 && !shown.length && <p className="fine">No app can spend your coins.</p>}
+      {/* what the wallet turned on for an app (standing orders, allowances): off is here */}
+      {onRefresh && onPoll && toast && !account.watch && states.filter(s => s.repeat || s.allowances).map(s => (
+        <div key={`on${s.chainId}`} className="card stack">
+          <b><Net chainId={s.chainId} /></b>
+          {s.repeat && <ChainRepeat account={account} st={s} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />}
+          {s.allowances && <ChainRepeat kind="allowance" account={account} st={s} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />}
+        </div>
+      ))}
+      {read === chains.length && all.length === 0 && !shown.length && !states.some(s => s.repeat || s.allowances) && <p className="fine">No app can spend your coins.</p>}
       {canMine && all.length > 0 && (
         <label className="row" style={{ gap: 8 }}>
           <input type="checkbox" checked={mine} onChange={e => (setMine(e.target.checked), setRows({}))} />

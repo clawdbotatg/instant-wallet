@@ -28,6 +28,7 @@ import { SendAll } from "./SendAll";
 import { Revoke } from "./Revoke";
 import { SafeSwap } from "./SafeSwap";
 import { AppFrame, AppList } from "./Apps";
+import { ChainRepeat } from "./Repeat";
 import type { AppEntry } from "@/lib/apps";
 import { type Confirm, SafeWelcome, signIn } from "./SafeWelcome";
 import { ErrorLine, WedgieIcon, WedgieProgress } from "./WedgieButton";
@@ -877,9 +878,9 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
         </Sheet>
       )}
       {app && (
-        <AppFrame app={app} account={account} states={states} onClose={closeApp}>
+        <AppFrame app={app} account={account} states={states} onClose={closeApp} need={st => <ChainRepeat kind={app.needs} account={account} st={st} assets={assets} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}>
           {app.id === "swap" && <SafeSwap account={account} assets={assets} states={states} onDone={closeApp} />}
-          {app.id === "revoke" && <Revoke account={account} assets={assets} states={states} bare onDone={closeApp} />}
+          {app.id === "revoke" && <Revoke account={account} assets={assets} states={states} bare onDone={closeApp} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}
         </AppFrame>
       )}
       {can && <SafeConnectLayer account={account} states={states} feeTokenOn={feeTokenOn} onSent={refresh} onSessions={setSites} />}

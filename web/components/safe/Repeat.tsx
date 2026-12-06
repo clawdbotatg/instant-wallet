@@ -14,18 +14,21 @@ import { friendly } from "@/lib/friendly";
 import { ErrorLine } from "./WedgieButton";
 
 /**
- * One network's standing orders, on or off (settings; lib/safe/repeat.ts says what it changes). The Daily app
- * needs it on. Same two taps as the daily limit: the first gets it ready (the wedgie connects, fee, nonce), Sign
+ * One network's standing orders or allowances, on or off (lib/safe/repeat.ts says what each changes). Not in
+ * Settings (Austin 12-06: "the settings tab is for cypherpunks to level up... move this to the apps page"): on is
+ * offered over the app that needs it (Apps.tsx), off is in Revoke. Same two taps as the daily limit: the first gets it ready (the wedgie connects, fee, nonce), Sign
  * signs, then a bar until the chain shows it.
  */
 const WORDS = {
   repeat: {
     name: "Standing orders",
+    need: "This app needs standing orders",
     on: "The wallet gets a new fallback handler. CoW Protocol's ComposableCoW then answers for this wallet's CoW orders: a standing order (a daily buy, a stop loss) fills with no signature then.",
     off: "The wallet goes back to its first fallback handler. A standing order can't fill any more.",
   },
   allowance: {
     name: "Allowances",
+    need: "To give an allowance",
     on: "The wallet gets Safe's allowance module. A wallet you give an allowance can then take that coin, up to that amount, with no signature of yours.",
     off: "Safe's allowance module comes off the wallet. Nobody can take an allowance any more.",
   },
@@ -141,9 +144,9 @@ export function ChainRepeat({ kind = "repeat", account, st, assets, onRefresh, o
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <p>
-            {W.name}: <b>{isOn ? "On" : "Off"}</b>
+            {isOn ? <>{W.name}: <b>On</b></> : W.need}
           </p>
-          <button className="btn btn-sm" aria-label={`Turn ${isOn ? "off" : "on"} ${W.name.toLowerCase()}`} onClick={() => start(!isOn)} disabled={busy}>
+          <button className={isOn ? "btn btn-sm" : "btn btn-green btn-sm"} aria-label={`Turn ${isOn ? "off" : "on"} ${W.name.toLowerCase()}`} onClick={() => start(!isOn)} disabled={busy}>
             {busy ? stageLabel("quote") : isOn ? "Turn off" : "Turn on"}
           </button>
         </div>

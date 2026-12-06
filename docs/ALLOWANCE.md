@@ -6,7 +6,7 @@ another wallet take up to an amount of USDC or ETH each day, week or month.
 
 - It is Safe's own AllowanceModule v0.1.0 (`0xCFbF…3134`, the one behind Safe{Wallet}'s spending limits), the same
   address on Base and Ethereum. Nothing of ours on chain, nothing of ours runs.
-- Settings → Allowances turns the module on and off (`lib/safe/repeat.ts`, `components/safe/Repeat.tsx`): an app
+- The wallet offers "Turn on" over the app, and Revoke turns the module off (`lib/safe/repeat.ts`, `components/safe/Repeat.tsx`): an app
   can't call into the wallet. `state.ts` doesn't list it as a stranger.
 - Give: one transaction names the other wallet to the module and sets its allowance. The red ✕ ends it.
 - Take: the other wallet opens Allowance, pastes the giver's address (kept in that browser), and takes. The module

@@ -1,4 +1,4 @@
-// Allowance, end to end on a Base fork, two wallets in two browsers: Settings turns allowances on (Safe's
+// Allowance, end to end on a Base fork, two wallets in two browsers: the wallet turns allowances on from over the app (Safe's
 // AllowanceModule), the Allowance app (instant-wallet-apps /allowance) gives the other wallet 20 USDC a week, the
 // other wallet takes it from its own Allowance app, the giver ends it.
 // Setup as safe-e2e.mjs, plus NEXT_PUBLIC_APPS_URL=http://localhost:5174 and the apps:   cd ../instant-wallet-apps && npm run dev
@@ -66,21 +66,16 @@ const until = async fn => {
 
 const A = await wallet(100), B = await wallet(10);
 
-// ---- the giver: the app says where to turn it on; Settings turns it on
+// ---- the giver: the app can't give yet; the wallet offers the module over it
 let f = await A.open();
-await f.getByText("Turn on allowances in the wallet's Settings first.").waitFor({ timeout: 30000 });
-ok(true, "off: the app says where to turn it on");
-await A.page.goto(`${APP}/`);
-await A.page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
-await A.page.getByRole("button", { name: "Settings" }).click();
+await f.getByText("Turn on allowances.").waitFor({ timeout: 30000 });
+ok(true, "off: the app says so");
 const on = A.page.getByRole("button", { name: "Turn on allowances", exact: true });
-await on.waitFor({ timeout: 60000 });
-await on.scrollIntoViewIfNeeded();
-await A.page.screenshot({ path: `${OUT}/allowance-0-settings.png` });
+await A.page.screenshot({ path: `${OUT}/allowance-0-offer.png` });
 await on.click();
 await A.sign("1-turn-on");
-ok(await until(() => { try { return cast(`call ${A.safe} "isModuleEnabled(address)(bool)" ${MODULE}`) === "true"; } catch { return false; } }), "Settings turned Safe's allowance module on");
-await A.page.getByRole("button", { name: "Turn off allowances", exact: true }).waitFor({ timeout: 60000 });
+ok(await until(() => { try { return cast(`call ${A.safe} "isModuleEnabled(address)(bool)" ${MODULE}`) === "true"; } catch { return false; } }), "the wallet turned Safe's allowance module on");
+await A.page.getByText("To give an allowance").waitFor({ state: "detached", timeout: 90000 });
 ok((await A.page.getByText(/add-on|didn't put/i).count()) === 0, "the wallet doesn't call the module a stranger");
 
 // ---- give 20 USDC a week

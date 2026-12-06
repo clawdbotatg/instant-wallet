@@ -63,12 +63,14 @@ export function AppList({ onOpen }: { onOpen: (a: AppEntry) => void }) {
  * An app, full screen (on a wide screen: right of the wallet). A Safe App (app.url) is framed and talks to this wallet on
  * one network (it can't switch: pick another and it reloads). Swap and Revoke are ours: their screen is `children`.
  */
-export function AppFrame({ app, account, states, onClose, children }: { app: AppEntry; account: SafeAccount; states: ChainState[]; onClose: () => void; children?: React.ReactNode }) {
+/** `need`: the wallet's own switch for what the app needs and the wallet doesn't have yet on this network (SafeApp draws it). */
+export function AppFrame({ app, account, states, onClose, need, children }: { app: AppEntry; account: SafeAccount; states: ChainState[]; onClose: () => void; need?: (st: ChainState) => React.ReactNode; children?: React.ReactNode }) {
   const [chainId, setChainId] = useState(app.chainId ?? app.chains[0]);
   const ref = useRef<HTMLIFrameElement>(null);
   const statesRef = useRef(states);
   statesRef.current = states;
-  const ready = states.some(s => s.chainId === chainId);
+  const st = states.find(s => s.chainId === chainId);
+  const ready = !!st;
 
   // wide screens show the wallet beside the app (globals.css, html.app-side)
   useEffect(() => {
@@ -100,6 +102,7 @@ export function AppFrame({ app, account, states, onClose, children }: { app: App
           Close
         </button>
       </div>
+      {st && app.needs && !account.watch && !(app.needs === "repeat" ? st.repeat : st.allowances) && need && <div className="appframe-need stack">{need(st)}</div>}
       {!app.url ? (
         <div className="appframe-body">
           <div className="appframe-page">{children}</div>

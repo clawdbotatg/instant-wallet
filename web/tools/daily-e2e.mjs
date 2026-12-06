@@ -1,4 +1,4 @@
-// Standing orders, end to end on a Base fork: Settings turns them on (the wallet's own change: a new fallback
+// Standing orders, end to end on a Base fork: the wallet turns them on from over the app (its own change: a new fallback
 // handler, ComposableCoW as the checker of CoW orders), the Daily app (instant-wallet-apps /daily) starts a plan in
 // our frame (one card: let CoW take the total, place the order), lists it, and stops it.
 // Setup as safe-e2e.mjs, plus NEXT_PUBLIC_APPS_URL=http://localhost:5174 and the apps:   cd ../instant-wallet-apps && npm run dev
@@ -54,37 +54,24 @@ const openDaily = async () => {
   return frame;
 };
 
-// ---- the app before the wallet's change: it says where to turn it on, and can't start
+// ---- the app before the wallet's change: it can't start, and the wallet offers the change over it
 let frame = await openDaily();
-await frame.getByText("Turn on standing orders in the wallet's Settings first.").waitFor({ timeout: 30000 });
+await frame.getByText("Turn on standing orders.").waitFor({ timeout: 30000 });
 await frame.locator("input").nth(0).fill("5");
 await frame.locator("input").nth(1).fill("3");
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${OUT}/daily-0-off.png`, fullPage: true });
 ok(await frame.getByRole("button", { name: "Start", exact: true }).isDisabled(), "off: the app says so and Start is off");
-
-// ---- Settings: turn standing orders on
-await page.goto(`${APP}/`);
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
-await page.getByRole("button", { name: "Settings" }).click();
-const row = page.getByText("Standing orders:");
-await row.waitFor({ timeout: 60000 });
-await row.scrollIntoViewIfNeeded();
-await page.screenshot({ path: `${OUT}/daily-1-settings.png` });
 await page.getByRole("button", { name: "Turn on standing orders", exact: true }).click();
 await sign("2-turn-on");
 for (let i = 0; i < 60 && handler().toLowerCase() !== HANDLER.toLowerCase(); i++) await page.waitForTimeout(1000);
 ok(handler().toLowerCase() === HANDLER.toLowerCase(), `the wallet is on the ExtensibleFallbackHandler (${handler()})`);
 const domain = cast(`call 0x9008D19f58AAbD9eD0D60971565AA8510560ab41 "domainSeparator()(bytes32)"`);
 ok(cast(`call ${HANDLER} "domainVerifiers(address,bytes32)(address)" ${safe} ${domain}`).toLowerCase() === COMPOSABLE.toLowerCase(), "ComposableCoW checks its CoW orders");
-await page.getByRole("button", { name: "Turn off standing orders", exact: true }).waitFor({ timeout: 60000 });
-await page.screenshot({ path: `${OUT}/daily-3-on.png` });
-ok(true, "Settings says On");
+await page.getByText("This app needs standing orders").waitFor({ state: "detached", timeout: 90000 });
+ok(true, "the wallet's offer over the app is gone");
 
-// ---- the app: 5 USDC of ETH every day, 3 times
-await page.goto(`${APP}/`);
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
-frame = await openDaily();
+// ---- the app: 5 USDC of ETH every day, 3 times (it sees the change by itself)
 await frame.locator("input").nth(0).fill("5");
 await frame.locator("input").nth(1).fill("3");
 const go = frame.getByRole("button", { name: "Start", exact: true });
@@ -107,6 +94,19 @@ await page.waitForTimeout(4000);
 await page.screenshot({ path: `${OUT}/daily-8-stopped.png`, fullPage: true });
 ok(allowed() === 0n, "stopped: nothing approved");
 ok((await frame.getByRole("button", { name: "Stop", exact: true }).count()) === 0, "no plan in the list");
+
+// ---- off is in Revoke
+await page.goto(`${APP}/`);
+await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByRole("button", { name: "Apps" }).click();
+await page.getByRole("button", { name: /^Revoke/ }).click();
+const off = page.getByRole("button", { name: "Turn off standing orders", exact: true });
+await off.waitFor({ timeout: 60000 });
+await page.screenshot({ path: `${OUT}/daily-9-revoke.png`, fullPage: true });
+await off.click();
+await sign("10-turn-off");
+for (let i = 0; i < 60 && handler().toLowerCase() === HANDLER.toLowerCase(); i++) await page.waitForTimeout(1000);
+ok(handler().toLowerCase() === "0x3efcbb83a4a7afcb4f68d501e2c2203a38be77f4", `Revoke turned them off: back on the first handler (${handler()})`);
 
 await browser.close();
 console.log(fails ? `${fails} FAILED` : "all passed");

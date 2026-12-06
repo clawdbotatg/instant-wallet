@@ -160,7 +160,7 @@ the swaps.
   price. CoW's watch tower posts each part when its time comes and a solver fills it. Nothing of ours runs.
 - At each fill the settlement contract asks the wallet whether the part is real (ERC-1271). The wallet's fallback
   handler answers. So the wallet must be on Safe's ExtensibleFallbackHandler with ComposableCoW as the checker of CoW
-  orders: Settings → Standing orders (`lib/safe/repeat.ts`, `components/safe/Repeat.tsx`). An app can't make that
+  orders: the wallet offers "Turn on" over the app, and Revoke turns it off (`lib/safe/repeat.ts`, `components/safe/Repeat.tsx`). An app can't make that
   change. Everything else the wallet signs is checked by its signers, as before.
 - One transaction of the wallet's starts a plan: (wrap the ETH,) let CoW take exactly the plan's total, place the
   order. The red ✕ takes the order away, lowers the approval and unwraps the ETH. Ladder and Daily share the one
@@ -183,7 +183,7 @@ much ETH for USDC if ETH drops to a line.
 - One standing order in ComposableCoW, of CoW's StopLoss kind (`0x412c…42e7`). It says "sell" only while Chainlink's
   ETH price (over Chainlink's USDC price) is at or under the line, and the sale must bring at least the floor. It
   fills once. If ETH falls past the floor before it sells, it waits.
-- It needs Settings → Standing orders on, as Daily does (the name was "Repeating orders" for a few hours).
+- It needs standing orders on, as Daily does (the name was "Repeating orders" for a few hours).
 - One transaction places it: wrap the ETH, let CoW take exactly that much more, place the order. The red ✕ removes
   it and unwraps the ETH.
 - CoW's README says some order kinds were added after its audits and are outside them. Which, it doesn't say: this

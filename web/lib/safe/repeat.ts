@@ -10,7 +10,7 @@ import { type Call, SENTINEL, abi, selfCall } from "./core";
  * that, so the wallet moves to Safe's ExtensibleFallbackHandler and names ComposableCoW as the checker of CoW
  * orders, and of nothing else. Everything else it is asked to sign is checked as before: by the signers.
  *
- * An app can't make this change (no call into the wallet itself): Settings does, on its own screen.
+ * An app can't make this change (no call into the wallet itself): the wallet does, from a bar over the app; Revoke turns it off.
  * Proven on Base and Ethereum forks against a Safe 1.5: instant-wallet-apps tools/daily-fork.mts.
  */
 /** Safe 1.5.0's ExtensibleFallbackHandler (safe-deployments), the same address on Base and Ethereum. */
@@ -45,7 +45,7 @@ export function repeatCall(chainId: number, safe: Address, c: Call): "on" | "che
 /**
  * Allowances (Austin 12-06, the Allowance app in instant-wallet-apps): Safe's own AllowanceModule v0.1.0, the one
  * behind Safe{Wallet}'s spending limits, the same address on Base and Ethereum. On, another wallet can take what the
- * owner gave it (a coin, an amount, a period) and nothing else. Settings turns the module on and off; the app sets
+ * owner gave it (a coin, an amount, a period) and nothing else. The wallet turns the module on (a bar over the app) and off (Revoke); the app sets
  * the allowances. Proven with two Safes 1.5 on forks: instant-wallet-apps tools/allowance-fork.mts.
  */
 export const ALLOWANCE_MODULE: Address = "0xCFbFaC74C26F8647cBDb8c5caf80BB5b32E43134";

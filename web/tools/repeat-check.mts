@@ -1,5 +1,5 @@
 // Standing orders (lib/safe/repeat.ts): the only handler changes the wallet names and the relay sends are the three
-// exact calls Settings makes. Any other handler, checker or CoW domain is not one of them.
+// exact calls the wallet makes. Any other handler, checker or CoW domain is not one of them.
 //   npx tsx tools/repeat-check.mts
 import { encodeFunctionData, type Address } from "viem";
 import { FALLBACK_HANDLER } from "../lib/safe/config";

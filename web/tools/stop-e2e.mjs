@@ -1,4 +1,4 @@
-// Stop loss, end to end on a Base fork: Settings turns standing orders on, the Stop loss app (instant-wallet-apps
+// Stop loss, end to end on a Base fork: the wallet turns standing orders on from over the app, the Stop loss app (instant-wallet-apps
 // /stop) places a stop in our frame (one card: wrap the ETH, let CoW take it, place the order), lists it, removes it.
 // Setup as safe-e2e.mjs, plus NEXT_PUBLIC_APPS_URL=http://localhost:5174 and the apps:   cd ../instant-wallet-apps && npm run dev
 //   CHROME=<chromium> node tools/stop-e2e.mjs /tmp/shots
@@ -54,21 +54,15 @@ const openStop = async () => {
   return frame;
 };
 
-// ---- Settings: turn standing orders on
-await page.getByRole("button", { name: "Settings" }).click();
-const row = page.getByText("Standing orders:");
-await row.waitFor({ timeout: 60000 });
-await row.scrollIntoViewIfNeeded();
+// ---- the wallet offers standing orders over the app
+const frame = await openStop();
 await page.getByRole("button", { name: "Turn on standing orders", exact: true }).click();
 await sign("0-turn-on");
 for (let i = 0; i < 60 && handler().toLowerCase() !== HANDLER.toLowerCase(); i++) await page.waitForTimeout(1000);
 ok(handler().toLowerCase() === HANDLER.toLowerCase(), "standing orders are on");
-await page.getByRole("button", { name: "Turn off standing orders", exact: true }).waitFor({ timeout: 60000 });
+await page.getByText("This app needs standing orders").waitFor({ state: "detached", timeout: 90000 });
 
 // ---- the app: sell 0.05 ETH if ETH drops a tenth
-await page.goto(`${APP}/`);
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
-const frame = await openStop();
 await frame.locator("input").nth(0).fill("0.05");
 await frame.waitForFunction(() => [...document.querySelectorAll("button")].some(x => x.textContent === "Place stop" && !x.disabled), null, { timeout: 60000 });
 await page.screenshot({ path: `${OUT}/stop-1-form.png`, fullPage: true });

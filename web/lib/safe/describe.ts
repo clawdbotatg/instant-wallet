@@ -1,4 +1,5 @@
 import { type Address, type Hex, decodeFunctionData, encodeAbiParameters, encodeFunctionData, formatUnits, getAddress, parseAbi } from "viem";
+import { COMPOSABLE_COW, EXT_HANDLER, repeatCall } from "./repeat";
 import { chainById, nativeSymbol } from "../chains";
 import { amount } from "../format";
 import { KEY_ETH, KEY_FEE_USDC, KEY_USDC, MODULE_FACTORY, MULTICALL3, MULTISEND_CALL_ONLY, MULTISEND_UNWRAPPER, RECOVERY_DAYS, ROLE_BURNER, ROLES_MASTERCOPY } from "./config";
@@ -129,6 +130,10 @@ export function describe(chainId: number, safe: Address, c: Call): string {
       case "disableModule":
         return RECOVERY_DAYS[getAddress(a[1])] ? `Turn off ${RECOVERY_DAYS[getAddress(a[1])]}-day recovery` : `Turn off module ${addr(a[1])}`;
     }
+    const rep = repeatCall(chainId, safe, c);
+    if (rep === "on") return `Turn on repeating orders: a new fallback handler (${addr(EXT_HANDLER)})`;
+    if (rep === "checker") return `Let ComposableCoW (${addr(COMPOSABLE_COW)}) check this wallet's CoW orders`;
+    if (rep === "off") return "Turn off repeating orders: back to the first fallback handler";
     if (sel === "0xe19a9dd9") return `Set a guard (${addr(dec(guardAbi, d)?.args[0] ?? "?")})`;
     if (sel === "0xf08a0323") return `Set a fallback handler (${addr(dec(guardAbi, d)?.args[0] ?? "?")})`;
     return `${WARN}Change the wallet (${sel})`;

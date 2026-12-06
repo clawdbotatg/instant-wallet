@@ -3,7 +3,7 @@ import type { Position } from "./types";
 
 /**
  * The Apps list (docs/APP-STORE.md). Each entry is a Safe App at a URL, opened in our frame (lib/safeapps.ts),
- * except Swap and Revoke, our own screens in that same frame. Ours (Earn, Ladder, ENS…) live in github.com/clawdbotatg/instant-wallet-apps;
+ * except Swap and Revoke, our own screens in that same frame. Ours (Earn, Ladder, Daily, ENS…) live in github.com/clawdbotatg/instant-wallet-apps;
  * the rest are Safe{Wallet}'s apps that let any site frame them AND accept us as their Safe (test before adding:
  * tools/apps-connect-probe.mjs). Add one: a line here.
  */
@@ -20,6 +20,7 @@ const ALL: AppEntry[] = [
   { id: "borrow", name: "Borrow", what: "Borrow USDC, USDT or ETH: Aave, Compound, Morpho", chains: [8453, 1], url: `${APPS_URL}/borrow`, icon: "/apps/borrow.svg" },
   { id: "stake", name: "Stake ETH", what: "Earn on ETH: Lido, Coinbase, Rocket Pool", chains: [8453, 1], url: `${APPS_URL}/stake`, icon: "/apps/stake.svg" },
   { id: "ladder", name: "Ladder", what: "Sell a little ETH each time its price steps up, or buy as it drops", chains: [8453, 1], url: `${APPS_URL}/ladder`, icon: "/apps/ladder.svg" },
+  { id: "daily", name: "Daily", what: "Buy a little ETH every day, or sell a little", chains: [8453, 1], url: `${APPS_URL}/daily`, icon: "/apps/daily.svg" },
   { id: "ens", name: "ENS", what: "Get a name like alice.eth", chains: [1], url: `${APPS_URL}/ens`, icon: "/apps/ens.svg" },
   { id: "morpho", name: "Morpho", what: "Earn interest on USDC", chains: [8453, 1], url: `${APPS_URL}/morpho`, icon: "/apps/morpho.svg" },
   // tested in our frame on a Base fork, 10-28 (tools/apps-connect-probe.mjs): these connect. Aave, CoW Swap, Revoke,

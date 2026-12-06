@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
       const tx: SafeTx = { to: getAddress(t.to), value: BigInt(t.value), data: t.data, operation: Number(t.operation) as 0 | 1, nonce: BigInt(t.nonce) };
       if (tx.to !== MULTISEND_CALL_ONLY || tx.operation !== 1 || tx.value !== 0n) throw new Error("only Instant Wallet batches");
       const inner = unpackMultiSend(tx.data);
-      const checked = await checkCalls(safe, inner, plain, true);
+      const checked = await checkCalls(safe, inner, plain, true, chainId);
       swap = checked.swap;
       risky = checked.risky;
       const dapp = checked.dapp;
@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
     } else if (body.kind === "roles") {
       if (!hex(body.call) || !hex(body.signature) || !hex(body.salt) || !isAddress(body.signer)) throw new Error("role call?");
       const inner = rolesCalls(body.call, ROLE_BURNER);
-      risky = (await checkCalls(safe, inner, plain)).risky;
+      risky = (await checkCalls(safe, inner, plain, false, chainId)).risky;
       paid = feePaid(inner, me, info.usdc);
       to = rolesAddress(safe);
       // a call to an address with no code "succeeds" and does nothing: the wallet must be a Safe with its Roles

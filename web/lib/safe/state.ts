@@ -1,4 +1,5 @@
 import { type Address, type Hex, getAddress, isHex, keccak256, size, toBytes, toHex, zeroAddress } from "viem";
+import { COMPOSABLE_COW, EXT_HANDLER, cowDomain, repeatAbi } from "./repeat";
 import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
@@ -39,6 +40,7 @@ export function wedgieSigners(w: { x: Hex; y: Hex }): [Address, Address] {
 
 // Safe's guard storage slot (GuardManager): keccak256("guard_manager.guard.address")
 const GUARD_SLOT = keccak256(toHex("guard_manager.guard.address"));
+const HANDLER_SLOT = keccak256(toHex("fallback_manager.handler.address"));
 
 /** The address the wedgie's Safe signer shows on its home screen (precompile only, no fallback: wedgie-safe
  * safe_addr.py): not an owner here, but the blockie the person knows their wedgie by. */
@@ -205,6 +207,7 @@ export type ChainState = {
   wallets: Address[]; // every owner that signs through a browser wallet (MetaMask, a Ledger, a paper seed in a wallet)
   friends: Address[]; // other people's passkeys (invited: loadSigners), who sign from a transaction's link
   level: 1 | 2 | 3; // how many signing devices: this phone, + a browser wallet, + the wedgie
+  repeat: boolean; // repeating orders are on (lib/safe/repeat.ts): the handler and its checker of CoW orders
 };
 
 export async function readChain(chainId: number, a: SafeAccount): Promise<ChainState> {
@@ -247,6 +250,7 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
       wallets: [],
       friends: [],
       level: 1,
+      repeat: false,
     };
   const roles = rolesAddress(safe);
   // everything in one call (Multicall3), not 16 calls per chain every 12 s. The guard's slot is in it (last); Roles' code rides along.
@@ -268,6 +272,8 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
         c(roles, abi.roles, "allowances", [KEY_USDC]),
         c(roles, abi.roles, "allowances", [KEY_ETH]),
         c(roles, abi.roles, "allowances", [KEY_FEE_USDC]),
+        c(safe, abi.safe, "getStorageAt", [BigInt(HANDLER_SLOT), 1n]),
+        c(EXT_HANDLER, repeatAbi, "domainVerifiers", [safe, cowDomain(chainId)]),
         c(safe, abi.safe, "getStorageAt", [BigInt(GUARD_SLOT), 1n]),
       ],
     }) as Promise<{ status: "success" | "failure"; result?: any }[]>,
@@ -281,6 +287,9 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
   };
   const [owners, threshold, nonce, rolesOn, mods] = [must(0), must(1), must(2), must(3), must(4)];
   const guardWord = opt(res.length - 1) as Hex | null;
+  const handlerWord = opt(res.length - 3) as Hex | null;
+  const checker = opt(res.length - 2) as string | null;
+  const repeat = !!handlerWord && size(handlerWord) === 32 && BigInt(handlerWord) === BigInt(EXT_HANDLER) && !!checker && checker.toLowerCase() === COMPOSABLE_COW.toLowerCase();
   const guard = guardWord && size(guardWord) === 32 && BigInt(guardWord) ? getAddress(`0x${guardWord.slice(-40)}`) : null;
   const modules = (mods[0] as string[]).map(x => getAddress(x));
   // your own recovery address: the 14-day module once it's on, else the 7-day one
@@ -360,6 +369,7 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
     wallets,
     friends,
     level,
+    repeat,
   };
 }
 

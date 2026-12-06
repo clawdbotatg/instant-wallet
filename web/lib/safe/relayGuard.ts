@@ -3,6 +3,7 @@ import { type Address, type Hex, keccak256, size, slice } from "viem";
 import { MODULE_FACTORY, MULTICALL3, PASSKEY_FACTORY, RECOVERY_MODULES, ROLES_MASTERCOPY } from "./config";
 import { type Call, rolesAddress } from "./core";
 import { POPULAR, approvesRouter, checkSwap, isSwapTarget } from "./swap";
+import { repeatCall } from "./repeat";
 import { kv as store } from "../kv";
 
 /**
@@ -225,6 +226,7 @@ export async function checkCalls(
   calls: Call[],
   plainRecipient: (a: Address) => Promise<boolean | "7702">,
   allowDapp = false,
+  chainId?: number,
 ): Promise<{ swap: boolean; dapp: boolean; risky: boolean }> {
   const roles = rolesAddress(safe).toLowerCase();
   let swap = false;
@@ -242,6 +244,8 @@ export async function checkCalls(
     const to = c.to.toLowerCase();
     const s = sel(c.data);
     if (to === safe.toLowerCase() && c.value === 0n && SAFE_SELF.has(s)) continue;
+    // repeating orders (lib/safe/repeat.ts): only these exact handler changes, never any other handler
+    if (chainId !== undefined && repeatCall(chainId, safe, c)) continue;
     if (RECOVERY.includes(to) && c.value === 0n) continue; // Candide: guardians, cancel
     if (to === roles && c.value === 0n) continue; // Roles admin (only the Safe, its owner, may call it)
     if (to === PASSKEY_FACTORY.toLowerCase() && c.value === 0n && s === "0x0d2f0489") continue; // createSigner

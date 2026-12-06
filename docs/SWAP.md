@@ -148,5 +148,28 @@ with USDC as it steps down.
   bounds it is the approval, which is exact.
 - Base and Ethereum, ETH and USDC. Tested on forks against the real settlement contract (that repo's
   `tools/ladder-fork.mts`) and through the frame (`tools/ladder-e2e.mjs`). Not yet filled by a real solver.
-- Not built: buying on a schedule (every day). A CoW order has no "not before", so that needs CoW's TWAP, which
-  needs another fallback handler on the Safe (ExtensibleFallbackHandler + ComposableCoW). Austin decides.
+- Buying on a schedule is the Daily app, below.
+
+## Daily (added 2026-12-06)
+
+Austin, 12-06: "Every day, I want to buy x amount of eth with my USDC." An app in the Apps list (instant-wallet-apps
+`/daily`). Buy a little ETH every hour, day or week, or sell a little. Austin picked CoW's TWAP over our server doing
+the swaps.
+
+- A plan is ONE standing order in CoW's ComposableCoW: this much, this often, this many times, never past a worst
+  price. CoW's watch tower posts each part when its time comes and a solver fills it. Nothing of ours runs.
+- At each fill the settlement contract asks the wallet whether the part is real (ERC-1271). The wallet's fallback
+  handler answers. So the wallet must be on Safe's ExtensibleFallbackHandler with ComposableCoW as the checker of CoW
+  orders: Settings → Repeating orders (`lib/safe/repeat.ts`, `components/safe/Repeat.tsx`). An app can't make that
+  change. Everything else the wallet signs is checked by its signers, as before.
+- One transaction of the wallet's starts a plan: (wrap the ETH,) let CoW take exactly the plan's total, place the
+  order. The red ✕ takes the order away, lowers the approval and unwraps the ETH. Ladder and Daily share the one
+  approval: each adds to it and takes its own part off.
+- The card says "Start a repeating CoW order" (clear-descriptors `registry/cow-protocol/calldata-ComposableCoW.json`).
+  The terms are one packed field: the card can't say the amounts. What bounds a plan is the approval, which is exact.
+- The app lists plans from ComposableCoW's own events, only while ComposableCoW still holds them, and counts the
+  parts bought from the settlement contract under ids worked out in the app.
+- Base and Ethereum, ETH and USDC. Tested on forks of both against a Safe 1.5 and the real contracts (that repo's
+  `tools/daily-fork.mts`: a part fills each day, never twice, early, under the limit or after a stop; the wallet
+  still signs messages the plain way) and through Settings and the frame (`tools/daily-e2e.mjs`). Not yet run by
+  CoW's real watch tower with real money.

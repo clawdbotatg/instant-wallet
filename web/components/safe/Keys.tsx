@@ -30,6 +30,8 @@ import { Net, AddressInput, ChainIcon, CopyIcon, BioIcon, BioSigner, Blockie, Co
 import { Alerts } from "./Alerts";
 import { ChainSelect } from "./Pick";
 import { ChainLimit } from "./Limits";
+import { ChainRepeat } from "./Repeat";
+import { REPEAT_CHAINS } from "@/lib/safe/repeat";
 import { friendly } from "@/lib/friendly";
 import { publishFriend } from "@/lib/friends";
 import { ErrorLine, WedgieIcon, WedgiePanel } from "./WedgieButton";
@@ -1038,6 +1040,7 @@ function Summary({ account, st, assets, onRefresh, onPoll, toast, copy, children
         {copy}
       </div>
       {children}
+      {REPEAT_CHAINS.includes(st.chainId) && !account.watch && <ChainRepeat account={account} st={st} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />}
     </div>
   );
 }

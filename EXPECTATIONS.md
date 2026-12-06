@@ -34,6 +34,10 @@ What Instant Wallet must always do. If a change breaks one, it doesn't ship. In 
   module, a guard, a fallback handler; and (11-14) a new, swapped or removed signer, a change in how many must
   sign, a new recovery address. A link or a site can ask for those. `tools/intents-check.mts`,
   `tools/link-warn-e2e.mjs`.
+- Repeating orders (12-06) change the fallback handler, and only Settings can: to Safe's ExtensibleFallbackHandler,
+  with CoW's ComposableCoW answering for CoW orders and nothing else. Off puts the first handler back. The relay
+  sends those exact calls and no other handler change. An app still can't call into the wallet.
+  `tools/repeat-check.mts`, `tools/daily-e2e.mjs`.
 - What is shown is what is signed (11-13). The hash the keys sign is worked out in the wallet from the transaction
   on screen, never taken from a server or a link. A transaction that isn't whole bytes and plain numbers is refused.
   `tools/share-check.mts`.

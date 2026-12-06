@@ -130,3 +130,23 @@ USDC, stuck). `lib/safe/cow.ts`, `lib/safe/cowSend.ts`, `app/api/swap/cow`.
   and `tools/cow-e2e.mjs` (the Swap screen on Base).
 - Not built: a wedgie or more signers, selling the network's own coin, sending any coin with no fee coin (an order
   that buys the same coin for someone else).
+
+## Ladder (added 2026-12-06)
+
+Austin, 12-06: "I want to move a quarter of an eth to USDC every increase of $50 in the price of eth." An app in the
+Apps list (instant-wallet-apps `/ladder`), not this screen. Sell a little ETH each time its price steps up, or buy
+with USDC as it steps down.
+
+- Each step is a CoW limit order, good for 180 days. One transaction of the wallet's places a ladder: wrap the ETH,
+  let CoW take exactly the total, switch each order on (`setPreSignature`). So it works with any signers (a wedgie,
+  two of three): it is a plain batch on the usual card.
+- That approval outlives the transaction, and the card says so. The red ✕ on a step switches it off, lowers the
+  approval and unwraps the ETH.
+- A solver fills a step at its price or better. Nothing of ours runs then: no relay, no fee coin.
+- The card says "Switch a CoW order on or off" and the order's id (clear-descriptors
+  `registry/cow-protocol/calldata-GPv2Settlement.json`). The id is a hash: the card can't say the step's price. What
+  bounds it is the approval, which is exact.
+- Base and Ethereum, ETH and USDC. Tested on forks against the real settlement contract (that repo's
+  `tools/ladder-fork.mts`) and through the frame (`tools/ladder-e2e.mjs`). Not yet filled by a real solver.
+- Not built: buying on a schedule (every day). A CoW order has no "not before", so that needs CoW's TWAP, which
+  needs another fallback handler on the Safe (ExtensibleFallbackHandler + ComposableCoW). Austin decides.

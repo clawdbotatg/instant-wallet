@@ -207,7 +207,7 @@ export type ChainState = {
   wallets: Address[]; // every owner that signs through a browser wallet (MetaMask, a Ledger, a paper seed in a wallet)
   friends: Address[]; // other people's passkeys (invited: loadSigners), who sign from a transaction's link
   level: 1 | 2 | 3; // how many signing devices: this phone, + a browser wallet, + the wedgie
-  repeat: boolean; // repeating orders are on (lib/safe/repeat.ts): the handler and its checker of CoW orders
+  repeat: boolean; // standing orders are on (lib/safe/repeat.ts): the handler and its checker of CoW orders
 };
 
 export async function readChain(chainId: number, a: SafeAccount): Promise<ChainState> {

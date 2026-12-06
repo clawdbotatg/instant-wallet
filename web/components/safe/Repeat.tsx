@@ -14,7 +14,7 @@ import { friendly } from "@/lib/friendly";
 import { ErrorLine } from "./WedgieButton";
 
 /**
- * One network's repeating orders, on or off (settings; lib/safe/repeat.ts says what it changes). The Daily app
+ * One network's standing orders, on or off (settings; lib/safe/repeat.ts says what it changes). The Daily app
  * needs it on. Same two taps as the daily limit: the first gets it ready (the wedgie connects, fee, nonce), Sign
  * signs, then a bar until the chain shows it.
  */
@@ -53,7 +53,7 @@ export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: {
       const signers = ownerSigners(fresh, account);
       // the wedgie connects now, while this is still the tap (a port prompt needs one)
       w = usesWedgie(account, fresh, signers) && wedgieSupported() ? await Wedgie.connect() : null;
-      const p = await prepareOwners({ account, state: fresh, calls: repeatCalls(chainId, account.address, on), signers, feeToken: haveUsdc || !haveEth ? "usdc" : "eth", setup: true, wedgie: w, label: on ? "Turn on repeating orders" : "Turn off repeating orders" });
+      const p = await prepareOwners({ account, state: fresh, calls: repeatCalls(chainId, account.address, on), signers, feeToken: haveUsdc || !haveEth ? "usdc" : "eth", setup: true, wedgie: w, label: on ? "Turn on standing orders" : "Turn off standing orders" });
       const ww = w;
       setReady({ p, on, close: async () => ww?.close() });
     } catch (e: any) {
@@ -95,11 +95,11 @@ export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: {
         </div>
       ) : ready ? (
         <div className="stack" style={{ gap: 8 }}>
-          <b>{ready.on ? "Turn on repeating orders" : "Turn off repeating orders"}</b>
+          <b>{ready.on ? "Turn on standing orders" : "Turn off standing orders"}</b>
           <p className="fine">
             {ready.on
-              ? "The wallet gets a new fallback handler. CoW Protocol's ComposableCoW then answers for this wallet's CoW orders: a repeating order fills with no signature each time."
-              : "The wallet goes back to its first fallback handler. A repeating order can't fill any more."}
+              ? "The wallet gets a new fallback handler. CoW Protocol's ComposableCoW then answers for this wallet's CoW orders: a standing order (a daily buy, a stop loss) fills with no signature then."
+              : "The wallet goes back to its first fallback handler. A standing order can't fill any more."}
           </p>
           {/* the same Fee and Signed by rows as Send and Swap */}
           <div className="card">
@@ -129,7 +129,7 @@ export function ChainRepeat({ account, st, assets, onRefresh, onPoll, toast }: {
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <p>
-            Repeating orders: <b>{st.repeat ? "On" : "Off"}</b>
+            Standing orders: <b>{st.repeat ? "On" : "Off"}</b>
           </p>
           <button className="btn btn-sm" onClick={() => start(!st.repeat)} disabled={busy}>
             {busy ? stageLabel("quote") : st.repeat ? "Turn off" : "Turn on"}

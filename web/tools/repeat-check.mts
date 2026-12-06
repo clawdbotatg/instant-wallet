@@ -1,4 +1,4 @@
-// Repeating orders (lib/safe/repeat.ts): the only handler changes the wallet names and the relay sends are the three
+// Standing orders (lib/safe/repeat.ts): the only handler changes the wallet names and the relay sends are the three
 // exact calls Settings makes. Any other handler, checker or CoW domain is not one of them.
 //   npx tsx tools/repeat-check.mts
 import { encodeFunctionData, type Address } from "viem";
@@ -19,7 +19,7 @@ ok(repeatCall(8453, safe, self("setDomainVerifier", [cowDomain(8453), evil])) ==
 ok(repeatCall(8453, safe, self("setDomainVerifier", [cowDomain(1), COMPOSABLE_COW])) === null, "another network's CoW domain is not it");
 ok(repeatCall(8453, safe, { ...on[0], value: 1n }) === null && repeatCall(8453, evil, on[0]) === null, "with ETH, or on another wallet, is not it");
 ok(repeatCall(8453, safe, self("setFallbackHandler", [EXT_HANDLER])) === "on" && repeatCall(8453, safe, self("setFallbackHandler", [FALLBACK_HANDLER])) === "off", "the two handlers by address");
-ok(/Turn on repeating orders/.test(describe(8453, safe, on[0])) && /ComposableCoW/.test(describe(8453, safe, on[1])) && /Turn off repeating orders/.test(describe(8453, safe, off[0])), "the card names each");
+ok(/Turn on standing orders/.test(describe(8453, safe, on[0])) && /ComposableCoW/.test(describe(8453, safe, on[1])) && /Turn off standing orders/.test(describe(8453, safe, off[0])), "the card names each");
 ok(/Set a fallback handler/.test(describe(8453, safe, self("setFallbackHandler", [evil]))), "another handler keeps its plain name");
 ok(/⚠️/.test(describe(8453, safe, self("setDomainVerifier", [cowDomain(8453), evil]))), "another checker is a warning");
 console.log(fails ? `${fails} FAILED` : "all good");

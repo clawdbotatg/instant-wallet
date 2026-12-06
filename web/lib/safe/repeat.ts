@@ -4,7 +4,7 @@ import { COW_SETTLEMENT } from "./cow";
 import { type Call, selfCall } from "./core";
 
 /**
- * Repeating orders (Austin 12-06: "Every day, I want to buy x amount of eth with my USDC"; the Daily app in
+ * Standing orders (Austin 12-06: "Every day, I want to buy x amount of eth with my USDC"; the Daily app in
  * instant-wallet-apps). They are CoW Protocol's TWAP: one standing order in ComposableCoW, and at each fill the
  * settlement contract asks the wallet (ERC-1271) whether that part is real. The wallet's fallback handler answers
  * that, so the wallet moves to Safe's ExtensibleFallbackHandler and names ComposableCoW as the checker of CoW

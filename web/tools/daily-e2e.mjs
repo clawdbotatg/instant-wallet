@@ -1,4 +1,4 @@
-// Repeating orders, end to end on a Base fork: Settings turns them on (the wallet's own change: a new fallback
+// Standing orders, end to end on a Base fork: Settings turns them on (the wallet's own change: a new fallback
 // handler, ComposableCoW as the checker of CoW orders), the Daily app (instant-wallet-apps /daily) starts a plan in
 // our frame (one card: let CoW take the total, place the order), lists it, and stops it.
 // Setup as safe-e2e.mjs, plus NEXT_PUBLIC_APPS_URL=http://localhost:5174 and the apps:   cd ../instant-wallet-apps && npm run dev
@@ -56,18 +56,18 @@ const openDaily = async () => {
 
 // ---- the app before the wallet's change: it says where to turn it on, and can't start
 let frame = await openDaily();
-await frame.getByText("Turn on repeating orders in the wallet's Settings first.").waitFor({ timeout: 30000 });
+await frame.getByText("Turn on standing orders in the wallet's Settings first.").waitFor({ timeout: 30000 });
 await frame.locator("input").nth(0).fill("5");
 await frame.locator("input").nth(1).fill("3");
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${OUT}/daily-0-off.png`, fullPage: true });
 ok(await frame.getByRole("button", { name: "Start", exact: true }).isDisabled(), "off: the app says so and Start is off");
 
-// ---- Settings: turn repeating orders on
+// ---- Settings: turn standing orders on
 await page.goto(`${APP}/`);
 await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
 await page.getByRole("button", { name: "Settings" }).click();
-const row = page.getByText("Repeating orders:");
+const row = page.getByText("Standing orders:");
 await row.waitFor({ timeout: 60000 });
 await row.scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/daily-1-settings.png` });

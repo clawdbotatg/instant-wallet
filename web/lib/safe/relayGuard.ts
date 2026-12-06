@@ -244,7 +244,7 @@ export async function checkCalls(
     const to = c.to.toLowerCase();
     const s = sel(c.data);
     if (to === safe.toLowerCase() && c.value === 0n && SAFE_SELF.has(s)) continue;
-    // repeating orders (lib/safe/repeat.ts): only these exact handler changes, never any other handler
+    // standing orders (lib/safe/repeat.ts): only these exact handler changes, never any other handler
     if (chainId !== undefined && repeatCall(chainId, safe, c)) continue;
     if (RECOVERY.includes(to) && c.value === 0n) continue; // Candide: guardians, cancel
     if (to === roles && c.value === 0n) continue; // Roles admin (only the Safe, its owner, may call it)

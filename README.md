@@ -56,7 +56,7 @@ To keep it running without a Terminal window, and start it every time you log in
    - **Your relay:** Settings, at the bottom, **Your relay** → **Make my relay**. Send it a little ETH on each
      network you use (Base: $1 is plenty, Ethereum: about $5). Each send's fee goes back to it, so you only pay the
      gas. Its key stays in `web/.env.local` on your computer.
-   - **Execute from my wallet:** with MetaMask or another browser wallet, the dark gray button under Sign. No fee;
+   - **I'll pay the gas and execute:** with MetaMask or another browser wallet, the dark gray button under Sign. No fee;
      your browser wallet pays the gas.
 
 ### The apps (Earn, Borrow, Stake ETH, Ladder, Daily, Stop loss, Allowance, ENS, Morpho) on your own computer

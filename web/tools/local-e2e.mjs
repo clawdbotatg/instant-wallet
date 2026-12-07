@@ -189,8 +189,8 @@ try {
   const CAROL = rand();
   const u0 = usdcOf(acct.address), h0 = ethOf(hot), rl0 = usdcOf(relay);
   await review("USDC", CAROL, "10");
-  const mine = page.getByText("Execute from my wallet");
-  ok(await mine.isVisible(), "the dark gray Execute from my wallet button is there");
+  const mine = page.getByText("I'll pay the gas and execute");
+  ok(await mine.isVisible(), "the dark gray I'll pay the gas and execute button is there");
   await mine.tap();
   await executed("2");
   ok(usdcOf(CAROL) === 10_000_000n, "browser-wallet send arrived");
@@ -198,13 +198,13 @@ try {
   ok(usdcOf(relay) === rl0, "the relay wasn't used");
   ok(ethOf(hot) < h0, "the browser wallet paid the gas");
 
-  // ---- 2b. the relay runs dry: Fund your relay has Execute from my wallet, and that executes it with no relay
+  // ---- 2b. the relay runs dry: Fund your relay has I'll pay the gas and execute, and that executes it with no relay
   const ERIN = rand();
   cast(`rpc anvil_setBalance ${relay} 0x0`);
   await review("USDC", ERIN, "3");
   await fund.waitFor({ timeout: 5000 });
-  const dark = page.locator(".sheet").last().getByText("Execute from my wallet");
-  ok(await dark.isVisible(), "Fund your relay has the dark gray Execute from my wallet button");
+  const dark = page.locator(".sheet").last().getByText("I'll pay the gas and execute");
+  ok(await dark.isVisible(), "Fund your relay has the dark gray I'll pay the gas and execute button");
   await page.screenshot({ path: `${OUT}/2b-fund.png` });
   await dark.tap();
   await executed("2b");

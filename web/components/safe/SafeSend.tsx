@@ -234,7 +234,7 @@ export function SafeSend({
     if (scanned) onScan(scanned);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Execute from my wallet: MetaMask or Rainbow sends it and pays the gas, no relay and no fee (Austin 11-13: you can
+  // I'll pay the gas and execute: MetaMask or Rainbow sends it and pays the gas, no relay and no fee (Austin 11-13: you can
   // always run your own tx, on our site too, and on a copy with no relay)
   const [canSelf, setCanSelf] = useState(false);
   useEffect(() => setCanSelf(hotAvailable()), [stage]);

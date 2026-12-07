@@ -320,6 +320,6 @@ trap '[ -n "$IXP" ] && pkill -P $IXP 2>/dev/null; [ -n "$SIMP" ] && pkill -P $SI
 
 for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT/api/version" >/dev/null && break; sleep 1; done
 say "Running at https://$NAME   (Ctrl+C to stop)"
-echo "Sign in with your passkey. To send: Settings → Your relay, or Execute from my wallet."
+echo "Sign in with your passkey. To send: Settings → Your relay, or I'll pay the gas and execute."
 [ -n "${NO_OPEN:-}" ] || open "https://$NAME" 2>/dev/null || true
 wait $APP

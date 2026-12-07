@@ -127,7 +127,7 @@ try {
   const s1 = await send(BOB, "25", "1");
   ok(usdcOf(BOB) === 25_000_000n, `the first send arrived (${s1.toFixed(1)} s from the tap)`);
   ok(owners(acct.address) === `[${acct.burnerSigner.toLowerCase()}]`, "on chain the wallet's one signer is the one that needs both");
-  ok(cast(`call ${acct.burnerSigner} "slh()(address)"`).length === 42 && cast(`call ${acct.burnerSigner} "passkey()(address)"`).toLowerCase() === want[2].toLowerCase(), "that signer names the passkey's signer and an SLH-DSA one");
+  ok(cast(`call ${acct.burnerSigner} "slh()(address)"`).length === 42 && cast(`call ${acct.burnerSigner} "curve()(address)"`).toLowerCase() === want[2].toLowerCase(), "that signer names the passkey's signer and an SLH-DSA one");
   const f1 = usdcOf(relay) - r0;
   const rc1 = await receiptOf(BOB);
   ok(f1 > 0n, `the relay was paid: ${Number(f1) / 1e6} USDC for ${rc1.gas} gas, ${rc1.bytes} bytes`);

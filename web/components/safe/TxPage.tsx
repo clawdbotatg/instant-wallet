@@ -182,11 +182,11 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
   const signFace = run("face", async () => {
     if (!w || !chain) return;
     const mine = loadAccount();
-    if (mine && chain.owners.some(o => eq(o, mine.burnerSigner))) return add(await passkeySign(mine.credentialId, mine.burnerSigner, w.hash));
+    if (mine && chain.owners.some(o => eq(o, mine.burnerSigner))) return add(await passkeySign(mine.credentialId, mine.burnerSigner, w.hash, chainId));
     const { credentialId, candidates, pq } = await recoverKeys();
     const c = candidates.find(k => chain.owners.some(o => eq(o, ownerOf(k.qx, k.qy, pq))));
     if (!c) throw new Error("That passkey isn't a signer on this wallet.");
-    await add(await passkeySign(credentialId, ownerOf(c.qx, c.qy, pq), w.hash));
+    await add(await passkeySign(credentialId, ownerOf(c.qx, c.qy, pq), w.hash, chainId));
   });
 
   // browser-wallet signers already connected here (no popup to find out): the rest show Connect first, then Sign
@@ -275,7 +275,7 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
     const me = loadAccount();
     if (!w || !me) return;
     if (!w.sigs.length) forgetLocal(w); // in this browser only: nothing to sign
-    else await dropTx(w, await passkeySign(me.credentialId, me.burnerSigner, deleteHash(w)));
+    else await dropTx(w, await passkeySign(me.credentialId, me.burnerSigner, deleteHash(w), chainId));
     setRemoved(true);
   });
   const sendSelf = run("self", async () => {

@@ -312,7 +312,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
   try {
     if (face) {
       stage("signing");
-      sigs.push(await passkeySign(a.credentialId, a.burnerSigner, h));
+      sigs.push(await passkeySign(a.credentialId, a.burnerSigner, h, chainId));
     }
     for (const w of wallets) {
       stage("signing-hot");
@@ -503,7 +503,7 @@ export async function budgetSend(opts: {
   const s: Hex = salt();
   const h = moduleTxHash(st.chainId, rolesAddress(a.address), call, s);
   stage("signing");
-  const signature = await passkeySignRaw(a.credentialId, h);
+  const signature = await passkeySignRaw(a.credentialId, a.burnerSigner, h, st.chainId);
   stage("sending");
   const out = startSending(st.chainId, a.address, opts.calls);
   try {

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.28;
 
 import "./SafeBase.sol";
-import { BothSigner } from "../../contracts/pq/BothSigner.sol";
+import { BothSignerCode, IBothSigner } from "../../contracts/pq/BothSignerCode.sol";
 import { Ensure } from "../../contracts/pq/Ensure.sol";
 import { SlhSignerCode } from "../../contracts/pq/SlhSignerCode.sol";
 
@@ -33,8 +33,19 @@ contract PQBothTest is SafeBase {
         return vm.ffi(s);
     }
 
-    function _slhSig(bytes32 prf, bytes32 h) internal returns (bytes memory) {
+    /// The SLH-DSA signature of exactly these 32 bytes.
+    function _slhRaw(bytes32 prf, bytes32 h) internal returns (bytes memory) {
         return _ffi("sign", abi.encodePacked(prf), abi.encodePacked(h), "");
+    }
+
+    /// What BothSigner.slhHash gives, worked out here (the signer may not be deployed yet).
+    function _tied(bytes32 h) internal view returns (bytes32) {
+        return keccak256(abi.encode(keccak256("wedgie-pq BothSigner v1"), block.chainid, both, h));
+    }
+
+    /// As the app signs: the hash tied to the network and to the signer.
+    function _slhSig(bytes32 prf, bytes32 h) internal returns (bytes memory) {
+        return _slhRaw(prf, _tied(h));
     }
 
     function _viaDeployer(bytes memory init) internal pure returns (IMulticall3.Call3 memory) {
@@ -51,7 +62,7 @@ contract PQBothTest is SafeBase {
     }
 
     function _bothInit() internal view returns (bytes memory) {
-        return abi.encodePacked(type(BothSigner).creationCode, abi.encode(passkeySigner, slh));
+        return abi.encodePacked(BothSignerCode.CODE, abi.encode(passkeySigner, slh));
     }
 
     function setUp() public {
@@ -116,7 +127,8 @@ contract PQBothTest is SafeBase {
         assertEq(keccak256(ensureCode), keccak256(type(Ensure).creationCode), "ENSURE_CODE");
         assertEq(keccak256(slhCode), keccak256(SlhSignerCode.CODE), "SLH_CODE");
         assertEq(keccak256(SlhSignerCode.CODE), 0xb13bab45840cd1f449a7c2fdd84692307de47b7fc05c44cd1554bc95e12552c2, "wedgie-pq's pin");
-        assertEq(keccak256(bothCode), keccak256(type(BothSigner).creationCode), "BOTH_CODE");
+        assertEq(keccak256(bothCode), keccak256(BothSignerCode.CODE), "BOTH_CODE");
+        assertEq(keccak256(BothSignerCode.CODE), 0xd187342168c9f4ff52bf227d31f95ad82e5d997c35cf7aec02841dac65169945, "wedgie-pq's pin (BothSigner)");
         (address s, address b) = abi.decode(_ffi("addr", abi.encodePacked(k.x), abi.encodePacked(k.y), abi.encodePacked(PRF)), (address, address));
         assertEq(s, slh, "slh address");
         assertEq(b, both, "both address");
@@ -127,8 +139,12 @@ contract PQBothTest is SafeBase {
         assertEq(IERC20(USDC).balanceOf(bob), 1e6);
         assertTrue(safe.isOwner(both));
         assertEq(safe.getOwners().length, 1);
-        assertEq(address(BothSigner(both).passkey()), passkeySigner);
-        assertEq(address(BothSigner(both).slh()), slh);
+        assertEq(IBothSigner(both).curve(), passkeySigner);
+        assertEq(IBothSigner(both).slh(), slh);
+        // the app's tied hash is the contract's
+        bytes32 any = keccak256("any hash");
+        assertEq(IBothSigner(both).slhHash(any), _tied(any));
+        assertEq(bytes32(_ffi("tied", abi.encode(block.chainid), abi.encodePacked(both), abi.encodePacked(any))), _tied(any), "the app's slhHash");
 
         SafeTx memory t = _send(2e6);
         bytes memory sigs = _sig(_hash(safe, t));
@@ -178,6 +194,18 @@ contract PQBothTest is SafeBase {
         SafeTx memory t = _send(1e6);
         bytes32 h = _hash(safe, t);
         _refused(t, _encodeSigs(_one(Sig(both, abi.encode(_webauthn(k, h), _slhSig(keccak256("other prf"), h)), false))));
+    }
+
+    /// The SLH-DSA key signs the hash tied to this network and this signer. Over the plain hash (the first
+    /// BothSigner took that), or tied to another network, it is refused.
+    function test_an_slh_signature_not_tied_here_is_refused() public {
+        _first(1e6);
+        SafeTx memory t = _send(1e6);
+        bytes32 h = _hash(safe, t);
+        _refused(t, _encodeSigs(_one(Sig(both, abi.encode(_webauthn(k, h), _slhRaw(PRF, h)), false))));
+        bytes32 elsewhere = keccak256(abi.encode(keccak256("wedgie-pq BothSigner v1"), uint256(1), both, h));
+        _refused(t, _encodeSigs(_one(Sig(both, abi.encode(_webauthn(k, h), _slhRaw(PRF, elsewhere)), false))));
+        assertTrue(_exec(safe, t, _sig(h)));
     }
 
     function test_a_signature_for_another_tx_is_refused() public {

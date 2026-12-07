@@ -61,7 +61,7 @@ export async function signForSite(
   try {
     if (face) {
       onStage?.("signing");
-      sigs.push(await passkeySign(a.credentialId, a.burnerSigner, h));
+      sigs.push(await passkeySign(a.credentialId, a.burnerSigner, h, chainId));
     }
     for (const x of wallets) {
       onStage?.("signing-hot");

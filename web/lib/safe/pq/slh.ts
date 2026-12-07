@@ -1,7 +1,7 @@
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
-import { type Address, type Hex, concat, encodeAbiParameters, encodeFunctionData, getContractAddress, pad, toHex } from "viem";
+import { type Address, type Hex, concat, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, pad, toHex } from "viem";
 import { isPQ } from "../../pq";
 import { type Call, deploySignerCall, signerAddress } from "../core";
 import { BOTH_CODE, ENSURE_CODE, SLH_CODE } from "./codes";
@@ -9,7 +9,7 @@ import { BOTH_CODE, ENSURE_CODE, SLH_CODE } from "./codes";
 /**
  * EXPERIMENTAL, UNAUDITED: the post-quantum Instant Wallet (docs/PQ.md). Pure code, no browser APIs.
  *
- * The wallet's signer is BothSigner: Safe's passkey signer AND an SLH-DSA key (FIPS 205, SHA2-128s: hashes only,
+ * The wallet's signer is wedgie-pq's BothSigner (the PQ wedgie's own): Safe's passkey signer AND an SLH-DSA key (FIPS 205, SHA2-128s: hashes only,
  * 7,856-byte signatures), checked on chain by wedgie-pq's SlhSigner. The SLH-DSA key comes from the passkey's PRF
  * secret, so one Face ID gives both signatures and every device the passkey syncs to makes the same key.
  *
@@ -91,6 +91,13 @@ export function pqDeployCalls(x: Hex | bigint, y: Hex | bigint, pq: PQKey): { ad
     { address: at(bothInit(passkey, slh)), call: viaEnsure(bothInit(passkey, slh)) },
   ];
 }
+
+/** keccak256("wedgie-pq BothSigner v1"): BothSigner.DOMAIN. */
+export const BOTH_DOMAIN: Hex = keccak256(toHex("wedgie-pq BothSigner v1"));
+/** What the SLH-DSA key signs for `hash` (BothSigner.slhHash): the hash tied to the network and to the signer
+ * contract, so its signature is an approval nowhere else. The passkey signs `hash` itself. */
+export const slhHash = (chainId: number, both: Address, hash: Hex): Hex =>
+  keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }, { type: "address" }, { type: "bytes32" }], [BOTH_DOMAIN, BigInt(chainId), both, hash]));
 
 /** What BothSigner reads: abi.encode(bytes passkeySignature, bytes slhSignature). */
 export const encodeBoth = (webauthn: Hex, slh: Hex): Hex => encodeAbiParameters([{ type: "bytes" }, { type: "bytes" }], [webauthn, slh]);

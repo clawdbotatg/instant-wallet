@@ -107,7 +107,7 @@ export function WaitingCards({
     setError(null);
     try {
       if (!w.sigs.length) forgetLocal(w); // in this browser only: nothing to sign
-      else await dropTx(w, await passkeySign(account.credentialId, account.burnerSigner, deleteHash(w)));
+      else await dropTx(w, await passkeySign(account.credentialId, account.burnerSigner, deleteHash(w), w.chainId));
       setList((l) => l.filter((x) => x.w.hash !== w.hash));
     } catch (e: any) {
       setError(friendly(e));

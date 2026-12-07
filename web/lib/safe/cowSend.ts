@@ -52,11 +52,11 @@ export async function cowSend(o: { account: SafeAccount; state: ChainState; rout
   const h = safeTxHash(chainId, a.address, t);
   stage("signing");
   const kept = held.get(h);
-  const s1 = kept && Date.now() - kept.at < 5 * 60_000 ? kept.sig : await passkeySign(a.credentialId, a.burnerSigner, h);
+  const s1 = kept && Date.now() - kept.at < 5 * 60_000 ? kept.sig : await passkeySign(a.credentialId, a.burnerSigner, h, chainId);
   held.set(h, { sig: s1, at: Date.now() });
   const app = cowAppData(a.address, execData(t, encodeSignatures([s1])));
   const order = { sellToken: route.from.address, buyToken: cowToken(route.to.address), receiver: a.address, sellAmount: amount, buyAmount: BigInt(route.toAmountMin), validTo: Math.floor(Date.now() / 1000) + COW_VALID_S, appData: app.hash };
-  const s2 = await passkeySign(a.credentialId, a.burnerSigner, safeMessageHash(chainId, a.address, cowDigest(chainId, order)));
+  const s2 = await passkeySign(a.credentialId, a.burnerSigner, safeMessageHash(chainId, a.address, cowDigest(chainId, order)), chainId);
   held.delete(h);
   stage("sending");
   const r = await fetch("/api/swap/cow", {

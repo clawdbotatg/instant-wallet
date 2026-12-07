@@ -11,6 +11,12 @@ The same wallet, but its signer needs two signatures for every transaction:
 2. **An SLH-DSA key** (NIST FIPS 205, SHA2-128s: hashes only), checked by `SlhSigner`, the contract the PQ wedgie
    uses ([wedgie-pq](https://github.com/clawdbotatg/wedgie-pq)). Its key is made from the passkey's PRF secret.
 
+The passkey signs the transaction's hash. The SLH-DSA key signs that hash tied to the network and to the signer
+contract (`slhHash`), so its signature is good nowhere else.
+
+**12-06: one contract with the PQ wedgie.** The signer was this repo's own `BothSigner`; now it is wedgie-pq's. A
+wallet made before 12-06 has the old signer and no longer opens here.
+
 One Face ID gives both. Someone who breaks P-256 still needs the hash key. A page that steals the hash key still
 needs a Face ID for every transaction.
 
@@ -30,7 +36,7 @@ Everything is switched by one check, `isPQ()` (`web/lib/pq.ts`): the site's name
 
 | Part | Where |
 |---|---|
-| The signer that needs both | `packages/foundry/contracts/pq/BothSigner.sol` (30 lines, no storage) |
+| The signer that needs both | wedgie-pq's `BothSigner`, byte for byte: the PQ wedgie's own (`contracts/pq/BothSignerCode.sol`; the test pins its hash) |
 | The SLH-DSA check | wedgie-pq's `SlhSigner`, byte for byte (`contracts/pq/SlhSignerCode.sol`; the test pins its hash) |
 | Keys, signatures, addresses | `web/lib/safe/pq/slh.ts` (`@noble/post-quantum`) |
 | Signing off the main thread | `web/lib/safe/pq/client.ts`, `slhWorker.ts` |
@@ -50,10 +56,10 @@ Measured on a Base fork (`PQBoth.fork.t.sol`, `tools/pq-e2e.mjs`):
 
 | | gas | bytes |
 |---|---|---|
-| A send | about 1.2M | 9,250 |
-| A wallet's first send on a network | about 2.5M | 15,650 |
+| A send | about 1.3M | 9,250 |
+| A wallet's first send on a network | about 3.0M | 16,500 |
 
-Real sends on Base (12-03, through the test site's relay, `tools/pq-live.mjs`): the first send `0x4e62da58…5a48b7`
+Real sends on Base with the first signer (12-03, through the test site's relay, `tools/pq-live.mjs`): the first send `0x4e62da58…5a48b7`
 (2,528,089 gas, fee $0.05), a second `0x99086bf1…78b4af` (1,171,947 gas, fee $0.03). About 5 s from the tap to
 Executed.
 
@@ -105,6 +111,7 @@ The October try (rolling SPHINCS- keys) is in `docs/PQ-HYBRID.md` and the `/pq` 
 
 ## Fixed after the 12-04 review (`docs/REVIEW-mythos-20261204.md`)
 
+- `BothSigner` answers no instead of reverting, and its SLH-DSA signature is tied to the network and the contract (finding 10; wedgie-pq's `BothSigner`, 12-06).
 - A missing SLH-DSA key is an error on the test site, never a plain passkey wallet (finding 6).
 - Each signature is checked before it leaves, and its key must be the wallet's (finding 7).
 - The two signers deploy through `Ensure.sol`, so one deployed by someone else first no longer burns the send (finding 4).

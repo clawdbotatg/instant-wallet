@@ -14,13 +14,13 @@ export const pqKind = (kind: string) => isPQ() && kind !== "claim";
 /** One way to say it everywhere. */
 export const NO_PRF = "This passkey can't make a post-quantum key. Try another browser or password manager.";
 
-/** Gas the SLH-DSA check adds to a send: 1.23M measured for the whole Safe transaction on a Base fork
+/** Gas the SLH-DSA check adds to a send: 1.33M measured for the whole Safe transaction on a Base fork
  * (packages/foundry/test/safe/PQBoth.fork.t.sol), plus its 8.4 KB of signature. */
 export const PQ_GAS = 1_400_000n;
-/** Gas the two extra contracts add to a wallet's first send on a network (2.63M measured for all of it, less a
- * plain first send's 0.57M and the check above), plus their 4.3 KB. */
-export const PQ_DEPLOY_GAS = 1_000_000n;
+/** Gas the two extra contracts add to a wallet's first send on a network (2.96M measured for all of it, less a
+ * plain first send's 0.57M and the check above), plus their 5.2 KB. */
+export const PQ_DEPLOY_GAS = 1_300_000n;
 /** The gas a post-quantum send of this kind adds, for the fee and the relay's limit. */
 export const pqGas = (kind: string) => PQ_GAS + (kind.startsWith("first") ? PQ_DEPLOY_GAS : 0n);
 /** The bytes it adds (an OP-stack network charges Ethereum's price for each). */
-export const pqBytes = (kind: string) => 8_500 + (kind.startsWith("first") ? 4_400 : 0);
+export const pqBytes = (kind: string) => 8_500 + (kind.startsWith("first") ? 5_300 : 0);

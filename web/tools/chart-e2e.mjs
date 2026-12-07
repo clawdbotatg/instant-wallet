@@ -70,7 +70,18 @@ await page.locator(".swap .coin-chart svg").waitFor({ timeout: 30000 });
 ok(true, "Swap has the same coin's chart");
 await page.waitForTimeout(600);
 await page.screenshot({ path: `${OUT}/chart-4-swap.png` });
-// the Send button at the bottom of Home: no chart
+// the Send button at the bottom of Home: no chart. And a reload asks the price server for nothing it was just told:
+// the device kept the day's move and the lines
+const asks = [];
+page.on("request", r => r.url().includes("/api/chart") && asks.push(r.url()));
+await page.goto(`${APP}/`);
+await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
+await page.locator(".asset").first().locator(".change").waitFor({ timeout: 10000 });
+await page.locator(".asset").first().tap();
+await page.locator(".coin-chart svg").waitFor({ timeout: 10000 });
+await page.getByRole("button", { name: "1Y", exact: true }).tap();
+await page.waitForTimeout(1500);
+ok((await page.locator(".coin-chart svg").count()) === 1 && asks.length === 0, `after a reload the move and the lines come from the device: ${asks.length} asks`);
 await page.goto(`${APP}/`);
 await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
 await page.getByRole("button", { name: "Send or scan" }).tap();

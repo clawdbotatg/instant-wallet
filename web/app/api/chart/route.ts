@@ -2,7 +2,7 @@ import { tooMany } from "@/lib/limit";
 import { NextResponse } from "next/server";
 import { isAddress } from "viem";
 import { chainById } from "@/lib/chains";
-import { RANGES, type Range, dayAgo, history } from "@/lib/history";
+import { RANGES, type Range, dayAgo, history, keepSec } from "@/lib/history";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,8 @@ export async function GET(req: Request) {
         if (v !== null) was[`${id}:${a}`] = v;
       }),
     );
-    return NextResponse.json({ was });
+    // the CDN keeps it 5 minutes (the page sends its coins in one order, so a reload or a second device is the same ask)
+    return NextResponse.json({ was }, { headers: { "Cache-Control": Object.keys(was).length ? "public, max-age=60, s-maxage=300" : "no-store" } });
   }
   if (await tooMany(req, "chart", 600, 3600)) return Response.json({ error: "Too many. Wait a bit." }, { status: 429 });
   const id = Number(q.get("chain"));
@@ -39,5 +40,5 @@ export async function GET(req: Request) {
   const range = (q.get("range") ?? "d") as Range;
   if (!chainById(id) || !isAddress(token) || !RANGES[range]) return NextResponse.json({ error: "chain, token and range required" }, { status: 400 });
   const points = await history(id, token, range).catch(() => []);
-  return NextResponse.json({ points }, { headers: { "Cache-Control": points.length ? "public, max-age=60" : "no-store" } });
+  return NextResponse.json({ points }, { headers: { "Cache-Control": points.length ? `public, max-age=60, s-maxage=${keepSec(range)}, stale-while-revalidate=${keepSec(range)}` : "no-store" } });
 }

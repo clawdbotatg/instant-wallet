@@ -2,13 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usd, when } from "@/lib/format";
-import { type ChartRange, chartPoints, coinKey } from "@/lib/price";
+import { type ChartRange, chartKept, chartPoints, coinKey } from "@/lib/price";
 import type { Asset } from "@/lib/types";
 import { Change } from "./bits";
 
 const RANGES: [ChartRange, string][] = [["d", "1D"], ["w", "1W"], ["m", "1M"], ["y", "1Y"]];
 const W = 300, H = 100; // the drawing's own units: it stretches to the sheet's width
-const kept = new Map<string, [number, number][]>(); // a range seen once shows at once the next time; it is still asked again
 
 /**
  * A coin's price as a line, over the Send and Swap forms when a coin's row was tapped (Austin 12-07): the price now,
@@ -24,10 +23,13 @@ export function CoinChart({ a }: { a: Asset }) {
   useEffect(() => {
     let gone = false;
     setAt(null);
-    void chartPoints(a, range).then(v => !gone && (v.length && kept.set(k, v), setGot({ k, v: v.length ? v : kept.get(k) ?? [] })));
+    // what this device kept draws at once; the server is asked only when that is old (lib/price.ts)
+    const had = chartKept(a, range);
+    if (had) setGot({ k, v: had.v });
+    if (!had?.fresh) void chartPoints(a, range).then(v => !gone && setGot({ k, v: v.length ? v : had?.v ?? [] }));
     return () => void (gone = true);
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pts = got?.k === k ? got.v : kept.get(k) ?? null;
+  const pts = got?.k === k ? got.v : null;
   if (pts && pts.length < 2 && range === "d") return null; // a coin nobody has a history for
   const lo = pts?.length ? Math.min(...pts.map(p => p[1])) : 0;
   const hi = pts?.length ? Math.max(...pts.map(p => p[1])) : 1;

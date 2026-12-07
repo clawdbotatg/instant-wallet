@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Address, getAddress, isAddress, zeroAddress } from "viem";
 import { CHAINS, chainById, moneyChain } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
-import { coinKey, dayAgo } from "@/lib/price";
+import { coinKey, dayAgo, dayAgoKept } from "@/lib/price";
 import { type ChainState, type SafeAccount, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
 import { type Asset, type Portfolio, keepLate } from "@/lib/types";
 import { loadHidden, loadPortfolio, loadShown, saveHidden, savePortfolio, saveShown } from "@/lib/store";
@@ -551,9 +551,11 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       window.removeEventListener("iw:home", home);
     };
   }, []);
-  // each row's price 24 hours ago (its move is today's price against it), for its biggest 30 coins with a price. Asked again every 5 minutes: the
-  // price server keeps a coin's day that long (Alchemy gives one coin's history per call), so sooner is the same answer.
+  // each row's price 24 hours ago (its move is today's price against it), for its biggest 30 coins with a price. Asked again every 5 minutes, and
+  // only for coins the device has nothing that fresh for: the price server keeps a coin's day that long (Alchemy gives
+  // one coin's history per call), so sooner is the same answer.
   const [dayWas, setDayWas] = useState<Record<string, number>>({});
+  useEffect(() => setDayWas(was => ({ ...dayAgoKept(), ...was })), []); // what this device kept, at once
   const moving = (portfolio?.assets ?? []).filter(a => a.price && (a.usd ?? 0) >= 0.02).slice(0, 30).map(coinKey).join(",");
   const changeRound = Math.floor(Date.now() / 300_000);
   useEffect(() => {

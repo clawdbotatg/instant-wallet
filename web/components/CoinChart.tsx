@@ -26,8 +26,15 @@ export function CoinChart({ a }: { a: Asset }) {
     // what this device kept draws at once; the server is asked only when that is old (lib/price.ts)
     const had = chartKept(a, range);
     if (had) setGot({ k, v: had.v });
-    if (!had?.fresh) void chartPoints(a, range).then(v => !gone && setGot({ k, v: v.length ? v : had?.v ?? [] }));
-    return () => void (gone = true);
+    // an ask that failed is asked again every 5 seconds while this range is up: the bar keeps breathing, never a
+    // blank chart (Austin 12-07: a month's line didn't come and nothing was drawn)
+    const ask = () => void chartPoints(a, range).then(v => !gone && (v ? setGot({ k, v: v.length ? v : had?.v ?? [] }) : (again = setTimeout(ask, 5000))));
+    let again: ReturnType<typeof setTimeout> | undefined;
+    if (!had?.fresh) ask();
+    return () => {
+      gone = true;
+      clearTimeout(again);
+    };
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
   const pts = got?.k === k ? got.v : null;
   if (pts && pts.length < 2 && range === "d") return null; // a coin nobody has a history for

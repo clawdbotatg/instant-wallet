@@ -51,11 +51,14 @@ ok((await head()).split(/\s+/)[1] === fine.split(" ").pop(), "the chart's day is
 ok((await page.locator(".send-or-swap .pill").evaluateAll(l => l.every(e => getComputedStyle(e).color === "rgb(255, 255, 255)"))), "Send / Swap are dark gray");
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/chart-1-send.png` });
+// a month's ask fails twice (Austin 12-07: it came back empty once and the chart sat blank): asked again, then drawn
+let monthFails = 2;
+await page.route("**/api/chart?*range=m", r => (monthFails-- > 0 ? r.fulfill({ status: 503, json: { error: "Couldn't get it. Try again." } }) : r.continue()));
 for (const r of ["1W", "1M", "1Y"]) {
   const was = await page.locator(".coin-chart svg path").last().getAttribute("d");
   await page.getByRole("button", { name: r, exact: true }).tap();
   await page.waitForFunction(w => (d => d && d !== w)(document.querySelector(".coin-chart svg path:last-child")?.getAttribute("d")), was, { timeout: 30000 });
-  ok(true, `${r} draws another line`);
+  ok(r !== "1M" || monthFails < 0, `${r} draws another line${r === "1M" ? " after two failed asks" : ""}`);
 }
 await page.screenshot({ path: `${OUT}/chart-2-year.png` });
 // a finger on the line reads that time's price

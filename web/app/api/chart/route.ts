@@ -39,6 +39,8 @@ export async function GET(req: Request) {
   const token = q.get("token") ?? "";
   const range = (q.get("range") ?? "d") as Range;
   if (!chainById(id) || !isAddress(token) || !RANGES[range]) return NextResponse.json({ error: "chain, token and range required" }, { status: 400 });
-  const points = await history(id, token, range).catch(() => []);
+  const points = await history(id, token, range).catch(() => null);
+  // failed is not "no history": the page asks again (it drew a blank chart on an empty answer)
+  if (!points) return NextResponse.json({ error: "Couldn't get it. Try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   return NextResponse.json({ points }, { headers: { "Cache-Control": points.length ? `public, max-age=60, s-maxage=${keepSec(range)}, stale-while-revalidate=${keepSec(range)}` : "no-store" } });
 }

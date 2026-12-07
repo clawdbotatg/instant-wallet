@@ -83,9 +83,18 @@ export function chartKept(a: { chainId: number; asset: string }, range: ChartRan
   const e = read<Line>(LINES)[`${coinKey(a)}:${range}`];
   return e?.v?.length ? { v: e.v, fresh: Date.now() - e.at < KEEP_MS[range] } : null;
 }
-export async function chartPoints(a: { chainId: number; asset: string }, range: ChartRange): Promise<[number, number][]> {
-  const j = await fetch(`/api/chart?chain=${a.chainId}&token=${a.asset.toLowerCase()}&range=${range}`).then(r => r.json()).catch(() => null);
-  const v: [number, number][] = Array.isArray(j?.points) ? j.points : [];
+/** []: the coin has no history. null: the ask failed, twice more after the first (the caller keeps what it has and asks again). */
+export async function chartPoints(a: { chainId: number; asset: string }, range: ChartRange): Promise<[number, number][] | null> {
+  let v: [number, number][] | null = null;
+  for (const wait of [0, 800, 2000]) {
+    if (wait) await new Promise(r => setTimeout(r, wait));
+    const j = await fetch(`/api/chart?chain=${a.chainId}&token=${a.asset.toLowerCase()}&range=${range}`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (Array.isArray(j?.points)) {
+      v = j.points;
+      break;
+    }
+  }
+  if (!v) return null;
   if (v.length > 1) {
     const all = { ...read<Line>(LINES), [`${coinKey(a)}:${range}`]: { at: Date.now(), v: v.map(([t, p]) => [t, Number(p.toPrecision(7))] as [number, number]) } };
     const keys = Object.keys(all).sort((x, y) => all[y].at - all[x].at);

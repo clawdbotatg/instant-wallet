@@ -6,7 +6,7 @@ import { type Address, type Hex, createPublicClient, getAddress, http, isAddress
 import { base } from "viem/chains";
 import { mustRpc } from "./rpcServer";
 import { abi, safeAddress } from "./safe/core";
-import { ownerOf, pqKeyOf } from "./safe/pq/slh";
+import { ownerOf, pqKeyOf } from "./safe/pq/c13";
 import { once } from "./safe/relayGuard";
 import { P256_N, base64urlToBytes, hexToBytes, passkeyDomain } from "./webauthn";
 

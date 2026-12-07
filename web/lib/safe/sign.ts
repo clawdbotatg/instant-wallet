@@ -4,7 +4,7 @@ import { bytesToBase64url, hexToBytes } from "../webauthn";
 import { NO_PRF, isPQ } from "../pq";
 import { type Sig, type WebAuthnSig, encodeWebAuthn } from "./core";
 import { pqSign } from "./pq/client";
-import { encodeBoth, slhHash } from "./pq/slh";
+import { encodeBoth, slhHash } from "./pq/c13";
 import { knownAccounts } from "./state";
 
 /**
@@ -21,7 +21,7 @@ export function toWebAuthnSig(authenticatorData: Uint8Array, clientDataJSON: Uin
 
 /**
  * One Face ID over `hash`, as the bytes the passkey's signer contract reads. On the post-quantum site that signer
- * needs two signatures (BothSigner, docs/PQ.md): the passkey's over `hash`, and the SLH-DSA one, made from the PRF
+ * needs two signatures (BothSigner, docs/PQ.md): the passkey's over `hash`, and the SPHINCS- C13 one, made from the PRF
  * secret the same Face ID gave, over `hash` tied to the network and to `signer` (slhHash).
  */
 async function signerBytes(credentialId: string, signer: Address, hash: Hex, chainId: number): Promise<Hex> {

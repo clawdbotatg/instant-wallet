@@ -33,7 +33,7 @@ import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relay
 import { tooMany } from "@/lib/limit";
 import { fromLocalCopy, nodeOf } from "@/lib/local";
 import { isPQ, pqGas, pqKind } from "@/lib/pq";
-import { NO_PQ_KEY, ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/slh";
+import { NO_PQ_KEY, ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/c13";
 import {
   RelayRefused,
   admit,
@@ -61,7 +61,7 @@ export const maxDuration = 60; // after the answer, waits for the receipt (Ether
  *   GET  /api/safe/relay?chainId=8453&kind=first      → a Quote (fee in USDC and in ETH)
  *        &extra=<gas>  a swap's own gas on top of the kind's (its route's estimate; capped by the kind's budget)
  *   POST /api/safe/relay  { chainId, kind: "exec", safe, tx, signatures, burner?: { x, y, pq? } }  (deploys the Safe / signer if missing;
- *        `pq`: the post-quantum site's SLH-DSA key, lib/safe/pq/slh.ts)
+ *        `pq`: the post-quantum site's SPHINCS- C13 key, lib/safe/pq/c13.ts)
  *   POST /api/safe/relay  { chainId, kind: "roles", safe, call, signer, signature, salt }
  *   POST /api/safe/relay  { chainId, kind: "claim", auths: [toWallet, fee] }  a claim card's two USDC EIP-3009 transfers
  *   → { hash }  (the client waits for the receipt itself)
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
       const pre: { to: Address; data: Hex }[] = [];
       // a P-256 key is two 32-byte numbers; anything else (a watched wallet's "0x") isn't one
       const key = !!k && hex(k.x) && hex(k.y) && k.x.length === 66 && k.y.length === 66;
-      // the post-quantum site: the key's signer is BothSigner, behind it the passkey's signer and an SlhSigner
+      // the post-quantum site: the key's signer is BothSigner, behind it the passkey's signer and the C13 key's owner account
       const pqKey = key ? pqKeyOf(k.pq) : undefined;
       if (key && !pqKey && isPQ()) throw new RelayRefused(NO_PQ_KEY, 400);
       if (key && pqKey) {

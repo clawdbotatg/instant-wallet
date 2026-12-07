@@ -779,11 +779,14 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
             <Row key={`${a.chainId}:${a.asset}`} className="asset" {...(isDust(a) || !can ? {} : { "aria-label": `Send ${a.symbol}`, onClick: () => setView({ kind: "send", asset: a, chart: true }) })}>
               <TokenIcon symbol={a.symbol} asset={a.asset} chainId={a.chainId} logo={a.logo} />
               <div className="grow">
-                <div className="sym">{a.symbol}</div>
+                <div className="sym">
+                  {a.symbol}
+                  {/* the coin's own price, beside its name, small and gray: never the size of what you hold (Austin 12-07) */}
+                  {!!a.price && <span className="fine coin-price"> {usd(a.price)} <Change v={dayWas[coinKey(a)] ? a.price / dayWas[coinKey(a)] - 1 : null} /></span>}
+                </div>
                 <div className="fine">
-                  {a.price /* the coin's own price, small and gray: never the size of what you hold (Austin 12-07) */ ? "" : a.name === a.symbol || a.name === chainById(a.chainId)?.name ? "" : `${a.name} · ` /* POL on Polygon: say Polygon once */}
+                  {a.name === a.symbol || a.name === chainById(a.chainId)?.name ? "" : `${a.name} · ` /* POL on Polygon: say Polygon once */}
                   {chainById(a.chainId)?.name /* in the token icon */}
-                  {!!a.price && <> · {usd(a.price)} <Change v={dayWas[coinKey(a)] ? a.price / dayWas[coinKey(a)] - 1 : null} /></>}
                 </div>
               </div>
               <ProvenMark a={a} />

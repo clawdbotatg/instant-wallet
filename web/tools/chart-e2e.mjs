@@ -33,11 +33,12 @@ await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
 // Home: the price small under the name, the day's move beside it
 const row = page.locator(".asset").first();
 await row.locator(".change").waitFor({ timeout: 30000 });
-const fine = await row.locator(".grow .fine").innerText();
-ok(/^Base · \$[\d,]+\.\d\d [+−]?\d+\.\d\d%$/.test(fine), `ETH's row says its price and the day's move, small: "${fine}"`);
-ok((await row.locator(".grow .fine").evaluate(e => getComputedStyle(e).fontSize)) === "14px", "the price is fine print, not the size of the balance");
-const rows = await page.locator(".asset .grow .fine").allInnerTexts();
-ok(/^Base · \$2\.00$/.test(rows.find(t => t.includes("$2.00")) ?? ""), "a coin with no history has its price and no move");
+const fine = (await row.locator(".coin-price").innerText()).trim();
+ok(/^\$[\d,]+\.\d\d [+−]?\d+\.\d\d%$/.test(fine), `ETH's row says its price and the day's move beside its name: "${fine}"`);
+ok((await row.locator(".sym").first().innerText()).startsWith("ETH"), "the price is on the name's line");
+ok((await row.locator(".coin-price").evaluate(e => getComputedStyle(e).fontSize + getComputedStyle(e).fontWeight)) === "14px400", "the price is fine print, not the size of the balance");
+const rows = (await page.locator(".asset .coin-price").allInnerTexts()).map(t => t.trim());
+ok(rows.includes("$2.00"), "a coin with no history has its price and no move");
 await page.screenshot({ path: `${OUT}/chart-0-home.png` });
 
 // a tap on a coin: its chart over Send
@@ -47,6 +48,7 @@ ok((await page.locator(".coin-chart").evaluate(e => e.compareDocumentPosition(do
 const head = () => page.locator(".coin-chart > .row").innerText();
 ok(/^\$[\d,]+\.\d\d\s+[+−]?\d+\.\d\d%$/.test(await head()), `the chart says the price and the move: "${(await head()).replace(/\s+/g, " ")}"`);
 ok((await head()).split(/\s+/)[1] === fine.split(" ").pop(), "the chart's day is the row's day");
+ok((await page.locator(".send-or-swap .pill").evaluateAll(l => l.every(e => getComputedStyle(e).color === "rgb(255, 255, 255)"))), "Send / Swap are dark gray");
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/chart-1-send.png` });
 for (const r of ["1W", "1M", "1Y"]) {

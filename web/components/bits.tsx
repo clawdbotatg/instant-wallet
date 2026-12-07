@@ -753,6 +753,19 @@ export function ExecutedLine({ href }: { href?: string | false | null }) {
  * Send or Swap, at the top of both forms (Austin 11-15): a tap on a coin opens Send with it, and one tap here swaps
  * that same coin (the amount comes along). The one you're on is pressed in, like every picked pill.
  */
+/** How much a price moved: "+1.2%" green, "−1.2%" red, gray when it didn't. The one way a move is drawn (a coin's row, its chart). */
+export function Change({ v }: { v: number | null | undefined }) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const pct = Math.abs(v * 100);
+  const flat = pct < 0.005;
+  return (
+    <span className="change" style={flat ? undefined : { color: v > 0 ? "var(--mint-d)" : "var(--coral)" }}>
+      {flat ? "" : v > 0 ? "+" : "−"}
+      {pct.toLocaleString("en-US", { minimumFractionDigits: pct < 100 ? 2 : 0, maximumFractionDigits: pct < 100 ? 2 : 0 })}%
+    </span>
+  );
+}
+
 export function SendOrSwap({ on, onOther, disabled }: { on: "send" | "swap"; onOther: () => void; disabled?: boolean }) {
   return (
     <div className="pair send-or-swap">

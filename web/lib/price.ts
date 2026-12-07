@@ -30,3 +30,20 @@ export async function tokensUsd(chainId: number, tokens: string[]): Promise<Reco
   const j = await fetch(`/api/price?chain=${chainId}&tokens=${tokens.join(",")}`).then(r => r.json()).catch(() => null);
   return j?.usd ?? {};
 }
+
+/** A coin as the price server names it: "8453:0x…" (lowercase). */
+export const coinKey = (a: { chainId: number; asset: string }) => `${a.chainId}:${a.asset.toLowerCase()}`;
+
+/** Each coin's price 24 hours ago, in dollars, from our price server. A coin with no history is left out. */
+export async function dayAgo(coins: { chainId: number; asset: string }[]): Promise<Record<string, number>> {
+  if (!coins.length) return {};
+  const j = await fetch(`/api/chart?coins=${coins.map(coinKey).join(",")}`).then(r => r.json()).catch(() => null);
+  return j?.was ?? {};
+}
+
+/** A coin's price over a day, a week, a month or a year: [seconds, dollars], oldest first. None: not known. */
+export type ChartRange = "d" | "w" | "m" | "y";
+export async function chartPoints(a: { chainId: number; asset: string }, range: ChartRange): Promise<[number, number][]> {
+  const j = await fetch(`/api/chart?chain=${a.chainId}&token=${a.asset}&range=${range}`).then(r => r.json()).catch(() => null);
+  return Array.isArray(j?.points) ? j.points : [];
+}

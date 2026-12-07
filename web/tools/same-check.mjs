@@ -62,6 +62,9 @@ const RULES = [
   // a network named in words on a screen is <Net> too: no name typed by hand, no browser <select> of networks
   { re: /[>"]\s*[^<>{}"]*\bon (Base|Ethereum|Gnosis|Arbitrum|Optimism|Polygon)\b|\((Base|Ethereum|Gnosis) (takes|fees)|\[\d+, "(Base|Ethereum|Gnosis)"\]|chain: "(Base|Ethereum|Gnosis)"|<select[^>]*aria-label="Network"/, say: "a network named by hand: use <Net> (logo, then name), or <ChainSelect> to pick one", skip: ["app/page.tsx", "app/layout.tsx", "app/terms/page.tsx", "app/privacy/page.tsx"] }, // the landing page's and the legal pages' prose
   { re: /\.length\}\/\{/, say: "a count as x/y: say 'x of y'" },
+  // a coin's price and how much it moved (Austin 12-07): one part draws the move, green up and red down
+  { re: /[+−]\$\{[^}]*\}%|"[+−]"\}[^<]*%/, say: "a price's move drawn by hand: use <Change>" },
+  { re: /className="sym">\{usd\((a|b)\.price\)/, say: "a coin's own price at the size of a balance: small and gray under its name (Austin 12-07)" },
   { re: /(btn|pill)[^>]*style=\{\{[^}]*\bheight: \d/, say: "a button with its own height: two heights only, 56 and 38" },
   { re: /inputMode="decimal"/, say: "an amount box by hand: use <AmountBox> (dollars first, switch to the coin)", skip: ["components/DropAdmin.tsx", "components/ClaimMaker.tsx"] }, // a drop's "dollars per claim" / "USDC on each": dollars only, no coin to switch to
 ];
@@ -103,6 +106,8 @@ for (const p of files) {
   if (/\/api\/names\?address/.test(src) && rel !== "components/safe/SafeApp.tsx") (bad++, console.log(`${rel}  a wallet's name read its own way: <Who> / useName decide it (its own ENS name first)`));
   if (/\/api\/ens\?name=/.test(src) && rel !== "components/safe/SafeApp.tsx" && !/NameMoved/.test(src)) (bad++, console.log(`${rel}  a name looked up with no <NameMoved>: say so when it points somewhere new`)); // SafeApp: ?watch, never paid
 }
+// a tap on a coin's row: its chart over Send and over Swap (Austin 12-07)
+for (const f of ["components/safe/SafeSend.tsx", "components/safe/SafeSwap.tsx"]) if (!/<CoinChart\b/.test(readFileSync(join(root, f), "utf8"))) (bad++, console.log(`${f}  no <CoinChart>: a coin's chart is over Send and Swap both`));
 // a watched plain address: every screen that sends for it has the one green button (Austin 11-15)
 for (const p of files) {
   const src = readFileSync(p, "utf8");

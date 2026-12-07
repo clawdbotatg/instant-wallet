@@ -18,6 +18,7 @@ import { hotAvailable } from "@/lib/safe/hot";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
+import { CoinChart } from "../CoinChart";
 import { Net, AddressInput, AmountBox, DoneBar, Money, NameMoved, Proven, SendOrSwap, TokenIcon, Who, FromMine, MineGo, stageLabel, useSheetBack, openFocus, useOfferMine, useRelayFunded } from "../bits";
 import { Scanner } from "../Scanner";
 import { Select, assetOpt } from "./Pick";
@@ -40,6 +41,7 @@ export function SafeSend({
   amount,
   to,
   scanned,
+  chart,
   onSwap,
   onDone,
 }: {
@@ -49,6 +51,7 @@ export function SafeSend({
   start?: Asset;
   amount?: string; // back from Swap: what was typed there
   to?: string; // back from Swap: who was typed here before
+  chart?: boolean; // opened by a tap on a coin's row: its price chart on top
   onSwap: (asset: Asset | undefined, amount: string, to: string) => void; // the Swap half of <SendOrSwap>
   scanned?: string; // a payment request link that opened the app: filled in as if scanned
   onDone: () => void;
@@ -355,6 +358,7 @@ export function SafeSend({
 
   return (
     <div className="stack">
+      {chart && !scanning && asset && <CoinChart key={`${asset.chainId}:${asset.asset}`} a={asset} />}
       {scanning ? <h2>Send or scan</h2> : <SendOrSwap on="send" onOther={() => onSwap(asset ?? undefined, amountIn, toInput)} />}
       {scanning && <Scanner short onResult={onScan} />}
       {/* the one To box, on the scan screen and on the form (the scan pill only on the form: the scan screen is the scanner) */}

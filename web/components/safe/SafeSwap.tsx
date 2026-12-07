@@ -14,6 +14,7 @@ import { uniswapRoute } from "@/lib/safe/uniswap";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { hotAvailable } from "@/lib/safe/hot";
 import type { Asset } from "@/lib/types";
+import { CoinChart } from "../CoinChart";
 import { Net, AmountBox, DoneBar, Eject, Money, Proven, SendOrSwap, TimedBar, TokenIcon, Who, FromMine, MineGo, stageLabel, openFocus, useOfferMine, useRelayFunded } from "../bits";
 import { ChainSelect, type Opt, Select, SignerChoice, assetOpt } from "./Pick";
 import { Progress, TimeBar } from "./Progress";
@@ -67,6 +68,7 @@ export function SafeSwap({
   start,
   amount,
   fund,
+  chart,
   onSend,
   onDone,
 }: {
@@ -76,6 +78,7 @@ export function SafeSwap({
   start?: Asset;
   amount?: string; // from Send: what was typed there
   fund?: number;
+  chart?: boolean; // opened by a tap on a coin's row: its price chart on top
   onSend?: (asset: Asset | undefined, amount: string) => void; // the Send half of <SendOrSwap>; none when opened from Apps (the frame's bar says Swap)
   onDone: () => void;
 }) {
@@ -447,6 +450,7 @@ export function SafeSwap({
 
   return (
     <div className="stack swap">
+      {chart && !fund && stage === "form" && from && <CoinChart key={`${from.chainId}:${from.asset}`} a={from} />}
       {fund ? <h2>Add gas on <Net chainId={fund} /></h2> : onSend && <SendOrSwap on="swap" disabled={busy} onOther={() => onSend(from ?? undefined, amountIn)} />}
       {fund && <p className="fine">Moves some to <Net chainId={fund} /> to pay for changes there.</p>}
 

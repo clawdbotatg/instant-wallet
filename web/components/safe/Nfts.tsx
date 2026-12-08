@@ -16,8 +16,6 @@ export function NftGrid({ address }: { address: string }) {
   const [hidden, setHiddenState] = useState<string[]>([]);
   const [showHidden, setShowHidden] = useState(false);
   const [broken, setBroken] = useState<string[]>([]); // images that failed to load: dropped from the grid
-  // the local copy's own indexer, reading a wallet for the first time: how far, 0 to 1 (null: done)
-  const [indexing, setIndexing] = useState<number | null>(null);
   useEffect(() => {
     setHiddenState(loadHiddenNfts());
     let soon: ReturnType<typeof setTimeout> | undefined;
@@ -26,7 +24,6 @@ export function NftGrid({ address }: { address: string }) {
         .then(r => r.json())
         .then(j => {
           if (j?.nfts) setNfts(j.nfts);
-          setIndexing(typeof j?.indexing === "number" ? j.indexing : null);
           clearTimeout(soon);
           if (typeof j?.indexing === "number") soon = setTimeout(load, 3_000);
         })
@@ -50,8 +47,9 @@ export function NftGrid({ address }: { address: string }) {
     setHiddenState(h);
   };
   const keyOf = (n: Nft) => `${n.chainId}:${n.contract}`.toLowerCase();
-  if (!nfts?.length && indexing === null) return null;
-  if (!nfts) return null;
+  // while your indexer reads a wallet for the first time nothing shows (Austin 12-08: a new wallet has no NFTs, a bar
+  // for them is noise). The read goes on quietly and the grid appears if it finds any.
+  if (!nfts?.length) return null;
   const shown = nfts.filter(n => !hidden.includes(keyOf(n)));
   const hiddenOnes = nfts.filter(n => hidden.includes(keyOf(n)));
   const idOf = (n: Nft) => `${n.chainId}:${n.contract}:${n.tokenId}`;
@@ -67,14 +65,6 @@ export function NftGrid({ address }: { address: string }) {
   const isHidden = open && hidden.includes(keyOf(open));
   return (
     <div className="card nfts">
-      {indexing !== null && (
-        <div className="stack">
-          <p className="fine">Indexing your NFTs…</p>
-          <div className="progress">
-            <div style={{ width: `${Math.max(2, Math.round(indexing * 100))}%` }} />
-          </div>
-        </div>
-      )}
       {shown.length > 0 && <Fold count={shown.length}>{grid(shown)}</Fold>}
       {hiddenOnes.length > 0 && (
         <button className="hidden-link fine" onClick={() => setShowHidden(!showHidden)}>

@@ -82,11 +82,10 @@ input { font: inherit; color: inherit; }
 .pill.on { background: var(--recess); box-shadow: var(--recess-shadow); cursor: default; }
 .pill.on:active { transform: none; }
 /* Send / Swap are dark gray (Austin 12-07), the one you are on pressed in */
-/* which one you are on: its light is lit and it is pressed in, near black; the other is raised, its words dim, its light out */
-.send-or-swap .pill { justify-content: center; font-size: 16px; color: rgba(255, 255, 255, .7); background: var(--grey-fill); }
-.send-or-swap .pill.on { color: #fff; background: linear-gradient(#232425, #303132); box-shadow: inset 0 3px 6px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .5); }
-.send-or-swap .pill .led { background: #3a3b3c; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6); }
-.send-or-swap .pill.on .led { background: radial-gradient(circle at 35% 35%, #8cf5a6, #1bb24a); box-shadow: 0 0 8px #22c452, inset 0 -1px 1px rgba(0,0,0,.25); }
+/* one dark track, two halves: the one you are on is a raised gray button in it, the other is only its word, dim */
+.send-or-swap { background: #2a2b2c; border-radius: 999px; padding: 4px; gap: 4px; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .6); }
+.send-or-swap .pill { justify-content: center; font-size: 16px; color: rgba(255, 255, 255, .5); background: none; box-shadow: none; }
+.send-or-swap .pill.on { color: #fff; background: linear-gradient(#8a8b8d, #5a5b5d); box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .25); }
 .asset .coin-price { font-weight: 400; margin-left: 4px; }
 .pill.go { background: var(--green-fill); color: #fff; }
 /* red = it kills or ends something (remove, delete, cancel, close, sign out) */

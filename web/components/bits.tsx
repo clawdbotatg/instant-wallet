@@ -771,7 +771,7 @@ export function SendOrSwap({ on, onOther, disabled }: { on: "send" | "swap"; onO
     <div className="pair send-or-swap">
       {(["send", "swap"] as const).map(k => (
         <button key={k} className={`pill ${k === on ? "on" : ""}`} aria-pressed={k === on} disabled={disabled} onClick={k === on ? undefined : onOther}>
-          {k === "send" ? "Send" : "Swap"}
+          <span className="led" /> {k === "send" ? "Send" : "Swap"}
         </button>
       ))}
     </div>

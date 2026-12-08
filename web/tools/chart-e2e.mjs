@@ -48,7 +48,8 @@ ok((await page.locator(".coin-chart").evaluate(e => e.compareDocumentPosition(do
 const head = () => page.locator(".coin-chart > .row").innerText();
 ok(/^\$[\d,]+\.\d\d\s+[+−]?\d+\.\d\d%$/.test(await head()), `the chart says the price and the move: "${(await head()).replace(/\s+/g, " ")}"`);
 ok((await head()).split(/\s+/)[1] === fine.split(" ").pop(), "the chart's day is the row's day");
-ok((await page.locator(".send-or-swap .pill").evaluateAll(l => l.every(e => getComputedStyle(e).color === "rgb(255, 255, 255)"))), "Send / Swap are dark gray");
+ok((await page.locator(".send-or-swap .pill").evaluateAll(l => l.every(e => getComputedStyle(e).backgroundImage.includes("gradient")))), "Send / Swap are dark gray");
+ok((await page.locator(".send-or-swap .pill.on .led").evaluate(e => getComputedStyle(e).boxShadow.includes("rgb(34, 196, 82)"))) && (await page.locator(".send-or-swap .pill:not(.on) .led").evaluate(e => !getComputedStyle(e).boxShadow.includes("rgb(34, 196, 82)"))), "only the one you are on has its light lit");
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/chart-1-send.png` });
 // a month's ask fails twice (Austin 12-07: it came back empty once and the chart sat blank): asked again, then drawn

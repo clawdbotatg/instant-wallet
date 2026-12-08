@@ -299,6 +299,8 @@ div.asset:active { background: none; }
 .nft:active { transform: scale(.97); }
 .nft-big { width: 100%; max-height: 60dvh; object-fit: contain; border-radius: 20px; background: var(--recess); }
 .nfts { padding: 8px; }
+/* the "Indexing your NFTs" line: the card's 8px is for the picture grid, words need a normal card's 20px */
+.nfts > .stack { padding: 12px; }
 .nfts-link { display: block; width: 100%; padding: 12px 0 6px; border: 0; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
 
 /* xdai.io (lib/brand.ts, docs/XDAI.md): the same parts in dark plastic, a 🔥 for the mark. Tokens first, then the

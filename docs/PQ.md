@@ -106,6 +106,9 @@ Measured on a Base fork (`PQBoth.fork.t.sol`, `tools/pq-e2e.mjs`):
 | A send | about 0.40M | 7,000 |
 | A wallet's first send on a network | about 1.7M (4.4M where the verifier isn't out yet) | 13,200 |
 
+Real ones on Base, 12-09, through pq.instantwallet.io (`tools/pq-live.mjs`): `0x379dd06b…dc9754` (first, 1,655,600
+gas, fee $0.03) and `0x7ac3702d…8d9a6f` (367,119 gas, $0.01), 6 s from the tap.
+
 With SPHINCS- C13 (12-07 to 12-09) a send was about 0.37M gas and 5,100 bytes. With SLH-DSA (before 12-07) about
 1.3M and 9,250 bytes.
 

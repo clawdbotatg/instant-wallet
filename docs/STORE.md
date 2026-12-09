@@ -37,7 +37,8 @@ A change that asks the store on every read brings 12-08 back. Count in memory, w
 
 - **Relayed sends fail**: "The relay is down. Try again later." The relay needs its locks and counts. Names, drops and
   the shared tx queue fail too ("Our server is down. Try again later.").
-- The alerts bot says so on Telegram, once an hour from each server (`lib/kv.ts`).
+- The alerts bot says so on Telegram, once a day in all (`lib/kv.ts`). The mark that it was said is in Next's data
+  cache, shared by every server; never in a server's memory alone (12-08: that filled Austin's Telegram).
 - Reads and balances keep working: the limits let everyone through when the store doesn't answer.
 
 ## Reading usage

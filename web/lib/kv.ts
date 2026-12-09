@@ -107,18 +107,29 @@ export class StoreDown extends Error {
   }
 }
 
-// Telegram, once an hour from each server: the store ran out on 12-08 and the first to know was Austin, signing a send
+// Telegram, once a day in all. The store ran out on 12-08 and the first to know was Austin, signing a send; then
+// "once an hour from each server" filled his Telegram (12-08: Vercel runs many servers, each new one told again).
+// The mark that it was said can't live in the store, which is what is down: it lives in Next's data cache, which
+// every server of a deploy shares. A few servers that find it empty in the same second may each tell once.
+const TOLD_S = 24 * 3600;
 let toldAt = 0;
 function tellOnce(why: string) {
   const chat = process.env.OPS_TELEGRAM_CHAT, token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!chat || !token || Date.now() - toldAt < 3600_000) return;
+  if (!chat || !token || Date.now() - toldAt < TOLD_S * 1000) return;
   toldAt = Date.now();
-  fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chat, text: `Instant Wallet: 🛑 the store refused a request: ${why.slice(0, 300)}. Relayed sends fail until it answers (docs/STORE.md).` }),
-    signal: AbortSignal.timeout(8000),
-  }).catch(() => {});
+  const send = async () => {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text: `Instant Wallet: 🛑 the store refused a request: ${why.slice(0, 300)}. Relayed sends fail until it answers (docs/STORE.md). Said once a day.` }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error("telegram " + r.status); // not kept: the next server tries
+    return Date.now();
+  };
+  // no shared cache (a script, not the app): say nothing, a flood is worse than the log line
+  import("next/cache").then(c => c.unstable_cache(send, ["iw-store-down-told"], { revalidate: TOLD_S })()).catch(() => (toldAt = 0));
 }
 
 export async function kv(cmd: (string | number)[]): Promise<any> {

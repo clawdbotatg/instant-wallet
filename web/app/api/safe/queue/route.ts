@@ -16,7 +16,7 @@ import {
 } from "viem";
 import { upstreamRpc } from "@/lib/rpcServer";
 import { tooMany } from "@/lib/limit";
-import { drop, stash, unstash, withLock } from "@/lib/safe/relayGuard";
+import { drop, stash, unstash, unstashAll, withLock } from "@/lib/safe/relayGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
     const chainId = Number(req.nextUrl.searchParams.get("chainId"));
     const safe = req.nextUrl.searchParams.get("safe") || "";
     if (!isAddress(safe)) throw new Error("safe?");
-    const [q, dq] = await Promise.all([unstash<Queue>(key(chainId, safe)), unstash<Dropped>(dkey(chainId, safe))]);
+    const [q, dq] = (await unstashAll([key(chainId, safe), dkey(chainId, safe)])) as [Queue | null, Dropped | null]; // one request: Home asks this for every network, again and again
     if (!q && !dq) return out(req, { txs: [], dropped: [] });
     const n = await client(chainId).readContract({ address: getAddress(safe), abi: safeAbi, functionName: "nonce" });
     const left = live(q || {}, n);

@@ -25,6 +25,15 @@ if (typeof L.tooManyOf === "function") {
   const dump = JSON.stringify(await (await import("../lib/kv")).kv(["KEYS", "*"]).catch(() => "")) + (() => { try { return readFileSync(".kv.json", "utf8"); } catch { return ""; } })();
   ok(!/victim@example\.com/i.test(dump), "the address itself is not kept (its hash is)");
 }
+// a big limit (reads) is counted here and written to the store once every 30 s, not on every ask (12-08: the store's
+// plan ran out of requests and every relayed send was refused)
+{
+  const K: any = await import("../lib/kv");
+  let over = 0;
+  for (let i = 0; i < 1005; i++) if (await L.tooMany(req("9.9.9.9"), n + "big", 1000, 3600)) over++;
+  ok(over === 5, `a big limit still refuses past its number (${over} of 1005 over 1000)`);
+  ok(Number(await K.kv(["GET", `iws:lim:${n}big:9.9.9.9`])) === 1, "and 1005 asks in a moment were one write to the store");
+}
 const route = readFileSync(new URL("../app/api/alerts/route.ts", import.meta.url), "utf8");
 const post = route.slice(route.indexOf("export async function POST"));
 ok(/tooMany\(req, "alerts"/.test(post) && post.indexOf('tooMany(req, "alerts"') < post.indexOf("authorize("), "the alerts route limits each caller before the costly checks");

@@ -4,7 +4,7 @@ import { MODULE_FACTORY, MULTICALL3, PASSKEY_FACTORY, RECOVERY_MODULES, ROLES_MA
 import { type Call, rolesAddress } from "./core";
 import { POPULAR, approvesRouter, checkSwap, isSwapTarget } from "./swap";
 import { repeatCall } from "./repeat";
-import { kv as store } from "../kv";
+import { StoreDown, kv as store } from "../kv";
 
 /**
  * The relay's defences (review 2026-10-06): it pays gas up front, so it must not be made to pay for nothing.
@@ -27,7 +27,7 @@ import { kv as store } from "../kv";
 // the one store (lib/kv.ts); with none set up in production the relay says so with a 503
 const kv = (cmd: (string | number)[]): Promise<any> =>
   store(cmd).catch(e => {
-    throw e?.message === "storage not configured" ? new RelayRefused("relay storage not configured", 503) : e;
+    throw e?.message === "storage not configured" ? new RelayRefused("relay storage not configured", 503) : e instanceof StoreDown ? new RelayRefused("The relay is down. Try again later.", 503) : e;
   });
 
 const P = "iws:relay:";
@@ -66,6 +66,17 @@ export async function unstash<T>(key: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+/** Several kept values in one request to the store. */
+export async function unstashAll(keys: string[]): Promise<unknown[]> {
+  const vs: (string | null)[] = await kv(["MGET", ...keys.map(k => P + k)]);
+  return vs.map(v => {
+    try {
+      return v === null ? null : JSON.parse(v);
+    } catch {
+      return null;
+    }
+  });
 }
 export async function drop(key: string) {
   await kv(["DEL", P + key]);

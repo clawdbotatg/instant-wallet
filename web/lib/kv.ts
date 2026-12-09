@@ -100,6 +100,27 @@ function memory(cmd: string[]): any {
   return null;
 }
 
+/** The store refused. Its message is the one people may see. */
+export class StoreDown extends Error {
+  constructor() {
+    super("Our server is down. Try again later.");
+  }
+}
+
+// Telegram, once an hour from each server: the store ran out on 12-08 and the first to know was Austin, signing a send
+let toldAt = 0;
+function tellOnce(why: string) {
+  const chat = process.env.OPS_TELEGRAM_CHAT, token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!chat || !token || Date.now() - toldAt < 3600_000) return;
+  toldAt = Date.now();
+  fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text: `Instant Wallet: 🛑 the store refused a request: ${why.slice(0, 300)}. Relayed sends fail until it answers (docs/STORE.md).` }),
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => {});
+}
+
 export async function kv(cmd: (string | number)[]): Promise<any> {
   const c = cmd.map(String);
   if (!URL_ || !TOKEN) {
@@ -117,6 +138,11 @@ export async function kv(cmd: (string | number)[]): Promise<any> {
     signal: AbortSignal.timeout(5000), // a hung call must not hold the request until the function is killed
   });
   const j = await r.json();
-  if (j.error) throw new Error(`kv: ${j.error}`);
+  if (j.error) {
+    // the store's own words (its plan's limit, a bad command) go to the log and to us, never to someone's screen
+    console.error("kv:", c[0], j.error);
+    tellOnce(String(j.error));
+    throw new StoreDown();
+  }
   return j.result;
 }

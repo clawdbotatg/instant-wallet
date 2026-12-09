@@ -1,12 +1,12 @@
 import "server-only";
 import { kv } from "./kv";
-import { ipOf } from "./limit";
+import { EVERY, ipOf } from "./limit";
 
 /**
  * Limits and watching for the RPC proxy (app/api/rpc): our Alchemy key.
  * Per IP, per minute, hour and day, in weight: a costly call (logs, transfer history, proofs) counts HEAVY.
  * The whole site is only watched, never blocked: a launch-day rush of real people must not lock everyone out.
- * The numbers live in the store (iws:rpc:limits, JSON), so they change in seconds, no deploy:
+ * The numbers live in the store (iws:rpc:limits, JSON), so they change within 5 minutes, no deploy:
  *   kv SET iws:rpc:limits '{"min":2000,"hour":24000,"day":120000,"heavy":5,"siteHour":200000}'
  * Telegram (OPS_TELEGRAM_CHAT, with the alerts bot): an IP past half a limit or blocked, once a day each; the site
  * past siteHour, once an hour; a daily summary (dailySummary, from the alerts watcher).
@@ -20,7 +20,7 @@ const P = "iws:rpc:";
 
 let cached: { at: number; v: Limits } | null = null;
 export async function limits(): Promise<Limits> {
-  if (cached && Date.now() - cached.at < 30_000) return cached.v;
+  if (cached && Date.now() - cached.at < 300_000) return cached.v;
   const raw = await kv(["GET", P + "limits"]).catch(() => null);
   let v = DEFAULTS;
   try {
@@ -30,13 +30,20 @@ export async function limits(): Promise<Limits> {
   return v;
 }
 
-// one round trip: each window's count up by w (its life set on the first), the site's, and the day's top list
-const SCRIPT = `local w=tonumber(ARGV[1])
-local function bump(k,ttl) local n=redis.call('INCRBY',k,w) if n==w then redis.call('EXPIRE',k,ttl) end return n end
-local r={bump(KEYS[1],70),bump(KEYS[2],3700),bump(KEYS[3],90000),bump(KEYS[4],7200),bump(KEYS[5],180000)}
+// one round trip: each window's count up (its life set when it has none), the site's, and the day's top list.
+// ARGV: the weight, the IP, where it is, the weight for the minute alone (what was asked since that minute began).
+const SCRIPT = `local function bump(k,w,ttl) local n=redis.call('INCRBY',k,w) if redis.call('TTL',k)<0 then redis.call('EXPIRE',k,ttl) end return n end
+local w=tonumber(ARGV[1])
+local r={bump(KEYS[1],tonumber(ARGV[4]),70),bump(KEYS[2],w,3700),bump(KEYS[3],w,90000),bump(KEYS[4],w,7200),bump(KEYS[5],w,180000)}
 redis.call('ZINCRBY',KEYS[6],w,ARGV[2]) redis.call('EXPIRE',KEYS[6],180000)
 if ARGV[3]~='' then redis.call('HSETNX',KEYS[7],ARGV[2],ARGV[3]) redis.call('EXPIRE',KEYS[7],180000) end
 return r`;
+
+// Each IP's counts are kept in this server's memory and written to the store once every EVERY (lib/limit.ts says
+// why): n = the store's five counts at the last write, pend = asked since, pendMin = of that, in this minute.
+type Seen = { n: number[]; stamp: string[]; pend: number; pendMin: number; at: number };
+const seen: Map<string, Seen> = ((globalThis as any).__iwsRpcSeen ??= new Map());
+const told: Set<string> = ((globalThis as any).__iwsRpcTold ??= new Set());
 
 /** Where an IP is, from the host's own headers (Vercel): "Denver, CO, US, AS7922". No lookup service: an IP never leaves us. */
 function whereOf(req: Request): string {
@@ -61,16 +68,33 @@ export async function rpcCheck(req: Request, methods: string[]): Promise<string 
     const t = new Date().toISOString(), day = t.slice(0, 10), hour = t.slice(0, 13);
     const keys = [`${P}m:${ip}:${t.slice(0, 16)}`, `${P}h:${ip}:${hour}`, `${P}d:${ip}:${day}`, `${P}site:${hour}`, `${P}site:${day}`, `${P}top:${day}`, `${P}where:${day}`];
     const where = whereOf(req), at = where ? ` (${where})` : "";
-    let n: number[];
-    try {
-      n = (await kv(["EVAL", SCRIPT, keys.length, ...keys, w, ip, where])).map(Number);
-    } catch {
-      n = []; // no scripts (local memory store): plain counts, no top list
-      for (const [i, ttl] of [70, 3700, 90000, 7200, 180000].entries()) {
-        await kv(["SET", keys[i], 0, "EX", ttl, "NX"]);
-        n.push(Number(await kv(["INCRBY", keys[i], w])));
+    const now = Date.now(), stamp = [t.slice(0, 16), hour, day, hour, day];
+    let s = seen.get(ip);
+    if (!s) {
+      if (seen.size > 20_000) for (const [x, e] of seen) if (now - e.at > 120_000) seen.delete(x);
+      seen.set(ip, (s = { n: [0, 0, 0, 0, 0], stamp, pend: 0, pendMin: 0, at: 0 }));
+    }
+    // a window that rolled over starts again
+    for (let i = 0; i < 5; i++) if (s.stamp[i] !== stamp[i]) (s.n[i] = 0), (s.stamp[i] = stamp[i]), i || (s.pendMin = 0);
+    s.pend += w;
+    s.pendMin += w;
+    if (now - s.at >= EVERY) {
+      const d = s.pend, dm = s.pendMin, add = [dm, d, d, d, d];
+      s.pend = s.pendMin = 0;
+      s.at = now;
+      try {
+        s.n = (await kv(["EVAL", SCRIPT, keys.length, ...keys, d, ip, where, dm])).map(Number);
+      } catch (e: any) {
+        if (/no scripts/.test(String(e?.message))) {
+          // the memory store (local dev): plain counts, no top list
+          for (const [i, ttl] of [70, 3700, 90000, 7200, 180000].entries()) {
+            await kv(["SET", keys[i], 0, "EX", ttl, "NX"]);
+            s.n[i] = Number(await kv(["INCRBY", keys[i], add[i]]));
+          }
+        } else s.n = s.n.map((x, i) => x + add[i]); // the store down: counted here alone
       }
     }
+    const n = s.n.map((x, i) => x + (i ? s!.pend : s!.pendMin));
     const [m, h, d, sh] = n;
     // what asked: each method's count in this request, and the page it came from (path only), so an alert names the screen
     const n2: Record<string, number> = {};
@@ -95,7 +119,13 @@ export async function rpcCheck(req: Request, methods: string[]): Promise<string 
   }
 }
 
-const first = async (k: string, ttl: number) => (await kv(["SET", P + "said:" + k, 1, "NX", "EX", ttl]).catch(() => null)) === "OK";
+// said once: asked of the store once for each server (a blocked IP's every call was a store request)
+const first = async (k: string, ttl: number) => {
+  if (told.has(k)) return false;
+  if (told.size > 5000) told.clear();
+  told.add(k);
+  return (await kv(["SET", P + "said:" + k, 1, "NX", "EX", ttl]).catch(() => null)) === "OK";
+};
 
 export async function tell(text: string): Promise<boolean> {
   const chat = process.env.OPS_TELEGRAM_CHAT, token = process.env.TELEGRAM_BOT_TOKEN;

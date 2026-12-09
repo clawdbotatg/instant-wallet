@@ -9,8 +9,11 @@ Vercel has its keys as `RELAY_KV_URL` and `RELAY_KV_TOKEN`.
   Vercel by hand on 10-05.
 - The keys are on Austin's machine in `~/clawd/clawd-md/.env.clawd`: `UPSTASH_URL`, `UPSTASH_TOKEN`,
   `UPSTASH_READONLY_TOKEN`. Never print or commit them.
-- Austin doesn't know the Upstash account (12-01). Don't ask him to sign in. Which login owns it, and which plan it
-  is on, are not written down anywhere yet. When you find out, write it here.
+- The account: clawd@buidlguidl.com at console.upstash.com (the credential store, "Upstash Redis"). Austin doesn't
+  know it (12-01): don't ask him to sign in.
+- The plan: **free. 500,000 requests a month**, for the wallet and zkllmapi together. Past that every request is
+  refused until the month turns ("max requests limit exceeded"). It ran out on 12-08: every relayed send was refused,
+  and the store's own words showed on the Sign screen.
 
 ## What uses it
 
@@ -19,14 +22,22 @@ drops, alerts, the shared tx queue. The private dashboard reads it too (keys `da
 
 ## How often it's hit
 
+Before 12-08 a home page load was about 200 requests in its first 10 seconds: every read through `/api/rpc` was
+one, every price, portfolio, NFT and positions request two. Now (`lib/limit.ts`, `lib/rpcWatch.ts`):
+
 - A visitor on the front page with no wallet: never.
-- An open wallet: once for each chain read through `/api/rpc`, twice for each price, portfolio, NFT and positions
-  request. A home page load is up to about 200 hits in its first 10 seconds.
+- An open wallet: read limits are counted in each server's memory and written once every 30 seconds for each IP and
+  route. A limit of 300 or under (a send, a name, mail) is still counted in the store every time, in one request.
+- The shared tx queue: one request for each network Home asks about, each time it asks.
 - A relayed send: about 15.
+
+A change that asks the store on every read brings 12-08 back. Count in memory, write now and then.
 
 ## If it stops (down, or over its plan's limit)
 
-- **Relayed sends fail.** The relay needs its locks and counts.
+- **Relayed sends fail**: "The relay is down. Try again later." The relay needs its locks and counts. Names, drops and
+  the shared tx queue fail too ("Our server is down. Try again later.").
+- The alerts bot says so on Telegram, once an hour from each server (`lib/kv.ts`).
 - Reads and balances keep working: the limits let everyone through when the store doesn't answer.
 
 ## Reading usage
@@ -39,5 +50,5 @@ With the read-only key, over REST (POST a JSON command to `UPSTASH_URL`, `Author
 
 Seen: 9,382 on 11-30. 13,106 by mid-morning 12-01, the day xdai.io was tweeted.
 
-The per-IP read limits live in the store too and change in seconds, no deploy (`lib/rpcWatch.ts`):
+The per-IP read limits live in the store too and change within 5 minutes, no deploy (`lib/rpcWatch.ts`):
 `SET iws:rpc:limits '{"min":2000,"hour":24000,"day":120000}'`.

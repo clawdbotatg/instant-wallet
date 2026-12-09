@@ -56,10 +56,10 @@ To keep it running without a Terminal window, and start it every time you log in
    - **Your relay:** Settings, at the bottom, **Your relay** → **Make my relay**. Send it a little ETH on each
      network you use (Base: $1 is plenty, Ethereum: about $5). Each send's fee goes back to it, so you only pay the
      gas. Its key stays in `web/.env.local` on your computer.
-   - **Execute from my wallet:** with MetaMask or another browser wallet, the dark gray button under Sign. No fee;
+   - **I'll pay the gas and execute:** with MetaMask or another browser wallet, the dark gray button under Sign. No fee;
      your browser wallet pays the gas.
 
-### The apps (Earn, Borrow, Stake ETH, ENS, Morpho) on your own computer
+### The apps (Earn, Borrow, Stake ETH, Ladder, Daily, Stop loss, Allowance, ENS, Morpho) on your own computer
 
 `./run-local.sh` gets them too: it clones [instant-wallet-apps](https://github.com/clawdbotatg/instant-wallet-apps)
 into `~/.instantwallet-local/instant-wallet-apps`, builds it, and serves it at `https://local.instantwallet.io:4174`.
@@ -84,6 +84,10 @@ With Settings → **No external traffic** on, the browser lets the apps talk to 
 | Earn | Aave, Compound, Spark, the saved Morpho vaults | Morpho's full list and rates |
 | Borrow | Aave, Compound, the pinned Morpho markets | Morpho's rates |
 | Stake ETH | Lido, on Ethereum | cbETH and rETH (a swap through LI.FI) |
+| Ladder | nothing | all of it: its steps are CoW Protocol orders (`api.cow.fi`) |
+| Daily | nothing | all of it: CoW's watch tower posts each buy (`api.cow.fi`) |
+| Stop loss | nothing | all of it: CoW's watch tower posts the sale (`api.cow.fi`) |
+| Allowance | all of it: it only reads and writes the chain | nothing |
 | ENS | getting a name, setting your primary name | finding names that already point at the wallet (ENS's index) |
 
 If ports 4174 and 4175 are in use, or the apps don't build, the script says so and the wallet uses the hosted

@@ -753,6 +753,19 @@ export function ExecutedLine({ href }: { href?: string | false | null }) {
  * Send or Swap, at the top of both forms (Austin 11-15): a tap on a coin opens Send with it, and one tap here swaps
  * that same coin (the amount comes along). The one you're on is pressed in, like every picked pill.
  */
+/** How much a price moved: "+1.2%" green, "−1.2%" red, gray when it didn't. The one way a move is drawn (a coin's row, its chart). */
+export function Change({ v }: { v: number | null | undefined }) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const pct = Math.abs(v * 100);
+  const flat = pct < 0.005;
+  return (
+    <span className="change" style={flat ? undefined : { color: v > 0 ? "var(--mint-d)" : "var(--coral)" }}>
+      {flat ? "" : v > 0 ? "+" : "−"}
+      {pct.toLocaleString("en-US", { minimumFractionDigits: pct < 100 ? 2 : 0, maximumFractionDigits: pct < 100 ? 2 : 0 })}%
+    </span>
+  );
+}
+
 export function SendOrSwap({ on, onOther, disabled }: { on: "send" | "swap"; onOther: () => void; disabled?: boolean }) {
   return (
     <div className="pair send-or-swap">
@@ -1254,8 +1267,11 @@ export function stageLabel(stage?: string | null): React.ReactNode {
 }
 
 // Your own browser wallet executes it and pays the gas: no relay, no fee. One part, so it says the same on every
-// screen and stays on one line (Austin 11-15: "(no fee, I pay gas)" wrapped the button to two lines).
-export const FROM_MINE = "Execute from my wallet";
+// screen and stays on one line (Austin 11-15: "(no fee, I pay gas)" wrapped the button to two lines). The words say
+// who pays (Austin 12-06: "Execute from my wallet" didn't).
+export const FROM_MINE = "I'll pay the gas and execute";
+// a watched plain address: the wallet is the browser wallet, so there is no other way to pay and nothing to say about gas
+const MINE_GO = "Execute from my wallet";
 export function FromMine({ onClick }: { onClick: () => void }) {
   return (
     <button className="btn btn-dark wide" title="No fee. Your browser wallet pays the gas." onClick={onClick}>
@@ -1265,7 +1281,7 @@ export function FromMine({ onClick }: { onClick: () => void }) {
 }
 
 /** While `fn` is set, the Fund your relay sheet (a copy on your own computer, its relay empty) has this screen's
- * "Execute from my wallet" as its dark button. */
+ * "I'll pay the gas and execute" as its dark button. */
 export function useOfferMine(fn: (() => void) | null | false | undefined) {
   const ref = useRef(fn);
   ref.current = fn;
@@ -1285,7 +1301,7 @@ export function useRelayFunded() {
 // A wallet opened to watch that is a plain address (send.ts asItself): the green button at the bottom. "Connect my
 // wallet" until a browser wallet here holds that address, then it executes from it (Austin 11-15). One part: Send,
 // Swap and a site's request.
-export function MineGo({ address, chainId, busy, disabled, label = FROM_MINE, onGo, onError }: { address: Address; chainId: number; label?: string; busy?: React.ReactNode; disabled?: boolean; onGo: () => void; onError: (e: string | null) => void }) {
+export function MineGo({ address, chainId, busy, disabled, label = MINE_GO, onGo, onError }: { address: Address; chainId: number; label?: string; busy?: React.ReactNode; disabled?: boolean; onGo: () => void; onError: (e: string | null) => void }) {
   // which wallet holds it (MetaMask, Rainbow), read again when the window comes back: the account may have changed there
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {

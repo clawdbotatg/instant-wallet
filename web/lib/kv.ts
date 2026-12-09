@@ -114,6 +114,38 @@ export function prefixed(c: string[], p = PREFIX): string[] {
   return c.map((x, i) => (i === 1 ? p + x : x));
 }
 
+/** The store refused. Its message is the one people may see. */
+export class StoreDown extends Error {
+  constructor() {
+    super("Our server is down. Try again later.");
+  }
+}
+
+// Telegram, once a day in all. The store ran out on 12-08 and the first to know was Austin, signing a send; then
+// "once an hour from each server" filled his Telegram (12-08: Vercel runs many servers, each new one told again).
+// The mark that it was said can't live in the store, which is what is down: it lives in Next's data cache, which
+// every server of a deploy shares. A few servers that find it empty in the same second may each tell once.
+const TOLD_S = 24 * 3600;
+let toldAt = 0;
+function tellOnce(why: string) {
+  const chat = process.env.OPS_TELEGRAM_CHAT, token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!chat || !token || Date.now() - toldAt < TOLD_S * 1000) return;
+  toldAt = Date.now();
+  const send = async () => {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text: `Instant Wallet: 🛑 the store refused a request: ${why.slice(0, 300)}. Relayed sends fail until it answers (docs/STORE.md). Said once a day.` }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error("telegram " + r.status); // not kept: the next server tries
+    return Date.now();
+  };
+  // no shared cache (a script, not the app): say nothing, a flood is worse than the log line
+  import("next/cache").then(c => c.unstable_cache(send, ["iw-store-down-told"], { revalidate: TOLD_S })()).catch(() => (toldAt = 0));
+}
+
 export async function kv(cmd: (string | number)[]): Promise<any> {
   const c = prefixed(cmd.map(String));
   if (!URL_ || !TOKEN) {
@@ -131,6 +163,11 @@ export async function kv(cmd: (string | number)[]): Promise<any> {
     signal: AbortSignal.timeout(5000), // a hung call must not hold the request until the function is killed
   });
   const j = await r.json();
-  if (j.error) throw new Error(`kv: ${j.error}`);
+  if (j.error) {
+    // the store's own words (its plan's limit, a bad command) go to the log and to us, never to someone's screen
+    console.error("kv:", c[0], j.error);
+    tellOnce(String(j.error));
+    throw new StoreDown();
+  }
   return j.result;
 }

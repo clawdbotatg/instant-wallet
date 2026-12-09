@@ -34,6 +34,8 @@ const config: NextConfig = {
       { source: "/app", destination: "/install", permanent: false },
       { source: "/get", destination: "/install", permanent: false },
       { source: "/download", destination: "/install", permanent: false },
+      // the Android install file (github.com/clawdbotatg/instant-wallet-android), until the app is on Google Play
+      { source: "/android", destination: "https://github.com/clawdbotatg/instant-wallet-android/releases/latest/download/instant-wallet.apk", permanent: false },
       { source: "/safe/paper", destination: "/paper", permanent: false },
       { source: "/safe/recover", destination: "/recover", permanent: false },
     ];

@@ -3,12 +3,13 @@ import type { Position } from "./types";
 
 /**
  * The Apps list (docs/APP-STORE.md). Each entry is a Safe App at a URL, opened in our frame (lib/safeapps.ts),
- * except Swap and Revoke, our own screens in that same frame. Ours (ENS, Morpho) live in github.com/clawdbotatg/instant-wallet-apps;
+ * except Swap and Revoke, our own screens in that same frame. Ours (Earn, Ladder, Daily, ENS…) live in github.com/clawdbotatg/instant-wallet-apps;
  * the rest are Safe{Wallet}'s apps that let any site frame them AND accept us as their Safe (test before adding:
  * tools/apps-connect-probe.mjs). Add one: a line here.
  */
 /** `chainId`: the network it opens on (a position's), else its first. */
-export type AppEntry = { id: string; name: string; what: string; chains: number[]; url?: string; icon?: string; chainId?: number };
+/** `needs`: a change to the wallet the app can't make itself (lib/safe/repeat.ts): the frame offers it over the app. */
+export type AppEntry = { id: string; name: string; what: string; chains: number[]; url?: string; icon?: string; chainId?: number; needs?: "repeat" | "allowance" };
 
 export const APPS_URL = process.env.NEXT_PUBLIC_APPS_URL || "https://instant-wallet-apps.vercel.app";
 // icons ship in the app (public/apps): opening Apps asks no other host for anything
@@ -19,6 +20,10 @@ const ALL: AppEntry[] = [
   { id: "earn", name: "Earn", what: "Best interest on USDC or ETH: Aave, Compound, Spark, Morpho", chains: [8453, 1], url: `${APPS_URL}/earn`, icon: "/apps/earn.svg" },
   { id: "borrow", name: "Borrow", what: "Borrow USDC, USDT or ETH: Aave, Compound, Morpho", chains: [8453, 1], url: `${APPS_URL}/borrow`, icon: "/apps/borrow.svg" },
   { id: "stake", name: "Stake ETH", what: "Earn on ETH: Lido, Coinbase, Rocket Pool", chains: [8453, 1], url: `${APPS_URL}/stake`, icon: "/apps/stake.svg" },
+  { id: "ladder", name: "Ladder", what: "Sell a little ETH each time its price steps up, or buy as it drops", chains: [8453, 1], url: `${APPS_URL}/ladder`, icon: "/apps/ladder.svg" },
+  { id: "daily", name: "Daily", what: "Buy a little ETH every day, or sell a little", chains: [8453, 1], url: `${APPS_URL}/daily`, icon: "/apps/daily.svg", needs: "repeat" },
+  { id: "stop", name: "Stop loss", what: "Sell your ETH if its price drops to a line", chains: [8453, 1], url: `${APPS_URL}/stop`, icon: "/apps/stop.svg", needs: "repeat" },
+  { id: "allowance", name: "Allowance", what: "Let another wallet take a set amount each day, week or month", chains: [8453, 1], url: `${APPS_URL}/allowance`, icon: "/apps/allowance.svg", needs: "allowance" },
   { id: "ens", name: "ENS", what: "Get a name like alice.eth", chains: [1], url: `${APPS_URL}/ens`, icon: "/apps/ens.svg" },
   { id: "morpho", name: "Morpho", what: "Earn interest on USDC", chains: [8453, 1], url: `${APPS_URL}/morpho`, icon: "/apps/morpho.svg" },
   // tested in our frame on a Base fork, 10-28 (tools/apps-connect-probe.mjs): these connect. Aave, CoW Swap, Revoke,

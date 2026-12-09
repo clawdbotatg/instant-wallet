@@ -934,7 +934,7 @@ export function Keys({
       <LocalOff />
 
       {!inApp() && (
-        <a className="btn wide" href="/install">
+        <a className={`btn ${ours ? "btn-dark " : ""}wide`} href="/install">
           Install the app or extension
         </a>
       )}

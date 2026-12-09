@@ -81,7 +81,12 @@ input { font: inherit; color: inherit; }
 /* selected = pressed in, like the LVL chip; green is for actions only (.pill.go) */
 .pill.on { background: var(--recess); box-shadow: var(--recess-shadow); cursor: default; }
 .pill.on:active { transform: none; }
-.send-or-swap .pill { justify-content: center; font-size: 16px; }
+/* Send / Swap are dark gray (Austin 12-07), the one you are on pressed in */
+/* one dark track, two halves: the one you are on is a raised gray button in it, the other is only its word, dim */
+.send-or-swap { background: #2a2b2c; border-radius: 999px; padding: 4px; gap: 4px; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .6); }
+.send-or-swap .pill { justify-content: center; font-size: 16px; color: rgba(255, 255, 255, .5); background: none; box-shadow: none; }
+.send-or-swap .pill.on { color: #fff; background: linear-gradient(#8a8b8d, #5a5b5d); box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .25); }
+.asset .coin-price { font-weight: 400; margin-left: 4px; }
 .pill.go { background: var(--green-fill); color: #fff; }
 /* red = it kills or ends something (remove, delete, cancel, close, sign out) */
 .pill.stop { background: var(--red-fill); color: #fff; }
@@ -230,6 +235,15 @@ div.asset:active { background: none; }
 .pill.select { width: 100%; justify-content: space-between; height: 50px; }
 /* network + token side by side: fixed shares, so opening either one never resizes the other */
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: start; }
+/* a coin's price over time, over Send and Swap (components/CoinChart.tsx) */
+.coin-chart { display: grid; gap: 8px; }
+.coin-chart-line { position: relative; height: 110px; touch-action: pan-y; cursor: crosshair; }
+.coin-chart-line svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.coin-chart-line .loading-bar.row { margin: 0; height: 100%; }
+.coin-chart-at { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .4; pointer-events: none; }
+.coin-chart-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none; }
+.coin-chart-ranges { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.coin-chart-ranges .pill { justify-content: center; }
 .pill.select > .row { min-width: 0; }
 .pill.select > .row > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -341,6 +355,7 @@ html[data-brand="xdai"] .seedcard .word { background: #1d1d1d; border-color: var
 .appframe-bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid var(--recess); }
 .appframe-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .appframe-bar select.pill { max-width: 40%; }
+.appframe-need { padding: 10px 14px; border-bottom: 1px solid var(--recess); gap: 8px; }
 .appframe iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 /* our own app (Swap, Revoke): its screen in one phone-width column, spaced like a sheet */
 .appframe-body { flex: 1; overflow: auto; overscroll-behavior: contain; }

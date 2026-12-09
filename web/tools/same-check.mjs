@@ -49,7 +49,7 @@ const RULES = [
   // picked by what most of the app already says (11-12): Sign on the tap that signs, recovery address, coin
   { re: /stageLabel\((stage|step)\) : (step === "unfunded" \? "Try again" : )?"(Send|Swap|Fund it)"/, say: "the tap that signs says Sign, or 'Sign to …'" },
   { re: /["`>][^"`<{]*( [Gg]uardians?\b|\b[Gg]uardians? )[^"`<{]*["`<]/, say: "'guardian' in words a user reads: say 'recovery address'", skip: ["components/safe/RecoverTool.tsx", "components/safe/SafeWelcome.tsx"] }, // code that reads getGuardians
-  { re: /Execute it myself|your wallet pays the gas|I pay gas\)|^\s*Execute from my wallet|"Execute from my wallet/, say: "said one way, on one line: <FromMine> (or FROM_MINE in a checkbox or a link). Never '(no fee, I pay gas)' on a button", skip: [SHARED] },
+  { re: /Execute it myself|your wallet pays the gas|I pay gas\)|^\s*Execute from my wallet|"Execute from my wallet|^\s*I'll pay the gas and execute|"I'll pay the gas and execute/, say: "said one way, on one line: <FromMine> (or FROM_MINE in a checkbox or a link). Never '(no fee, I pay gas)' on a button", skip: [SHARED] },
   // a copy on your own computer, its relay empty: every request to the relay can open Fund your relay (11-19)
   { re: /fetch\((`|")\/api\/safe\/relay/, say: "the relay asked by hand: relayJson() (lib/safe/relayFund.ts), so an empty local relay opens Fund your relay", skip: ["components/safe/FundRelay.tsx"] }, // the sheet's own look at what the relay needs
   { re: /Connect my wallet/, say: "a watched plain address executes from its own browser wallet: <MineGo>", skip: [SHARED] },
@@ -62,6 +62,9 @@ const RULES = [
   // a network named in words on a screen is <Net> too: no name typed by hand, no browser <select> of networks
   { re: /[>"]\s*[^<>{}"]*\bon (Base|Ethereum|Gnosis|Arbitrum|Optimism|Polygon)\b|\((Base|Ethereum|Gnosis) (takes|fees)|\[\d+, "(Base|Ethereum|Gnosis)"\]|chain: "(Base|Ethereum|Gnosis)"|<select[^>]*aria-label="Network"/, say: "a network named by hand: use <Net> (logo, then name), or <ChainSelect> to pick one", skip: ["app/page.tsx", "app/layout.tsx", "app/terms/page.tsx", "app/privacy/page.tsx"] }, // the landing page's and the legal pages' prose
   { re: /\.length\}\/\{/, say: "a count as x/y: say 'x of y'" },
+  // a coin's price and how much it moved (Austin 12-07): one part draws the move, green up and red down
+  { re: /[+−]\$\{[^}]*\}%|"[+−]"\}[^<]*%/, say: "a price's move drawn by hand: use <Change>" },
+  { re: /className="sym">\{usd\((a|b)\.price\)/, say: "a coin's own price at the size of a balance: small and gray under its name (Austin 12-07)" },
   { re: /(btn|pill)[^>]*style=\{\{[^}]*\bheight: \d/, say: "a button with its own height: two heights only, 56 and 38" },
   { re: /inputMode="decimal"/, say: "an amount box by hand: use <AmountBox> (dollars first, switch to the coin)", skip: ["components/DropAdmin.tsx", "components/ClaimMaker.tsx"] }, // a drop's "dollars per claim" / "USDC on each": dollars only, no coin to switch to
 ];
@@ -103,6 +106,8 @@ for (const p of files) {
   if (/\/api\/names\?address/.test(src) && rel !== "components/safe/SafeApp.tsx") (bad++, console.log(`${rel}  a wallet's name read its own way: <Who> / useName decide it (its own ENS name first)`));
   if (/\/api\/ens\?name=/.test(src) && rel !== "components/safe/SafeApp.tsx" && !/NameMoved/.test(src)) (bad++, console.log(`${rel}  a name looked up with no <NameMoved>: say so when it points somewhere new`)); // SafeApp: ?watch, never paid
 }
+// a tap on a coin's row: its chart over Send and over Swap (Austin 12-07)
+for (const f of ["components/safe/SafeSend.tsx", "components/safe/SafeSwap.tsx"]) if (!/<CoinChart\b/.test(readFileSync(join(root, f), "utf8"))) (bad++, console.log(`${f}  no <CoinChart>: a coin's chart is over Send and Swap both`));
 // a watched plain address: every screen that sends for it has the one green button (Austin 11-15)
 for (const p of files) {
   const src = readFileSync(p, "utf8");
@@ -131,8 +136,8 @@ for (const p of files) {
   const src = readFileSync(p, "utf8");
   if (/btn-dark|pill dark/.test(src) && !/btn-green/.test(src) && !DARK_OK.includes(rel)) (bad++, console.log(`${rel}  a dark gray button with no green one: dark gray is the second choice, else white`));
   // a copy link on the screen is the second choice: nothing else there is dark gray. <CopyLink green> is the one thing left to do, not a second choice
-  // Keys.tsx: its copy link is on a pending invite, far up; the dark gray "Fork and run locally" is at the bottom under
-  // the green Share button (Austin 11-13)
+  // Keys.tsx: its copy link is on a pending invite, far up; the dark gray "Install the app or extension" is at the bottom under
+  // the green Share button, and "Fork and run locally" under it is white (Austin 12-04)
   if (/<CopyLink(?![^>]*\bgreen\b)/.test(src) && /btn-dark|pill dark/.test(src) && rel !== SHARED && rel !== "components/safe/Keys.tsx") (bad++, console.log(`${rel}  a second dark gray button beside a copy link: the copy link is the second choice, make the other white`));
   if (/(btn-dark|pill dark)[^>]*>\s*Reject\b/.test(src)) (bad++, console.log(`${rel}  Reject is white, not dark gray`));
 }

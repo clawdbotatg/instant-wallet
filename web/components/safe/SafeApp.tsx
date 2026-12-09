@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Address, getAddress, isAddress, zeroAddress } from "viem";
 import { CHAINS, chainById, moneyChain } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
+import { coinKey, dayAgo, dayAgoKept } from "@/lib/price";
 import { type ChainState, type SafeAccount, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
 import { type Asset, type Portfolio, keepLate } from "@/lib/types";
 import { loadHidden, loadPortfolio, loadShown, saveHidden, savePortfolio, saveShown } from "@/lib/store";
@@ -13,7 +14,7 @@ import { type Prepared, Shared, canSign, finishOwners, ownerSigners, prepareOwne
 import { connectHot, hotAvailable, hotHas } from "@/lib/safe/hot";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { friendly } from "@/lib/friendly";
-import { AppsIcon, BioSigner, Blockie, ChainIcon, Net, DepositIcon, GearIcon, SendIcon, SendScanIcon, Fold, Proven, ProvenMark, provenCoin, Sheet, sheetOpen, TokenIcon, TrashIcon, CopyLink, SiteRow, Who, named, useName, useToast } from "../bits";
+import { AppsIcon, BioSigner, Blockie, ChainIcon, Net, DepositIcon, GearIcon, SendIcon, SendScanIcon, Change, Fold, Proven, ProvenMark, provenCoin, Sheet, sheetOpen, TokenIcon, TrashIcon, CopyLink, SiteRow, Who, named, useName, useToast } from "../bits";
 import { see, useProven } from "@/lib/safe/proven";
 import { Receive } from "../Receive";
 import { onSending, sendingNow } from "@/lib/safe/sending";
@@ -28,6 +29,7 @@ import { SendAll } from "./SendAll";
 import { Revoke } from "./Revoke";
 import { SafeSwap } from "./SafeSwap";
 import { AppFrame, AppList } from "./Apps";
+import { ChainRepeat } from "./Repeat";
 import type { AppEntry } from "@/lib/apps";
 import { type Confirm, SafeWelcome, signIn } from "./SafeWelcome";
 import { ErrorLine, WedgieIcon, WedgieProgress } from "./WedgieButton";
@@ -51,7 +53,7 @@ import { useFeatures } from "@/lib/features";
 /** JSON.stringify's replacer for a chain's state (it has bigints). */
 const big = (_: string, v: unknown) => (typeof v === "bigint" ? `${v}n` : v);
 
-type View = { kind: "home" } | { kind: "send"; asset?: Asset; amount?: string; to?: string; scanned?: string } | { kind: "swap"; fund?: number; asset?: Asset; amount?: string; to?: string } | { kind: "apps" } | { kind: "receive" } | { kind: "deposit" } | { kind: "keys" } | { kind: "share"; chainId: number } | { kind: "sendAll" } | { kind: "recover" } | { kind: "tx"; chainId: number; safe: Address; code: string };
+type View = { kind: "home" } | { kind: "send"; asset?: Asset; amount?: string; to?: string; scanned?: string; chart?: boolean } | { kind: "swap"; fund?: number; asset?: Asset; amount?: string; to?: string; chart?: boolean } | { kind: "apps" } | { kind: "receive" } | { kind: "deposit" } | { kind: "keys" } | { kind: "share"; chainId: number } | { kind: "sendAll" } | { kind: "recover" } | { kind: "tx"; chainId: number; safe: Address; code: string };
 
 /** Instant Wallet on a Safe: a big balance, Deposit / Apps, the connected sites above the coins, the address pill opens Receive, settings bottom left (signatures needed / signers; the wedgie lives in there), a send button on each asset, a green send button that opens on the scanner (addresses, claim cards, WalletConnect QRs). */
 export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: string } = {}) {
@@ -549,6 +551,19 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       window.removeEventListener("iw:home", home);
     };
   }, []);
+  // each row's price 24 hours ago (its move is today's price against it), for its biggest 30 coins with a price. Asked again every 5 minutes, and
+  // only for coins the device has nothing that fresh for: the price server keeps a coin's day that long (Alchemy gives
+  // one coin's history per call), so sooner is the same answer.
+  const [dayWas, setDayWas] = useState<Record<string, number>>({});
+  useEffect(() => setDayWas(was => ({ ...dayAgoKept(), ...was })), []); // what this device kept, at once
+  const moving = (portfolio?.assets ?? []).filter(a => a.price && (a.usd ?? 0) >= 0.02).slice(0, 30).map(coinKey).join(",");
+  const changeRound = Math.floor(Date.now() / 300_000);
+  useEffect(() => {
+    if (!moving) return;
+    let gone = false;
+    void dayAgo(moving.split(",").map(c => ({ chainId: Number(c.split(":")[0]), asset: c.split(":")[1] }))).then(c => !gone && setDayWas(was => ({ ...was, ...c })));
+    return () => void (gone = true);
+  }, [moving, changeRound]);
   if (account === undefined) return null;
   // a wallet opened from the sign-in screen reloads too (Austin 11-12): this page may still hold the last wallet's
   // name and balance, and one render of those would go into the new passkey's name
@@ -763,10 +778,14 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           {assets.map(a => {
             const Row = isDust(a) || !can ? "div" : "button";
             return (
-            <Row key={`${a.chainId}:${a.asset}`} className="asset" {...(isDust(a) || !can ? {} : { "aria-label": `Send ${a.symbol}`, onClick: () => setView({ kind: "send", asset: a }) })}>
+            <Row key={`${a.chainId}:${a.asset}`} className="asset" {...(isDust(a) || !can ? {} : { "aria-label": `Send ${a.symbol}`, onClick: () => setView({ kind: "send", asset: a, chart: true }) })}>
               <TokenIcon symbol={a.symbol} asset={a.asset} chainId={a.chainId} logo={a.logo} />
               <div className="grow">
-                <div className="sym">{a.symbol}</div>
+                <div className="sym">
+                  {a.symbol}
+                  {/* the coin's own price, beside its name, small and gray: never the size of what you hold (Austin 12-07) */}
+                  {!!a.price && <span className="fine coin-price"> {usd(a.price)} <Change v={dayWas[coinKey(a)] ? a.price / dayWas[coinKey(a)] - 1 : null} /></span>}
+                </div>
                 <div className="fine">
                   {a.name === a.symbol || a.name === chainById(a.chainId)?.name ? "" : `${a.name} · ` /* POL on Polygon: say Polygon once */}
                   {chainById(a.chainId)?.name /* in the token icon */}
@@ -834,12 +853,12 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
 
       {view.kind !== "home" && (
         <Sheet onClose={close}>
-          {view.kind === "send" && <SafeSend account={account} assets={assets} states={states} start={view.asset} amount={view.amount} to={view.to} scanned={view.scanned} onSwap={(asset, amount, to) => setView({ kind: "swap", asset, amount, to })} onDone={close} />}
+          {view.kind === "send" && <SafeSend account={account} assets={assets} states={states} start={view.asset} amount={view.amount} to={view.to} scanned={view.scanned} chart={view.chart} onSwap={(asset, amount, to) => setView({ kind: "swap", asset, amount, to, chart: view.chart })} onDone={close} />}
           {view.kind === "tx" && <TxPage key={view.code} chainId={view.chainId} safe={view.safe} code={view.code} />}
           {view.kind === "sendAll" && <SendAll account={account} assets={assets} states={states} onDone={close} />}
           {view.kind === "recover" && <Recover account={account} parties={parties} newSigner={recoverTo} onRefresh={refresh} />}
           {view.kind === "apps" && <AppList onOpen={a => (setApp(a), close())} />}
-          {view.kind === "swap" && <SafeSwap account={account} assets={assets} states={states} start={view.asset} amount={view.amount} fund={view.fund} onSend={(asset, amount) => setView({ kind: "send", asset, amount, to: view.to ?? "" })} onDone={close} />}
+          {view.kind === "swap" && <SafeSwap account={account} assets={assets} states={states} start={view.asset} amount={view.amount} fund={view.fund} chart={view.chart} onSend={(asset, amount) => setView({ kind: "send", asset, amount, to: view.to ?? "", chart: view.chart })} onDone={close} />}
           {view.kind === "deposit" && <Deposit account={account} onReceive={() => setView({ kind: "receive" })} />}
           {view.kind === "receive" && (
             <Receive
@@ -877,9 +896,9 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
         </Sheet>
       )}
       {app && (
-        <AppFrame app={app} account={account} states={states} onClose={closeApp}>
+        <AppFrame app={app} account={account} states={states} onClose={closeApp} need={st => <ChainRepeat kind={app.needs} account={account} st={st} assets={assets} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}>
           {app.id === "swap" && <SafeSwap account={account} assets={assets} states={states} onDone={closeApp} />}
-          {app.id === "revoke" && <Revoke account={account} assets={assets} states={states} bare onDone={closeApp} />}
+          {app.id === "revoke" && <Revoke account={account} assets={assets} states={states} bare onDone={closeApp} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}
         </AppFrame>
       )}
       {can && <SafeConnectLayer account={account} states={states} feeTokenOn={feeTokenOn} onSent={refresh} onSessions={setSites} />}

@@ -130,3 +130,66 @@ USDC, stuck). `lib/safe/cow.ts`, `lib/safe/cowSend.ts`, `app/api/swap/cow`.
   and `tools/cow-e2e.mjs` (the Swap screen on Base).
 - Not built: a wedgie or more signers, selling the network's own coin, sending any coin with no fee coin (an order
   that buys the same coin for someone else).
+
+## Ladder (added 2026-12-06)
+
+Austin, 12-06: "I want to move a quarter of an eth to USDC every increase of $50 in the price of eth." An app in the
+Apps list (instant-wallet-apps `/ladder`), not this screen. Sell a little ETH each time its price steps up, or buy
+with USDC as it steps down.
+
+- Each step is a CoW limit order, good for 180 days. One transaction of the wallet's places a ladder: wrap the ETH,
+  let CoW take exactly the total, switch each order on (`setPreSignature`). So it works with any signers (a wedgie,
+  two of three): it is a plain batch on the usual card.
+- That approval outlives the transaction, and the card says so. The red ✕ on a step switches it off, lowers the
+  approval and unwraps the ETH.
+- A solver fills a step at its price or better. Nothing of ours runs then: no relay, no fee coin.
+- The card says "Switch a CoW order on or off" and the order's id (clear-descriptors
+  `registry/cow-protocol/calldata-GPv2Settlement.json`). The id is a hash: the card can't say the step's price. What
+  bounds it is the approval, which is exact.
+- Base and Ethereum, ETH and USDC. Tested on forks against the real settlement contract (that repo's
+  `tools/ladder-fork.mts`) and through the frame (`tools/ladder-e2e.mjs`). Not yet filled by a real solver.
+- Buying on a schedule is the Daily app, below.
+
+## Daily (added 2026-12-06)
+
+Austin, 12-06: "Every day, I want to buy x amount of eth with my USDC." An app in the Apps list (instant-wallet-apps
+`/daily`). Buy a little ETH every hour, day or week, or sell a little. Austin picked CoW's TWAP over our server doing
+the swaps.
+
+- A plan is ONE standing order in CoW's ComposableCoW: this much, this often, this many times, never past a worst
+  price. CoW's watch tower posts each part when its time comes and a solver fills it. Nothing of ours runs.
+- At each fill the settlement contract asks the wallet whether the part is real (ERC-1271). The wallet's fallback
+  handler answers. So the wallet must be on Safe's ExtensibleFallbackHandler with ComposableCoW as the checker of CoW
+  orders: the wallet offers "Turn on" over the app, and Revoke turns it off (`lib/safe/repeat.ts`, `components/safe/Repeat.tsx`). An app can't make that
+  change. Everything else the wallet signs is checked by its signers, as before.
+- One transaction of the wallet's starts a plan: (wrap the ETH,) let CoW take exactly the plan's total, place the
+  order. The red ✕ takes the order away, lowers the approval and unwraps the ETH. Ladder and Daily share the one
+  approval: each adds to it and takes its own part off.
+- The card says "Place a standing CoW order" (clear-descriptors `registry/cow-protocol/calldata-ComposableCoW.json`).
+  The terms are one packed field: the card can't say the amounts. What bounds a plan is the approval, which is exact.
+- The app lists plans from ComposableCoW's own events, only while ComposableCoW still holds them, and counts the
+  parts bought from the settlement contract under ids worked out in the app.
+- Base and Ethereum, ETH and USDC. Tested on forks of both against a Safe 1.5 and the real contracts (that repo's
+  `tools/daily-fork.mts`: a part fills each day, never twice, early, under the limit or after a stop; the wallet
+  still signs messages the plain way) and through Settings and the frame (`tools/daily-e2e.mjs`). Not yet run by
+  CoW's real watch tower with real money.
+
+## Stop loss (added 2026-12-06)
+
+After a look at what is already built for Safes (Austin, 12-06: "come up with more apps that could use those
+things"; he said go on stop loss, then allowances). An app in the Apps list (instant-wallet-apps `/stop`): sell this
+much ETH for USDC if ETH drops to a line.
+
+- One standing order in ComposableCoW, of CoW's StopLoss kind (`0x412c…42e7`). It says "sell" only while Chainlink's
+  ETH price (over Chainlink's USDC price) is at or under the line, and the sale must bring at least the floor. It
+  fills once. If ETH falls past the floor before it sells, it waits.
+- It needs standing orders on, as Daily does (the name was "Repeating orders" for a few hours).
+- One transaction places it: wrap the ETH, let CoW take exactly that much more, place the order. The red ✕ removes
+  it and unwraps the ETH.
+- CoW's README says some order kinds were added after its audits and are outside them. Which, it doesn't say: this
+  one may be. The contract is short and was read (it only ever offers the one order written into it).
+- Tested on forks of Base and Ethereum against a Safe 1.5 (that repo's `tools/stop-fork.mts`: nothing for sale above
+  the line, even with a proof built by hand; at the line it fills once, never under the floor, never after removal)
+  and through Settings and the frame (`tools/stop-e2e.mjs`). The line was tried from both sides of today's price,
+  not with a moved price feed. Not yet run by CoW's real watch tower with real money.
+

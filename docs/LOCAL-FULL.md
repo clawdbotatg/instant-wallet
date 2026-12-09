@@ -18,6 +18,7 @@ and the server may only reach your node (and localhost).
 | Activity | `alchemy_getAssetTransfers` + Safe logs (kit `chainHistory`) | **indexer** |
 | NFTs (`/api/nfts`) | Alchemy NFT API | **indexer** |
 | Prices | Alchemy prices, Coinbase, DexScreener, DefiLlama | **indexer** (from the chain) |
+| A coin's price over time (`/api/chart`: its chart, the 24-hour move) | Alchemy's price history | **indexer** (`/history`): its own prices, written down every 5 minutes since it started. Nothing from before that; an archive node could fill it in (not built) |
 | Positions (`/api/positions`) | Zerion | **positions service** |
 | Coin names, decimals | `alchemy_getTokenMetadata` | `eth_call` on the coin (already the fallback in `/api/explain`) |
 | Simulation (coins in and out) | clear-sim | your node: `eth_simulateV1` / `debug_traceCall` |

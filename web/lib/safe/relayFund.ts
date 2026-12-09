@@ -55,7 +55,7 @@ export function askFund(short: Short): Promise<boolean> {
   });
 }
 
-/** "Execute from my wallet", as the screen under the sheet would do it (bits.tsx useOfferMine). The newest one. */
+/** "I'll pay the gas and execute", as the screen under the sheet would do it (bits.tsx useOfferMine). The newest one. */
 type Offer = () => (() => void) | null; // the screen's action as it is right now, or null: not on offer
 const mines: Offer[] = [];
 export function offerMine(get: Offer) {

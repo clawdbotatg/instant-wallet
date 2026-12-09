@@ -11,9 +11,10 @@ Vercel has its keys as `RELAY_KV_URL` and `RELAY_KV_TOKEN`.
   `UPSTASH_READONLY_TOKEN`. Never print or commit them.
 - The account: clawd@buidlguidl.com at console.upstash.com (the credential store, "Upstash Redis"). Austin doesn't
   know it (12-01): don't ask him to sign in.
-- The plan: **free. 500,000 requests a month**, for the wallet and zkllmapi together. Past that every request is
-  refused until the month turns ("max requests limit exceeded"). It ran out on 12-08: every relayed send was refused,
-  and the store's own words showed on the Sign screen.
+- The plan: **pay-as-you-go** since 12-08 (Austin added a card). Before that it was free: 500,000 requests a month,
+  for the wallet and zkllmapi together, and past that requests were refused until the month turned ("max requests
+  limit exceeded"). It ran out on 12-08: every relayed send was refused, and the store's own words showed on the Sign
+  screen. The price and any budget cap were not checked.
 
 ## What uses it
 

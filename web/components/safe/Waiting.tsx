@@ -18,7 +18,7 @@ import {
   txLink,
   headline,
 } from "@/lib/safe/share";
-import { type ChainState, type SafeAccount, hasPasskey } from "@/lib/safe/state";
+import { type ChainState, type SafeAccount, hasPasskey, onChain } from "@/lib/safe/state";
 import { ErrorLine } from "./WedgieButton";
 import { friendly } from "@/lib/friendly";
 import { Net, CopyLink, Eject, RemoveX, Words, stageLabel } from "../bits";
@@ -107,7 +107,7 @@ export function WaitingCards({
     setError(null);
     try {
       if (!w.sigs.length) forgetLocal(w); // in this browser only: nothing to sign
-      else await dropTx(w, await passkeySign(account.credentialId, account.burnerSigner, deleteHash(w), w.chainId));
+      else await dropTx(w, await passkeySign(account.credentialId, onChain(account, w.chainId).burnerSigner, deleteHash(w), w.chainId));
       setList((l) => l.filter((x) => x.w.hash !== w.hash));
     } catch (e: any) {
       setError(friendly(e));
@@ -174,7 +174,7 @@ export function WaitingCards({
         // says Signed: the others sign next (the copy link beside it is how they get it)
         const st = states.find(x => x.chainId === w.chainId);
         const has = (o: string) => w.sigs.some(x => x.owner.toLowerCase() === o.toLowerCase());
-        const mineLeft = !st || !has(own(account, st) ?? account.burnerSigner) || (st.hasWedgie && (!st.wedgie || !has(st.wedgie)));
+        const mineLeft = !st || !has(own(account, st) ?? onChain(account, st.chainId, st).burnerSigner) || (st.hasWedgie && (!st.wedgie || !has(st.wedgie)));
         // nothing to reject: it is a Reject, or one is already waiting at its number
         const rejectable = !isReject(w) && !list.some(x => x.w.chainId === w.chainId && x.w.tx.nonce === w.tx.nonce && isReject(x.w));
         const r = rejecting?.hash === w.hash ? rejecting : null;
@@ -199,7 +199,7 @@ export function WaitingCards({
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               {/* Safe's delete message is signed by this phone's passkey: only where it is a signer (one never signed is only in this browser) */}
-              {can && (!w.sigs.length || (hasPasskey(account) && !!st && own(account, st) === account.burnerSigner)) && <RemoveX disabled={!!removing} busy={removing === w.hash} onClick={() => remove(w)} />}
+              {can && (!w.sigs.length || (hasPasskey(account) && !!st && own(account, st) === onChain(account, st.chainId, st).burnerSigner)) && <RemoveX disabled={!!removing} busy={removing === w.hash} onClick={() => remove(w)} />}
               {rejectable && can && (
                 <button className="btn btn-sm" style={{ flex: "none" }} disabled={!!rejecting && !r?.ready} onClick={() => reject(w)}>
                   {r ? (r.ready ? "Sign to reject" : stageLabel("quote")) : "Reject"}

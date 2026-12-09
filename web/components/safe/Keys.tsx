@@ -8,6 +8,9 @@ import { LocalIndexer } from "./LocalIndexer";
 import { NoExternal } from "./NoExternal";
 import { LocalOff } from "./LocalOff";
 import { isLocal } from "@/lib/local";
+import { isPQ } from "@/lib/pq";
+import { UPGRADE_CHAINS, upgraded } from "@/lib/safe/pq/upgrade";
+import { PQUpgrade } from "./PQUpgrade";
 import { useFeatures } from "@/lib/features";
 import { SimSetting } from "./SimSetting";
 import { ModeSetting } from "./ModeSetting";
@@ -21,7 +24,7 @@ import { DAO, FEE_ALLOWANCE, RECOVERY_14D, RECOVERY_60D, VERIFIERS, VERIFIERS_SL
 import { type Call, DEFAULT_BUDGET, abi, signerAddress, budgetCalls, deploySignerCall, guardianListCalls, recoveryLayoutCalls, selfCall } from "@/lib/safe/core";
 import { openTx } from "@/lib/safe/share";
 import { type FeeToken, type Prepared, Shared, type Signer, canSign, finishOwners, keepUnsigned, feeApartCalls, howSigns, ownerSigners, prepareOwners, signerLabel, usesWedgie } from "@/lib/safe/send";
-import { type ChainState, type SafeAccount, type SignerInfo, daoDays, hasPasskey, keyFromCode, loadSigners, signerGroups, signersKey, loadWalletName, passkeyHome, readChain, rememberHome, saveSigner, wedgieHome, wedgieSigners, shownAs } from "@/lib/safe/state";
+import { type ChainState, type SafeAccount, type SignerInfo, daoDays, hasPasskey, keyFromCode, loadSigners, signerGroups, signersKey, loadWalletName, passkeyHome, readChain, rememberHome, saveSigner, wedgieHome, wedgieSigners, shownAs, onChain } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
 import { WhatItDoes } from "./WhatItDoes";
@@ -45,7 +48,7 @@ import { bio } from "@/lib/passkey";
  *               (14 days). You can cancel a recovery in that time.
  */
 export function Keys({
-  account,
+  account: account0,
   states,
   assets,
   toast,
@@ -71,6 +74,8 @@ export function Keys({
   const features = useFeatures(); // no alert keys on this server (a copy on your own computer): no alerts box
   const [local, setLocal] = useState(false); // a copy on your own computer: its own settings (lib/local.ts)
   useEffect(() => setLocal(isLocal()), []);
+  const [pqSite, setPqSite] = useState(false); // the staging site, where the post-quantum upgrade is offered
+  useEffect(() => setPqSite(isPQ()), []);
   // default network = where the money is (most USD), until you pick one yourself
   const picked = useRef(false);
   const setChainId = (id: number) => {
@@ -95,6 +100,8 @@ export function Keys({
   const [wedgieNeed, setWedgieNeed] = useState<number | null>(null); // signatures needed once the wedgie is on (null: same as now, e.g. 1 of 2)
   const [wedgieLook, setWedgieLook] = useState<{ tone: string; looking: boolean } | null>(null); // what the pill says
   const st = states.find(s => s.chainId === chainId);
+  // as this network sees it: where the wallet was upgraded, its signer is the both-keys one
+  const account = onChain(account0, chainId, st);
   const usdc = chainById(chainId)?.usdc?.toLowerCase();
   const haveUsdc = assets.some(a => a.chainId === chainId && a.asset.toLowerCase() === usdc && BigInt(a.balance) >= (chainId === 1 ? 10_000_000n : 1_000_000n));
   const haveEth = assets.some(a => a.chainId === chainId && a.asset === zeroAddress && BigInt(a.balance) > 0n);
@@ -900,6 +907,13 @@ export function Keys({
       {local && (
         <Step title="Balances and prices" key="indexer">
           <LocalIndexer chainId={chainId} toast={toast} />
+        </Step>
+      )}
+
+      {/* the staging site only (lib/pq.ts), and only where the upgrade is offered */}
+      {pqSite && ours && UPGRADE_CHAINS.includes(chainId) && (
+        <Step title={<>Post-quantum on <Net chainId={chainId} /></>} done={upgraded(st)} key={`pq${chainId}`}>
+          <PQUpgrade account={account0} st={st} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />
         </Step>
       )}
 

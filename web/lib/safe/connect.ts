@@ -6,7 +6,7 @@ import { pqDeployCalls } from "./pq/lean";
 import { hotSignMessage } from "./hot";
 import { type Signer, type Stage, howSigns } from "./send";
 import { passkeySign } from "./sign";
-import { type ChainState, type SafeAccount } from "./state";
+import { type ChainState, type SafeAccount, onChain } from "./state";
 import { Wedgie, wedgieSupported } from "./wedgie";
 
 /**
@@ -39,7 +39,7 @@ export async function siteGas(chainId: number, safe: Address, calls: Call[]): Pr
 /** Sign `hash` (what the site asked: EIP-191 or EIP-712) for the Safe. `raw`: a personal_sign's bytes, which the
  * wedgie needs to show the text (typed data has none: the wedgie won't sign it). */
 export async function signForSite(
-  a: SafeAccount,
+  a0: SafeAccount,
   st: ChainState,
   signers: Signer[],
   hash: Hex,
@@ -48,6 +48,7 @@ export async function signForSite(
   wedgie?: Wedgie | null,             // connected already, on the tap (the caller closes it)
 ): Promise<Hex> {
   const chainId = st.chainId;
+  const a = onChain(a0, chainId, st); // this network's signer: the both-keys one where the wallet was upgraded
   const h = safeMessageHash(chainId, a.address, hash);
   const sigs: Sig[] = [];
   const face = signers.some(s => howSigns(a, st, s) === "faceid");
@@ -80,8 +81,8 @@ export async function signForSite(
   const pc = publicClient(chainId);
   const pre: Call[] = [];
   if (face) {
-    if (a.pq) {
-      // the post-quantum site: the signer is BothSigner, with the passkey's signer and the leanSPHINCS key's LeanKey behind it
+    if (st.pq && a.pq) {
+      // upgraded here: the signer is BothSigner, with the passkey's signer and the leanSPHINCS key's LeanKey behind it
       const parts = pqDeployCalls(a.qx, a.qy, a.pq);
       const codes = await Promise.all(parts.map(d => pc.getCode({ address: d.address }).catch(() => undefined)));
       parts.forEach((d, i) => (!codes[i] || codes[i] === "0x") && pre.push(d.call));

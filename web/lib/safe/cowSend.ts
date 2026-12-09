@@ -3,7 +3,7 @@ import { COW_SETTLEMENT, COW_VALID_S, cowAppData, cowApproveTx, cowDigest, cowTo
 import { type Sig, encodeSignatures, execData, safeMessageHash, safeTxHash } from "./core";
 import { type Signer, type Stage, Stale, freshNonce, howSigns, nonceUsed } from "./send";
 import { passkeySign } from "./sign";
-import type { ChainState, SafeAccount } from "./state";
+import { type ChainState, type SafeAccount, onChain } from "./state";
 import type { SwapRoute, Token } from "./swap";
 
 /**
@@ -44,8 +44,9 @@ const held = new Map<string, { sig: Sig; at: number }>();
 
 /** Sign and place the order, wait for it to fill. The hash back is the solver's transaction. */
 export async function cowSend(o: { account: SafeAccount; state: ChainState; route: SwapRoute; onStage?: (s: Stage, h?: Hash) => void }): Promise<Hash> {
-  const { account: a, state: st, route } = o;
+  const { state: st, route } = o;
   const chainId = st.chainId, stage = o.onStage ?? (() => {});
+  const a = onChain(o.account, chainId, st); // this network's signer
   const amount = BigInt(route.fromAmount);
   const nonce = await freshNonce(chainId, a.address, st);
   const t = cowApproveTx(route.from.address, amount, nonce);

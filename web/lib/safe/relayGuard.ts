@@ -226,6 +226,7 @@ const SAFE_SELF = new Set([
   "0x694e80c3", // changeThreshold
   "0x610b5925", // enableModule
   "0xe009cfde", // disableModule
+  "0x12fb68e0", // checkNSignatures: a view. The post-quantum upgrade asks the wallet to check its new owner can sign (pq/upgrade.ts)
 ]);
 
 /**

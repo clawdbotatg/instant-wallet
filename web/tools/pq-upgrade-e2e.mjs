@@ -1,7 +1,8 @@
-// The post-quantum wallet end to end (docs/PQ.md), on a Base fork: a new wallet whose signer needs the passkey AND a
-// leanSPHINCS key, two sends through the relay, then signed out and back in with the same passkey.
+// The post-quantum upgrade end to end (docs/PQ.md), on a Base fork: a new wallet like any on instantwallet.io (its
+// passkey is its one signer), a send, then Settings → Post-quantum → Upgrade: the same wallet, its owner swapped for
+// the one that needs the passkey AND a leanSPHINCS key. Then a send with both, and signed out and back in.
 //
-//   cd web && NEXT_PUBLIC_PQ=1 npx next build && node tools/pq-e2e.mjs [shots dir]
+//   cd web && NEXT_PUBLIC_PQ=1 npx next build && node tools/pq-upgrade-e2e.mjs [shots dir]
 //
 // Starts its own anvil (Base fork, port 8547) and app (http://localhost:3102: a passkey works there without a
 // certificate) and stops them at the end. Needs ALCHEMY_API_KEY in web/.env.local. The passkey is virtual, with PRF.
@@ -81,23 +82,25 @@ try {
   await page.getByText("Create wallet").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
   const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(/^0x[0-9a-f]{36}$/.test(acct.pq?.seed || "") && /^0x[0-9a-f]{36}$/.test(acct.pq?.root || ""), `the wallet has a leanSPHINCS key (${acct.pq?.seed})`);
-  // the app's own maths, asked a second time through the forge helper's module
-  const want = execSync(`node_modules/.bin/tsx -e 'import("./lib/safe/pq/lean.ts").then(async m => { const c = await import("./lib/safe/core.ts"); const s = m.pqSignerAddress("${acct.qx}", "${acct.qy}", ${JSON.stringify(acct.pq)}); console.log(s + " " + c.safeAddress(s) + " " + c.signerAddress("${acct.qx}", "${acct.qy}")); })'`, { encoding: "utf8" }).trim().split(" ");
-  ok(acct.burnerSigner === want[0] && acct.address === want[1], "its signer is the one that needs both keys, and the wallet is that signer's");
-  ok(acct.address !== execSync(`node_modules/.bin/tsx -e 'import("./lib/safe/core.ts").then(c => console.log(c.safeAddress("${want[2]}")))'`, { encoding: "utf8" }).trim(), "not the address the passkey alone would make");
+  const tsx = code => execSync(`node_modules/.bin/tsx -e '${code}'`, { encoding: "utf8" }).trim();
+  const plain = tsx(`import("./lib/safe/core.ts").then(c => { const s = c.signerAddress("${acct.qx}", "${acct.qy}"); console.log(s + " " + c.safeAddress(s)); })`).split(" ");
+  ok(!acct.pq && acct.burnerSigner === plain[0] && acct.address === plain[1], "a new wallet is a plain one: its passkey's signer, the address that signer makes, no post-quantum key");
   console.log("wallet", acct.address, "signer", acct.burnerSigner);
 
   cast(`rpc anvil_setStorageAt ${USDC} ${execSync(`cast index address ${acct.address} 9`, { encoding: "utf8" }).trim()} 0x${(500_000_000n).toString(16).padStart(64, "0")}`);
   await page.reload();
-  await page.locator(".asset", { has: page.locator(".sym", { hasText: /^USDC$/ }) }).first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
 
   const send = async (to, amount, shot) => {
-    await page.locator(".asset", { has: page.locator(".sym", { hasText: /^USDC$/ }) }).first().tap();
+    await page.getByRole("button", { name: "Send USDC" }).first().tap();
     await page.getByPlaceholder("0x… or name.eth").fill(to);
     await page.locator("input.amount").fill(amount);
     await page.getByText("Review").tap();
-    await page.locator(".confirm .btn-green:not([disabled])").waitFor({ timeout: 30000 });
+    await page.locator(".confirm .btn-green:not([disabled])").waitFor({ timeout: 30000 }).catch(async e => {
+      console.log("on screen:", await page.locator(".err").allTextContents());
+      await page.screenshot({ path: `${OUT}/${shot}-review-error.png` });
+      throw e;
+    });
     await page.waitForTimeout(2000); // the quote
     await page.screenshot({ path: `${OUT}/${shot}-review.png` });
     const t0 = Date.now();
@@ -121,35 +124,68 @@ try {
     return { gas: Number(rc.gasUsed), bytes: (tx.input.length - 2) / 2 };
   };
 
-  // ---- 1. the first send: the relay deploys the three signer contracts and the wallet, then sends
+  // ---- 1. a first send, as on instantwallet.io: the passkey alone
   const BOB = rand();
-  const r0 = usdcOf(relay);
   const s1 = await send(BOB, "25", "1");
   ok(usdcOf(BOB) === 25_000_000n, `the first send arrived (${s1.toFixed(1)} s from the tap)`);
-  ok(owners(acct.address) === `[${acct.burnerSigner.toLowerCase()}]`, "on chain the wallet's one signer is the one that needs both");
-  ok(cast(`call ${acct.burnerSigner} "slh()(address)"`).length === 42 && cast(`call ${acct.burnerSigner} "curve()(address)"`).toLowerCase() === want[2].toLowerCase(), "that signer names the passkey's signer and the leanSPHINCS key's LeanKey");
-  const f1 = usdcOf(relay) - r0;
+  ok(owners(acct.address) === `[${plain[0].toLowerCase()}]`, "on chain the wallet's one signer is its passkey's");
   const rc1 = await receiptOf(BOB);
-  ok(f1 > 0n, `the relay was paid: ${Number(f1) / 1e6} USDC for ${rc1.gas} gas, ${rc1.bytes} bytes`);
+  ok(rc1.bytes < 5000, `a plain first send: ${rc1.gas} gas, ${rc1.bytes} bytes`);
 
-  // ---- 2. a second send: just the two signatures
+  // ---- 2. Settings → Post-quantum on Base → Upgrade (Face ID: the key) → Sign (Face ID: the wallet)
+  await page.getByRole("button", { name: "Settings" }).tap();
+  const up = page.getByRole("button", { name: "Upgrade to post-quantum" });
+  await up.scrollIntoViewIfNeeded({ timeout: 30000 });
+  await page.screenshot({ path: `${OUT}/2-settings.png` });
+  const r0 = usdcOf(relay);
+  const head0 = Number(cast("block-number"));
+  await up.tap();
+  const sign = page.getByRole("button", { name: "Sign", exact: true });
+  await sign.waitFor({ timeout: 60000 }).catch(async e => {
+    console.log("on screen:", await page.locator(".err").allTextContents());
+    await page.screenshot({ path: `${OUT}/2-error.png` });
+    throw e;
+  });
+  await page.screenshot({ path: `${OUT}/2-ready.png` });
+  await sign.tap();
+  await page.getByText("Post-quantum: On").waitFor({ timeout: 120000 }).catch(async e => {
+    console.log("on screen:", await page.locator(".err").allTextContents());
+    await page.screenshot({ path: `${OUT}/2-error.png` });
+    throw e;
+  });
+  await page.screenshot({ path: `${OUT}/2-on.png` });
+  const now = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
+  ok(/^0x[0-9a-f]{36}$/.test(now.pq?.seed || "") && /^0x[0-9a-f]{36}$/.test(now.pq?.root || "") && now.pqOn?.join() === "8453", `the account now has a leanSPHINCS key, on Base (${now.pq?.seed})`);
+  const both = tsx(`import("./lib/safe/pq/lean.ts").then(m => console.log(m.pqSignerAddress("${acct.qx}", "${acct.qy}", ${JSON.stringify(now.pq)})))`);
+  ok(now.address === acct.address, "the same wallet, the same address");
+  ok(owners(acct.address) === `[${both.toLowerCase()}]`, "on chain its one signer is now the one that needs both keys");
+  ok(cast(`call ${both} "curve()(address)"`).toLowerCase() === plain[0].toLowerCase() && cast(`call ${both} "slh()(address)"`).length === 42, "that signer names the passkey's signer and the leanSPHINCS key's LeanKey");
+  const ups = JSON.parse(cast(`logs --from-block ${head0} --address ${acct.address} --json`));
+  const rcU = JSON.parse(cast(`receipt ${ups.at(-1).transactionHash} --json`));
+  const txU = JSON.parse(cast(`tx ${ups.at(-1).transactionHash} --json`));
+  ok(usdcOf(relay) > r0, `the upgrade: ${Number(rcU.gasUsed)} gas, ${(txU.input.length - 2) / 2} bytes, fee ${Number(usdcOf(relay) - r0) / 1e6} USDC`);
+  await page.goto(`${APP}/`);
+  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+
+  // ---- 3. a send from the upgraded wallet: both signatures
   const CAROL = rand();
   const r1 = usdcOf(relay);
-  const s2 = await send(CAROL, "10", "2");
-  ok(usdcOf(CAROL) === 10_000_000n, `the second send arrived (${s2.toFixed(1)} s from the tap)`);
+  const s2 = await send(CAROL, "10", "3");
+  ok(usdcOf(CAROL) === 10_000_000n, `a send after the upgrade arrived (${s2.toFixed(1)} s from the tap)`);
   const rc2 = await receiptOf(CAROL);
-  ok(rc2.gas > 300_000 && rc2.bytes > 5646, `it carried the leanSPHINCS signature: ${rc2.gas} gas, ${rc2.bytes} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
+  ok(rc2.bytes > 5646, `it carried the leanSPHINCS signature: ${rc2.gas} gas, ${rc2.bytes} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
 
-  // ---- 3. signed out, then back in with the same passkey: the same wallet
+  // ---- 4. signed out, then back in with the same passkey: the same wallet, and the chain says it was upgraded
   await page.evaluate(() => localStorage.clear());
   await page.goto(`${APP}/`);
   await page.getByText("Select existing passkey").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
+  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => !!JSON.parse(localStorage.getItem("iws.account") || "{}").pq, null, { timeout: 30000 }).catch(() => {});
   const back = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(back.address === acct.address && back.pq?.root === acct.pq.root, "signing in again with the passkey opens the same wallet, with the same leanSPHINCS key");
+  ok(back.address === acct.address && back.pq?.root === now.pq.root && back.pqOn?.join() === "8453", "signing in again opens the same wallet, and finds its post-quantum key on chain with no Face ID");
   const DAVE = rand();
-  await page.locator(".asset", { has: page.locator(".sym", { hasText: /^USDC$/ }) }).first().waitFor({ timeout: 30000 });
-  await send(DAVE, "5", "3");
+  await send(DAVE, "5", "4");
   ok(usdcOf(DAVE) === 5_000_000n, "and it sends");
 } catch (e) {
   fails++;

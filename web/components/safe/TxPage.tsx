@@ -5,8 +5,7 @@ import { type Address, type Hash, type Hex, encodeFunctionData, getAddress, isAd
 import { chainById, explorerTx, publicClient } from "@/lib/chains";
 import { recoverKeys, bio } from "@/lib/passkey";
 import { MULTISEND_CALL_ONLY } from "@/lib/safe/config";
-import { type Call, type Sig, abi, batch, execData, safeTxHash } from "@/lib/safe/core";
-import { ownerOf } from "@/lib/safe/pq/lean";
+import { type Call, type Sig, abi, batch, execData, safeTxHash, signerAddress } from "@/lib/safe/core";
 import { callsOf, relayFee } from "@/lib/safe/describe";
 import { unpackMultiSend } from "@/lib/safe/fee";
 import { connectHot, hotAvailable, hotHas, hotSend, hotSign } from "@/lib/safe/hot";
@@ -16,7 +15,7 @@ import { type Waiting, allSignatures, checkSigs, deleteHash, dropTx, forgetLocal
 import { passkeySign } from "@/lib/safe/sign";
 import { startSending } from "@/lib/safe/sending";
 import { executeWaiting, sentOut } from "@/lib/safe/execute";
-import { type ChainState, keyFromCode, loadAccount, loadSigners, readChain, wedgieHome, wedgieSigners } from "@/lib/safe/state";
+import { type ChainState, keyFromCode, loadAccount, loadSigners, onChain, readChain, wedgieHome, wedgieSigners } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { Net, BioSigner, Blockie, CopyLink, Eject, ExecutedLine, RemoveX, Who, Words, useToast, FROM_MINE, stageLabel, useOfferMine } from "../bits";
 import { friendly } from "@/lib/friendly";
@@ -182,11 +181,13 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
   const signFace = run("face", async () => {
     if (!w || !chain) return;
     const mine = loadAccount();
-    if (mine && chain.owners.some(o => eq(o, mine.burnerSigner))) return add(await passkeySign(mine.credentialId, mine.burnerSigner, w.hash, chainId));
-    const { credentialId, candidates, pq } = await recoverKeys();
-    const c = candidates.find(k => chain.owners.some(o => eq(o, ownerOf(k.qx, k.qy, pq))));
+    // (where this browser's wallet was upgraded, its signer here is the both-keys one)
+    const here = mine && [onChain(mine, chainId).burnerSigner, mine.burnerSigner].find(s => chain.owners.some(o => eq(o, s)));
+    if (mine && here) return add(await passkeySign(mine.credentialId, here, w.hash, chainId));
+    const { credentialId, candidates } = await recoverKeys();
+    const c = candidates.find(k => chain.owners.some(o => eq(o, signerAddress(k.qx, k.qy))));
     if (!c) throw new Error("That passkey isn't a signer on this wallet.");
-    await add(await passkeySign(credentialId, ownerOf(c.qx, c.qy, pq), w.hash, chainId));
+    await add(await passkeySign(credentialId, signerAddress(c.qx, c.qy), w.hash, chainId));
   });
 
   // browser-wallet signers already connected here (no popup to find out): the rest show Connect first, then Sign
@@ -275,7 +276,7 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
     const me = loadAccount();
     if (!w || !me) return;
     if (!w.sigs.length) forgetLocal(w); // in this browser only: nothing to sign
-    else await dropTx(w, await passkeySign(me.credentialId, me.burnerSigner, deleteHash(w), chainId));
+    else await dropTx(w, await passkeySign(me.credentialId, onChain(me, chainId).burnerSigner, deleteHash(w), chainId));
     setRemoved(true);
   });
   const sendSelf = run("self", async () => {
@@ -380,7 +381,7 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
   const mySlots = me?.wedgie ? wedgieSigners(me.wedgie).map(x => x.toLowerCase()) : [];
   // this phone's key, someone's Face ID (invited, or any passkey when this browser has no wallet), a wedgie, a browser wallet
   const kind = (o: Address): Kind => {
-    if (me && eq(o, me.burnerSigner)) return "face";
+    if (me && (eq(o, me.burnerSigner) || eq(o, onChain(me, chainId).burnerSigner))) return "face";
     if (me && eq(o, me.address)) return "mine";
     if (chain.contracts.some(c => eq(c, o))) return "safe";
     if (!chain.passkeys.some(p => eq(p, o))) return hotAvailable() ? "wallet" : "other";
@@ -469,7 +470,7 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
       {/* ✕, Reject, Execute: one row, as on Home's waiting card */}
       {!sent && !done && (
         <div style={{ display: "flex", gap: 8 }}>
-          {me && chain.owners.some(o => eq(o, me.burnerSigner)) && <RemoveX disabled={!!busy} busy={busy === "remove"} onClick={remove} />}
+          {me && chain.owners.some(o => eq(o, me.burnerSigner) || eq(o, onChain(me, chainId).burnerSigner)) && <RemoveX disabled={!!busy} busy={busy === "remove"} onClick={remove} />}
           {!isReject && (
             <button className="btn btn-sm" style={{ flex: "none" }} onClick={reject} disabled={!!busy}>
               {busy === "reject" ? stageLabel(rej ? (bar.stage ?? "signing") : "quote") : rej ? "Sign to reject" : "Reject"}

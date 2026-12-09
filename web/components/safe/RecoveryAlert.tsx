@@ -6,7 +6,7 @@ import { chainById, explorerAddress } from "@/lib/chains";
 import { abi } from "@/lib/safe/core";
 import { DAO } from "@/lib/safe/config";
 import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners } from "@/lib/safe/send";
-import type { ChainState, RecoveryOn, SafeAccount } from "@/lib/safe/state";
+import { type ChainState, type RecoveryOn, type SafeAccount, onChain } from "@/lib/safe/state";
 import { SAFE_SVC } from "@/lib/safe/share";
 import { Net, Eject, Who, stageLabel } from "../bits";
 import { when as when_ } from "@/lib/format";
@@ -34,7 +34,7 @@ export function RecoveryAlert({
   const when = new Date(r.executeAfter);
   // only "mine" when it hands the wallet to exactly this phone (a recovery to [this phone, someone else] is not)
   const mine = !!account.recovered && r.newOwners.length === 1 && r.newOwners[0].toLowerCase() === account.burnerSigner.toLowerCase();
-  const canCancel = !mine && state.owners.some(o => o.toLowerCase() === account.burnerSigner.toLowerCase()); // only a signer can
+  const canCancel = !mine && state.owners.some(o => o.toLowerCase() === onChain(account, state.chainId, state).burnerSigner.toLowerCase()); // only a signer can
   const [ready, setReady] = useState<Prepared | null>(null);
   const bar = useSendProgress();
   // two taps: get it ready, then sign (Face ID must start straight from a tap)

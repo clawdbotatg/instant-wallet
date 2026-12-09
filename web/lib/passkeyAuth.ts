@@ -6,7 +6,7 @@ import { type Address, type Hex, createPublicClient, getAddress, http, isAddress
 import { base } from "viem/chains";
 import { mustRpc } from "./rpcServer";
 import { abi, safeAddress } from "./safe/core";
-import { ownerOf, pqKeyOf } from "./safe/pq/lean";
+import { pqKeyOf, signersOf } from "./safe/pq/lean";
 import { once } from "./safe/relayGuard";
 import { P256_N, base64urlToBytes, hexToBytes, passkeyDomain } from "./webauthn";
 
@@ -51,14 +51,15 @@ export async function passkeyOwner(req: Request, b: any, use: string, want: (add
   }
 
   // ...and that passkey is this wallet's owner
-  const signer = ownerOf(b.qx, b.qy, pqKeyOf(b.pq)); // the post-quantum site's signer needs both keys; this request, only the passkey
+  // (where the wallet was upgraded its owner is the both-keys signer of this passkey; this request needs only the passkey)
+  const signers = signersOf(b.qx, b.qy, pqKeyOf(b.pq)).map(s => s.toLowerCase());
   try {
     const client = createPublicClient({ chain: base, transport: http(mustRpc(8453)) });
     const code = await client.getCode({ address });
     const owns =
       code && code !== "0x"
-        ? (await client.readContract({ address, abi: abi.safe, functionName: "getOwners" })).some(o => o.toLowerCase() === signer.toLowerCase())
-        : safeAddress(signer) === address;
+        ? (await client.readContract({ address, abi: abi.safe, functionName: "getOwners" })).some(o => signers.includes(o.toLowerCase()))
+        : safeAddress(signers[0] as Address) === address;
     if (!owns) return bad("This passkey isn't a signer on that wallet.", 403);
   } catch {
     return bad("Couldn't check the wallet. Try again.", 502);

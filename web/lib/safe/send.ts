@@ -20,7 +20,8 @@ import {
 import { type Quote, type SendKind } from "./fee";
 import { connectHot, hotAvailable, hotBatch, hotCall, hotSend, hotSign } from "./hot";
 import { passkeySign, passkeySignRaw } from "./sign";
-import { type ChainState, type SafeAccount, hasPasskey, loadAccount, loadSigners, salt, wedgieSigners } from "./state";
+import { type ChainState, type SafeAccount, hasPasskey, loadAccount, loadSigners, onChain, salt, wedgieSigners } from "./state";
+import type { PQKey } from "./pq/lean";
 import { Wedgie, wedgieSupported } from "./wedgie";
 import { type Waiting, openTx, readWaiting, shareTx, sigHex } from "./share";
 import { bio } from "@/lib/passkey";
@@ -72,8 +73,11 @@ const eq = (x: Address, y: Address) => x.toLowerCase() === y.toLowerCase();
 /** How this device gets `s`'s signature: this phone's passkey, the wedgie (a passkey signer that isn't this phone's),
  * a browser wallet (any other address: MetaMask, a Ledger, a paper seed loaded into a wallet), or not here at all:
  * someone else's passkey (a friend: they sign from the transaction's link). */
+/** This passkey's signer on st's network: its own, or where the wallet was upgraded the both-keys one (state.ts onChain). */
+const signerHere = (a: SafeAccount, st: Pick<ChainState, "chainId" | "pq">): Address => onChain(a, st.chainId, st).burnerSigner;
+
 export function howSigns(a: SafeAccount, st: ChainState, s: Signer): How {
-  if (eq(s, a.burnerSigner)) return "faceid";
+  if (eq(s, signerHere(a, st))) return "faceid";
   if (st.friends.some(f => eq(f, s))) return "friend";
   if (st.wedgieSlots.some(w => eq(w, s))) return "wedgie";
   return "wallet";
@@ -82,7 +86,7 @@ export function howSigns(a: SafeAccount, st: ChainState, s: Signer): How {
  * connected here (a Safe opened by its address). null: neither is a signer there. */
 export function own(a: SafeAccount, st: ChainState): Signer | null {
   const is = (x?: Address) => !!x && st.owners.some(o => eq(o, x));
-  return is(a.burnerSigner) ? a.burnerSigner : is(a.me) ? a.me! : null;
+  return is(signerHere(a, st)) ? signerHere(a, st) : is(a.me) ? a.me! : null;
 }
 /** Can this browser sign for the wallet on screen? Its own wallet: yes. A Safe opened by its address: once one of
  * its signers is found here (a passkey, a connected browser wallet, a wedgie plugged in). */
@@ -127,9 +131,12 @@ export function selfFirst(chainId: number): Promise<boolean> {
 // the relay sets a wallet up on a new network, and pays out a claim: those can't go without one
 const needsRelay = (kind: SendKind) => kind.startsWith("first") || kind === "claim";
 
-export async function getQuote(chainId: number, kind: SendKind, extraGas?: bigint): Promise<Quote> {
+/** `pq`: "up" for the upgrade itself. Left out, the open wallet decides: upgraded on this network, its sends carry the
+ * second signature and cost more gas (lib/pq.ts). */
+export async function getQuote(chainId: number, kind: SendKind, extraGas?: bigint, pq?: "up"): Promise<Quote> {
   if (!needsRelay(kind) && (await selfFirst(chainId))) return selfQuote(chainId, kind);
-  const { ok, j } = await relayJson(chainId, `/api/safe/relay?chainId=${chainId}&kind=${kind}${extraGas ? `&extra=${extraGas}` : ""}`);
+  const mode = pq ?? (kind !== "claim" && loadAccount()?.pqOn?.includes(chainId) ? "1" : "");
+  const { ok, j } = await relayJson(chainId, `/api/safe/relay?chainId=${chainId}&kind=${kind}${extraGas ? `&extra=${extraGas}` : ""}${mode ? `&pq=${mode}` : ""}`);
   if (!ok) throw new Error(j.error || "no quote");
   return j;
 }
@@ -185,6 +192,7 @@ type OwnersOpts = {
   dappGas?: bigint; // a site's calls (WalletConnect): their own gas, on top of the Safe tx
   quote?: Quote; // the one the user saw, if still fresh and for the same kind of send
   label?: string; // what it does, in words: shown on the computer that finishes it with the wedgie
+  pq?: PQKey; // the upgrade to this post-quantum key (pq/upgrade.ts): the relay puts its contracts out, bigger budget
   self?: boolean; // your own browser wallet sends it and pays the gas: no relay, no fee
   nonce?: bigint; // this number, not the next free one (Reject: takes a waiting tx's number so it can never run)
   onStage?: (s: Stage, hash?: Hash) => void;
@@ -200,7 +208,7 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
   const chainId = st.chainId;
   // a Safe opened by its address is only where it was deployed: we can't set one up that we didn't make
   if (a.watch && !st.deployed) throw new Error(`This wallet isn't on ${chainById(chainId)?.name ?? "this network"}.`);
-  const signerCode = signers.some(s => eq(s, a.burnerSigner)) ? await codeOnce(chainId, a.burnerSigner).catch(() => undefined) : "0x01";
+  const signerCode = signers.some(s => eq(s, signerHere(a, st))) ? await codeOnce(chainId, signerHere(a, st)).catch(() => undefined) : "0x01";
   const fresh = !st.deployed || !signerCode || signerCode === "0x"; // the relay deploys the Safe and/or the burner's signer too
   const kind = ownersKind(fresh, feeWedgie(a, st, signers), opts);
   if (!opts.self && !fresh && (await selfFirst(chainId))) opts = { ...opts, self: true };
@@ -212,7 +220,7 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
     return { opts, t, h: safeTxHash(chainId, a.address, t), fee: selfQuote(chainId, kind) };
   }
   const have = feeCoins(chainId, a.address);
-  const q = opts.quote && opts.quote.kind === kind && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(chainId, kind, opts.swapGas ?? opts.dappGas);
+  const q = opts.quote && opts.quote.kind === kind && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(chainId, kind, opts.swapGas ?? opts.dappGas, opts.pq ? "up" : undefined);
   const h = await have;
   // neither coin covers the fee: say so now, not as a failed send (Austin 11-16: "any time the wallet detects that
   // we don't have gas, show that clearly")
@@ -258,7 +266,7 @@ export function feeMoved(old: Quote, q: Quote): boolean {
 export async function requote(p: Prepared): Promise<Prepared> {
   if (p.opts.self) return p;
   const chainId = p.opts.state.chainId;
-  const q = await getQuote(chainId, p.fee.kind, p.opts.swapGas ?? p.opts.dappGas);
+  const q = await getQuote(chainId, p.fee.kind, p.opts.swapGas ?? p.opts.dappGas, p.opts.pq ? "up" : undefined);
   if (!feeMoved(p.fee, q)) return p;
   const t: SafeTx = batch([...p.opts.calls, feeCall(q, p.opts.feeToken)], p.t.nonce);
   return { opts: p.opts, t, h: safeTxHash(chainId, p.opts.account.address, t), fee: q };
@@ -312,7 +320,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
   try {
     if (face) {
       stage("signing");
-      sigs.push(await passkeySign(a.credentialId, a.burnerSigner, h, chainId));
+      sigs.push(await passkeySign(a.credentialId, signerHere(a, st), h, chainId));
     }
     for (const w of wallets) {
       stage("signing-hot");
@@ -348,7 +356,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
     const hash = p.opts.self
       ? await hotSend(chainId, a.address, execData(t, signatures))
       : // no passkey here (a wallet opened to watch, signed by its wedgie): no burner key to send
-        await post({ chainId, kind: "exec", safe: a.address, tx: t, signatures, ...(a.burnerSigner !== zeroAddress ? { burner: { x: a.qx, y: a.qy, pq: a.pq } } : {}), wedgie: slots.length > 0 });
+        await post({ chainId, kind: "exec", safe: a.address, tx: t, signatures, ...(hasPasskey(a) ? { burner: { x: a.qx, y: a.qy, pq: p.opts.pq ?? st.pq } } : {}), wedgie: slots.length > 0 });
     out.hash(hash);
     stage("confirming", hash);
     await waitFor(chainId, hash);
@@ -458,7 +466,7 @@ export async function sendKind(
   o: { swapGas?: bigint; dappGas?: bigint } = {},
 ): Promise<SendKind> {
   if (path === "budget") return "roles";
-  const code = signers.some(s => eq(s, a.burnerSigner)) ? await codeOnce(st.chainId, a.burnerSigner).catch(() => undefined) : "0x01";
+  const code = signers.some(s => eq(s, signerHere(a, st))) ? await codeOnce(st.chainId, signerHere(a, st)).catch(() => undefined) : "0x01";
   return ownersKind(!st.deployed || !code || code === "0x", feeWedgie(a, st, signers), o);
 }
 
@@ -503,13 +511,13 @@ export async function budgetSend(opts: {
   const s: Hex = salt();
   const h = moduleTxHash(st.chainId, rolesAddress(a.address), call, s);
   stage("signing");
-  const signature = await passkeySignRaw(a.credentialId, a.burnerSigner, h, st.chainId);
+  const signature = await passkeySignRaw(a.credentialId, signerHere(a, st), h, st.chainId);
   stage("sending");
   const out = startSending(st.chainId, a.address, opts.calls);
   try {
     const hash = opts.self
-      ? await hotSend(st.chainId, rolesAddress(a.address), signedRolesCalldata(call, a.burnerSigner, signature, s))
-      : await post({ chainId: st.chainId, kind: "roles", safe: a.address, call, signer: a.burnerSigner, signature, salt: s });
+      ? await hotSend(st.chainId, rolesAddress(a.address), signedRolesCalldata(call, signerHere(a, st), signature, s))
+      : await post({ chainId: st.chainId, kind: "roles", safe: a.address, call, signer: signerHere(a, st), signature, salt: s });
     out.hash(hash);
     stage("confirming", hash);
     await waitFor(st.chainId, hash);
@@ -533,7 +541,7 @@ export type SignerOption = { signers: Signer[]; label: string; threshold: number
 export function signerOptions(st: ChainState, a: SafeAccount): SignerOption[] {
   const t = st.threshold;
   const groups: Signer[][] = [];
-  if (st.owners.some(o => eq(o, a.burnerSigner)) || !st.deployed) groups.push([a.burnerSigner]);
+  if (st.owners.some(o => eq(o, signerHere(a, st))) || !st.deployed) groups.push([signerHere(a, st)]);
   if (st.wedgieSlots.length) groups.push(st.wedgieSlots);
   for (const w of st.wallets) groups.push([w]);
   const out: SignerOption[] = [];
@@ -552,7 +560,7 @@ export function signerOptions(st: ChainState, a: SafeAccount): SignerOption[] {
   const mine = own(a, st);
   if (t > 1 && st.deployed && mine)
     out.push({ signers: [mine], label: `${signerLabel(a, st, [mine])}, then share`, threshold: t, of: st.owners.length, ready: true, later: "the others sign from a link", share: true });
-  const face = (o: SignerOption) => Number(o.signers.some(s => eq(s, a.burnerSigner)));
+  const face = (o: SignerOption) => Number(o.signers.some(s => eq(s, signerHere(a, st))));
   return out.sort(
     (x, y) =>
       Number(y.ready) - Number(x.ready) || Number(!!x.share) - Number(!!y.share) || Number(!!x.later) - Number(!!y.later) || x.signers.length - y.signers.length || face(y) - face(x),
@@ -570,8 +578,8 @@ export const queueNote = (st: ChainState, a: SafeAccount) => (!signThenQueue(st,
 export function ownerSigners(st: ChainState, a: SafeAccount, inline = false): Signer[] {
   const mine = own(a, st);
   if (!inline && signThenQueue(st, a)) return [mine!];
-  if (st.threshold <= 1 && (!st.deployed || mine)) return [mine ?? a.burnerSigner];
-  return signerOptions(st, a)[0]?.signers ?? [a.burnerSigner];
+  if (st.threshold <= 1 && (!st.deployed || mine)) return [mine ?? signerHere(a, st)];
+  return signerOptions(st, a)[0]?.signers ?? [signerHere(a, st)];
 }
 
 /** Which keys a send needs, given the wallet's shape on that chain and what's within the burner's budget. */
@@ -584,7 +592,7 @@ export function plan(st: ChainState, a: SafeAccount, token: Address, amount: big
     const left = isEth ? st.budget.eth : st.budget.usdc;
     // a USDC fee on its own allowance doesn't come off the limit: the full limit can be sent
     const feeApart = isUsdc && feeIsSameToken && st.budget.feeUsdc !== null && fee <= st.budget.feeUsdc;
-    if (amount + (feeIsSameToken && !feeApart ? fee : 0n) <= left) return { path: "budget" as const, signers: [a.burnerSigner] };
+    if (amount + (feeIsSameToken && !feeApart ? fee : 0n) <= left) return { path: "budget" as const, signers: [signerHere(a, st)] };
   }
   // a big move: enough owners for the threshold
   return { path: "owners" as const, signers: ownerSigners(st, a) };

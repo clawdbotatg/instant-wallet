@@ -10,7 +10,7 @@ import { upstreamRpc } from "./rpcServer";
 import { kv } from "./kv";
 import { MULTICALL3, RECOVERY_MODULES } from "./safe/config";
 import { abi, safeAddress } from "./safe/core";
-import { ownerOf, pqKeyOf } from "./safe/pq/lean";
+import { pqKeyOf, signersOf } from "./safe/pq/lean";
 import { withLock } from "./safe/relayGuard";
 import { bytesToBase64url, hexToBytes, passkeyDomain } from "./webauthn";
 
@@ -117,7 +117,8 @@ export async function authorize(wallet: Address, change: string, s: Signed, host
   if (!(await once(`sig:${s.r.toLowerCase()}`, 600))) return "Already used. Try again.";
   // an owner on a chain where the wallet is deployed; only a wallet deployed nowhere goes by its counterfactual
   // address (else a passkey a recovery replaced would keep its say here forever)
-  const signer = ownerOf(s.qx, s.qy, pqKeyOf(s.pq));
+  const signers = signersOf(s.qx, s.qy, pqKeyOf(s.pq)).map(x => x.toLowerCase()); // its own, and where upgraded the both-keys one
+  const signer = signers[0] as Address;
   // Base decides, as for a passkey login (passkeyAuth.ts): "an owner on any chain" let a removed passkey back in on a
   // chain where someone deployed the wallet's first setup (audit 11-13, IW-16)
   const on = await Promise.all(
@@ -129,7 +130,7 @@ export async function authorize(wallet: Address, change: string, s: Signed, host
         const code = await pc.getCode({ address: wallet });
         if (!code || code === "0x") return "none";
         const owners = (await pc.readContract({ address: wallet, abi: abi.safe, functionName: "getOwners" })) as Address[];
-        return owners.some(o => o.toLowerCase() === signer.toLowerCase()) ? "owner" : "not";
+        return owners.some(o => signers.includes(o.toLowerCase())) ? "owner" : "not";
       } catch {
         return "unknown"; // a failed read is not "not deployed": that guess let a replaced passkey back in
       }

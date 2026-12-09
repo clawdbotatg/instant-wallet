@@ -32,8 +32,8 @@ import { MAX_DATA, l1Fee, l1Owed } from "@/lib/safe/l1fee";
 import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor } from "@/lib/safe/relayCore";
 import { tooMany } from "@/lib/limit";
 import { fromLocalCopy, nodeOf } from "@/lib/local";
-import { isPQ, pqGas, pqKind } from "@/lib/pq";
-import { NO_PQ_KEY, ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/lean";
+import { type PQMode, isPQ, pqGas, pqMode } from "@/lib/pq";
+import { pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/lean";
 import {
   RelayRefused,
   admit,
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
     const kind = (req.nextUrl.searchParams.get("kind") || "exec") as SendKind;
     if (!(kind in GAS_BUDGET)) return NextResponse.json({ error: "bad kind" }, { status: 400 });
     const extra = BigInt(/^\d{1,9}$/.test(req.nextUrl.searchParams.get("extra") || "") ? req.nextUrl.searchParams.get("extra")! : 0);
-    const q = await quote(chainId, kind, extra, nodeOf(req), pqKind(kind));
+    const q = await quote(chainId, kind, extra, nodeOf(req), kind === "claim" ? "" : pqMode(req.nextUrl.searchParams.get("pq")));
     await relayFunded(chainId, q, nodeOf(req));
     return NextResponse.json(q);
   } catch (e: any) {
@@ -121,6 +121,7 @@ export async function POST(req: NextRequest) {
     let swap = false;
     let risky = false; // a call runs code the relay didn't pick (checkCalls)
     let fresh = false; // the wallet isn't deployed yet: this send would make it
+    let pq: PQMode = ""; // this send has to do with a post-quantum key (lib/pq.ts)
     let sentKey: string; // one submission per signed tx, whatever bytes come after its signatures
 
     if (body.kind === "exec") {
@@ -146,13 +147,14 @@ export async function POST(req: NextRequest) {
       const pre: { to: Address; data: Hex }[] = [];
       // a P-256 key is two 32-byte numbers; anything else (a watched wallet's "0x") isn't one
       const key = !!k && hex(k.x) && hex(k.y) && k.x.length === 66 && k.y.length === 66;
-      // the post-quantum site: the key's signer is BothSigner, behind it the passkey's signer and the leanSPHINCS key's LeanKey
-      const pqKey = key ? pqKeyOf(k.pq) : undefined;
-      if (key && !pqKey && isPQ()) throw new RelayRefused(NO_PQ_KEY, 400);
+      // with a post-quantum key (the post-quantum site only): the wallet's signer here is, or with this send becomes,
+      // BothSigner, behind it the passkey's signer and the leanSPHINCS key's LeanKey. Any of them missing: the upgrade
+      const pqKey = key && isPQ() ? pqKeyOf(k.pq) : undefined;
       if (key && pqKey) {
         const parts = pqDeployCalls(k.x, k.y, pqKey);
         const codes = await Promise.all(parts.map(d => pc.getCode({ address: d.address })));
         parts.forEach((d, i) => (!codes[i] || codes[i] === "0x") && pre.push(d.call));
+        pq = pre.length ? "up" : "1";
       } else if (key) {
         const sc = await pc.getCode({ address: signerAddress(k.x, k.y) });
         if (!sc || sc === "0x") pre.push(deploySignerCall(k.x, k.y));
@@ -161,7 +163,7 @@ export async function POST(req: NextRequest) {
       if (!code || code === "0x") {
         // first send on this chain: deploy the Safe from the first setup (the burner's own address), then run the tx
         if (!key) throw new Error("this wallet isn't deployed here yet: send its key");
-        const signer = ownerOf(k.x, k.y, pqKey);
+        const signer = signerAddress(k.x, k.y); // a wallet's first owner is its passkey's own signer, upgraded or not
         if (safeAddress(signer) !== safe) throw new Error("that key doesn't make this address");
         pre.push(deploySafeCall(signer));
         fresh = true;
@@ -235,7 +237,6 @@ export async function POST(req: NextRequest) {
     turn = myTurn;
 
     // the fee must cover this send at today's gas price, with the same margins as the quote (+ L1 data on L2s)
-    const pq = pqKind(kind);
     const q = await quote(chainId, kind, 0n, node, pq);
     await relayFunded(chainId, q, node); // an empty relay's estimate fails with the node's words, not ours
     // the fees this send will really carry, worked out before the estimate: the estimate used a tip of 1 wei, the
@@ -262,12 +263,12 @@ export async function POST(req: NextRequest) {
       .catch(async (e: any) => {
         // the relay's own money, not the transaction: a node answers an estimate it can't afford with words like
         // "gas required exceeds allowance". With less than this kind's whole budget at the max fee, say that instead
-        const top = (GAS_BUDGET[kind] + (pq ? pqGas(kind, chainId) : 0n)) * (fees && "maxFeePerGas" in fees ? fees.maxFeePerGas : BigInt(q.gasPrice) * 2n);
+        const top = (GAS_BUDGET[kind] + pqGas(pq, chainId)) * (fees && "maxFeePerGas" in fees ? fees.maxFeePerGas : BigInt(q.gasPrice) * 2n);
         const bal = await pc.getBalance({ address: me }).catch(() => top);
         if (bal < top) throw relayShort(chainId, me, bal, top, q.ethUsd);
         throw new Error(`it would fail on chain: ${e?.shortMessage || e?.message || e}`);
       });
-    if (gas > GAS_BUDGET[kind] + (pq ? pqGas(kind, chainId) : 0n)) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
+    if (gas > GAS_BUDGET[kind] + pqGas(pq, chainId)) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
     if ((data.length - 2) / 2 > MAX_DATA) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
     // the L1 data fee: the flat allowance for a normal send, the chain's own number for one padded far past it
     const l1 = chainId === 1 ? 0n : l1Owed(await l1Fee(pc, chainId, data), L1_ALLOWANCE);

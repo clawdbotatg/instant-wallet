@@ -1,9 +1,10 @@
-// The post-quantum test site with real money, a few cents (docs/PQ.md): a new wallet in headless Chrome (a virtual
-// passkey with PRF), funded with a little ETH on Base, two sends through the site's own relay.
+// The staging site with real money, a few cents (docs/PQ.md): a new wallet in headless Chrome (a virtual passkey
+// with PRF), funded with a little ETH on Base, a send, the post-quantum upgrade in Settings, and a send after it,
+// all through the site's own relay.
 //
 //   cd web && APP=https://pq.instantwallet.io FUNDER_KEY_FILE=~/.instant-wallet-funder.key node tools/pq-live.mjs [shots dir]
 //
-// Costs about $0.15: the two fees, and what is left in the wallet (its passkey is gone when the browser closes).
+// Costs about $0.30: the three fees, and what is left in the wallet (its passkey is gone when the browser closes).
 // Needs ALCHEMY_API_KEY in web/.env.local (the script's own reads; never a public RPC).
 import { chromium } from "playwright-core";
 import { execSync } from "node:child_process";
@@ -41,16 +42,16 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", {
 });
 try {
   await page.goto(`${APP}/`);
-  ok(await page.getByText("Post-quantum test. Not audited.").isVisible(), "the site says it is the post-quantum test");
+  ok(await page.getByText("Staging. Post-quantum upgrade, not audited.").isVisible(), "the site says it is the staging site");
   await page.getByText("Create wallet").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
   const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(!!acct.pq?.root, `a wallet with a leanSPHINCS key: ${acct.address}`);
+  ok(!acct.pq, `a new wallet, plain like any on instantwallet.io: ${acct.address}`);
 
-  const tx = JSON.parse(sh(`cast send ${acct.address} --value 0.0001ether --private-key $K --rpc-url ${RPC} --json`, { K: FUNDER_KEY }));
-  ok(tx.status === "0x1", `funded with 0.0001 ETH on Base (${tx.transactionHash})`);
+  const tx = JSON.parse(sh(`cast send ${acct.address} --value 0.0003ether --private-key $K --rpc-url ${RPC} --json`, { K: FUNDER_KEY }));
+  ok(tx.status === "0x1", `funded with 0.0003 ETH on Base (${tx.transactionHash})`);
   await page.reload();
-  const row = page.locator(".asset", { has: page.locator(".sym", { hasText: /^ETH$/ }) }).first();
+  const row = page.getByRole("button", { name: "Send ETH" }).first();
   await row.waitFor({ timeout: 60000 });
 
   const send = async (dollars, shot) => {
@@ -91,9 +92,34 @@ try {
   ok(a.got > 0n, `the first send arrived: ${Number(a.got) / 1e18} ETH, ${a.s.toFixed(1)} s from the tap`);
   console.log("  " + last());
   const owners = cast(`call ${acct.address} "getOwners()(address[])"`).toLowerCase();
-  ok(owners === `[${acct.burnerSigner.toLowerCase()}]`, "on Base the wallet's one signer is the one that needs both keys");
+  ok(owners === `[${acct.burnerSigner.toLowerCase()}]`, "on Base the wallet's one signer is its passkey's");
+
+  // Settings → Post-quantum on Base → Upgrade (the key) → Sign (the wallet)
+  await page.getByRole("button", { name: "Settings" }).tap();
+  const up = page.getByRole("button", { name: "Upgrade to post-quantum" });
+  await up.scrollIntoViewIfNeeded({ timeout: 30000 });
+  const t0 = Date.now();
+  await up.tap();
+  const sign = page.getByRole("button", { name: "Sign", exact: true });
+  const shown = async e => {
+    console.log("on screen:", await page.locator(".err").allTextContents());
+    await page.screenshot({ path: `${OUT}/up-error.png` });
+    throw e;
+  };
+  await sign.waitFor({ timeout: 60000 }).catch(shown);
+  await page.screenshot({ path: `${OUT}/up-ready.png` });
+  await sign.tap();
+  await page.getByText("Post-quantum: On").waitFor({ timeout: 120000 }).catch(shown);
+  await page.screenshot({ path: `${OUT}/up-on.png` });
+  const now = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
+  const after = cast(`call ${acct.address} "getOwners()(address[])"`).toLowerCase();
+  ok(now.address === acct.address && after !== owners && cast(`call ${after.slice(1, -1)} "curve()(address)"`).toLowerCase() === acct.burnerSigner.toLowerCase(), `upgraded in ${((Date.now() - t0) / 1000).toFixed(1)} s: the same wallet, its signer now the one that needs both keys`);
+  console.log("  " + last());
+  await page.goto(`${APP}/`);
+  await row.waitFor({ timeout: 60000 });
+
   const b = await send("0.04", "2");
-  ok(b.got > 0n, `the second send arrived: ${Number(b.got) / 1e18} ETH, ${b.s.toFixed(1)} s from the tap`);
+  ok(b.got > 0n, `a send after the upgrade arrived: ${Number(b.got) / 1e18} ETH, ${b.s.toFixed(1)} s from the tap`);
   console.log("  " + last());
   console.log(`  left in the wallet: ${Number(ethOf(acct.address)) / 1e18} ETH`);
 } catch (e) {

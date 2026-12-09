@@ -191,15 +191,8 @@ async function makePasskey(label: string): Promise<NewPasskey> {
   if (!jwk.x || !jwk.y) throw new Error("Could not read the passkey's public key");
   const credentialId = bytesToBase64url(new Uint8Array(cred.rawId));
   saveHandle(credentialId, userId);
-  let prf = prfOf(cred);
-  let pq: PQKey | undefined;
-  if (isPQ()) {
-    // some passkeys only say "PRF is on" when made, and give the secret at the first sign-in: one more Face ID
-    if (!prf) prf = (await assert(random32(), credentialId)).prf;
-    if (!prf) throw new Error(NO_PRF);
-    pq = await pqPublic(prf);
-  }
-  return { credentialId, qx: bytesToHex(base64urlToBytes(jwk.x)), qy: bytesToHex(base64urlToBytes(jwk.y)), prf, pq };
+  const prf = prfOf(cred);
+  return { credentialId, qx: bytesToHex(base64urlToBytes(jwk.x)), qy: bytesToHex(base64urlToBytes(jwk.y)), prf };
 }
 
 type Assertion = {
@@ -285,8 +278,7 @@ export async function recoverKeys(): Promise<{ credentialId: string; candidates:
     }
   }
   if (!candidates.length) throw new Error("Could not read a public key from that passkey");
-  if (isPQ() && !a.prf) throw new Error(NO_PRF);
-  return { credentialId: a.credentialId, candidates, prf: a.prf, pq: isPQ() ? await pqPublic(a.prf!) : undefined };
+  return { credentialId: a.credentialId, candidates, prf: a.prf };
 }
 
 /** A second Face ID with the same passkey picks the one candidate that verifies both signatures. */

@@ -6,7 +6,7 @@ import { type Address, getAddress, isAddress, zeroAddress } from "viem";
 import { CHAINS, chainById, moneyChain } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
 import { coinKey, dayAgo, dayAgoKept } from "@/lib/price";
-import { type ChainState, type SafeAccount, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
+import { type ChainState, type SafeAccount, onChain, plainAccount, withPQ, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
 import { type Asset, type Portfolio, keepLate } from "@/lib/types";
 import { loadHidden, loadPortfolio, loadShown, saveHidden, savePortfolio, saveShown } from "@/lib/store";
 import { dropOtherBudgetsCalls } from "@/lib/safe/core";
@@ -158,7 +158,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   useEffect(() => {
     if (!account?.watch || !states.length || canSign(account, states)) return;
     const on = states.filter(s => s.deployed);
-    const k = knownAccounts().find(k => on.some(s => s.owners.some(o => o.toLowerCase() === k.burnerSigner.toLowerCase())));
+    const k = knownAccounts().find(k => on.some(s => s.owners.some(o => [k.burnerSigner, onChain(k, s.chainId).burnerSigner].some(x => x.toLowerCase() === o.toLowerCase()))));
     if (k) return setAccountState(watchWith(k, account.address));
     // (not dropped when the wallet is read again meanwhile: an unchanged read doesn't run this a second time)
     const safe = account.address;
@@ -286,6 +286,14 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   useEffect(() => {
     // kept for the next open (it starts from these, below)
     if (account && states.length) saveStatesWas(account.address, states);
+  }, [account, states]);
+  // where the networks say the wallet's owner is this passkey's both-keys signer (upgraded): kept on the account,
+  // so signing there asks for both signatures
+  useEffect(() => {
+    const next = account && states.length ? withPQ(account, states) : null;
+    if (!next) return;
+    saveAccount(next);
+    setAccount(next);
   }, [account, states]);
   const loadStates = useCallback(async (quiet?: boolean) => {
     if (!account) return;
@@ -615,7 +623,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       const ready = dropReady?.opts.state.chainId === s.chainId ? dropReady : null;
       if (!ready) {
         if (!s.rolesMembers) throw new Error("Couldn't read the daily limit's signers.");
-        const calls = dropOtherBudgetsCalls(account!.address, s.rolesMembers, account!.burnerSigner);
+        const calls = dropOtherBudgetsCalls(account!.address, s.rolesMembers, onChain(account!, s.chainId, s).burnerSigner);
         setDropReady(await prepareOwners({ account: account!, state: s, calls, signers: ownerSigners(s, account!), feeToken: feeTokenOn(s.chainId) }));
         return; // the next tap signs (Face ID must start straight from a tap)
       }
@@ -673,7 +681,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
         {states.map(
           s =>
             s.staleBudget &&
-            s.owners.some(o => o.toLowerCase() === account.burnerSigner.toLowerCase()) && (
+            s.owners.some(o => o.toLowerCase() === onChain(account, s.chainId, s).burnerSigner.toLowerCase()) && (
               <div key={`b${s.chainId}`} className="card alert">
                 <b>Turn off the old phone&apos;s daily limit</b>
                 <p className="fine">
@@ -686,7 +694,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
               </div>
             ),
         )}
-        {account.recovered && !account.watch && !states.some(s => s.owners.some(o => o.toLowerCase() === account.burnerSigner.toLowerCase())) && (
+        {account.recovered && !account.watch && !states.some(s => s.owners.some(o => o.toLowerCase() === onChain(account, s.chainId, s).burnerSigner.toLowerCase())) && (
           <div className="card stack">
             <b>Waiting for recovery</b>
             <p className="fine">
@@ -886,7 +894,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
               states={states}
               assets={assets}
               toast={setToast}
-              onAccount={a => setAccount(a)}
+              onAccount={a => setAccount(plainAccount(a))}
               onRefresh={refresh}
               onPoll={pollStates}
               onFund={chainId => setView({ kind: "swap", fund: chainId })}

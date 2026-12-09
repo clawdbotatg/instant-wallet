@@ -1,13 +1,13 @@
 import { type Address, type Hex, concat, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, pad, toHex } from "viem";
-import { isPQ } from "../../pq";
 import { type Call, deploySignerCall, signerAddress } from "../core";
 import { BOTH_CODE, ENSURE_CODE, KEY_CODE, LEAN_CODE } from "./codes";
 
 /**
- * EXPERIMENTAL, UNAUDITED: the post-quantum Instant Wallet (docs/PQ.md). Pure code, no browser APIs, no signer
- * (that is leansphincs.ts and leanKeys.ts).
+ * EXPERIMENTAL, UNAUDITED: the post-quantum signer of an Instant Wallet (docs/PQ.md). Pure code, no browser APIs, no
+ * signer (that is leansphincs.ts and leanKeys.ts).
  *
- * The wallet's signer is wedgie-pq's BothSigner: Safe's passkey signer AND a leanSPHINCS key (hashes only,
+ * A wallet starts with its passkey's signer as its owner. On a network where it was upgraded (upgrade.ts), that
+ * owner is swapped for wedgie-pq's BothSigner: Safe's passkey signer AND a leanSPHINCS key (hashes only,
  * 5,646-byte signatures; github.com/ethereum/lean-sphincs). The contracts are the PQ wedgie's, byte for byte
  * (clawdbotatg/wedgie-pq @ f6c562b): one shared verifier, which is ethereum/lean-sphincs's own, and one small LeanKey
  * per key that names it. The key comes from the passkey's PRF secret, so one Face ID gives both signatures and every
@@ -47,21 +47,24 @@ export function leanKeyAddress(pq: PQKey): Address {
 /** The wallet's signer on the post-quantum site: both the passkey and the leanSPHINCS key. */
 export const pqSignerAddress = (x: Hex | bigint, y: Hex | bigint, pq: PQKey): Address => at(bothInit(signerAddress(x, y), leanKeyAddress(pq)));
 
-/** One way to say it everywhere. */
-export const NO_PQ_KEY = "This wallet's post-quantum key is missing. Sign in again.";
-
-/** A passkey's signer: the plain one, or with a leanSPHINCS key the one that needs both. Every place that names a
- * passkey's signer goes through this. On the post-quantum site a missing key is an error, never the plain signer:
- * that would be a wallet at another address that the passkey alone can spend (review 12-04, finding 6). */
-export function ownerOf(x: Hex | bigint, y: Hex | bigint, pq?: PQKey): Address {
-  if (pq) return pqSignerAddress(x, y, pq);
-  if (isPQ()) throw new Error(NO_PQ_KEY);
-  return signerAddress(x, y);
-}
+/** A passkey's signers: the plain one, and with its leanSPHINCS key the one that needs both. A server that asks "is
+ * this passkey this wallet's owner?" takes either: which one it is depends on the network (upgraded there or not). */
+export const signersOf = (x: Hex | bigint, y: Hex | bigint, pq?: PQKey): Address[] => [signerAddress(x, y), ...(pq ? [pqSignerAddress(x, y, pq)] : [])];
 
 /** The helper the two deploys below go through (contracts/pq/Ensure.sol). The same address on every network. */
 export const ENSURE: Address = getContractAddress({ opcode: "CREATE2", from: DEPLOYER, salt: SALT, bytecode: ENSURE_CODE });
 const ensureAbi = [{ type: "function", name: "ensure", stateMutability: "nonpayable", inputs: [{ name: "init", type: "bytes" }], outputs: [] }] as const;
+
+/** What BothSigner and LeanKey say about themselves: how a wallet's both-keys owner is found on chain with no
+ * Face ID (state.ts readChain). */
+export const bothAbi = [
+  { type: "function", name: "curve", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "slh", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+] as const;
+export const leanKeyAbi = [
+  { type: "function", name: "P", stateMutability: "view", inputs: [], outputs: [{ type: "bytes18" }] },
+  { type: "function", name: "root", stateMutability: "view", inputs: [], outputs: [{ type: "bytes18" }] },
+] as const;
 
 /** The deploys behind pqSignerAddress, in order: the passkey's signer, the helper, then through the helper the
  * shared verifier, the key's LeanKey and BothSigner.

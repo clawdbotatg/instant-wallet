@@ -4,7 +4,7 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
-import { type PQKey, ownerOf, pqKeyOf } from "./pq/lean";
+import { type PQKey, bothAbi, leanKeyAbi, pqKeyOf, pqSignerAddress } from "./pq/lean";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
 export type SafeAccount = {
@@ -13,7 +13,8 @@ export type SafeAccount = {
   qy: Hex;
   burnerSigner: Address;
   address: Address;
-  pq?: PQKey; // the post-quantum site: this passkey's leanSPHINCS key. The signer then needs both (lib/safe/pq/lean.ts)
+  pq?: PQKey; // this passkey's leanSPHINCS key, once the wallet was upgraded somewhere (lib/safe/pq/lean.ts)
+  pqOn?: number[]; // the networks where the wallet's owner is the both-keys signer, as last read (readChain)
   hot?: Address; // MetaMask etc., once added
   wedgie?: { x: Hex; y: Hex }; // the wedgie's key, once paired
   paper?: Address; // the paper seed's address, once it's the recovery address
@@ -28,13 +29,35 @@ export const hasPasskey = (a: SafeAccount) => a.credentialId !== WATCH;
 /** Any Safe by its address. It signs with whatever this browser turns out to hold (lib/safe/send.ts `own`). */
 export const watchAccount = (address: Address): SafeAccount => ({ credentialId: WATCH, qx: "0x", qy: "0x", burnerSigner: zeroAddress, address: getAddress(address), watch: true });
 /** A Safe opened by its address that one of this browser's passkeys is a signer on: that passkey signs for it. */
-export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address, k.pq), wedgie: k.wedgie, watch: true });
+export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address, k.pq, k.pqOn), wedgie: k.wedgie, watch: true });
 
-export function accountFor(credentialId: string, qx: Hex, qy: Hex, recovering?: Address, pq?: PQKey): SafeAccount {
-  const burnerSigner = ownerOf(qx, qy, pq);
-  const key = pq ? { pq } : {};
+/** `burnerSigner` is the passkey's own signer: the wallet's first owner, and what its address is worked out from. On a
+ * network where the wallet was upgraded the owner is another contract: every network's code asks onChain(). */
+export function accountFor(credentialId: string, qx: Hex, qy: Hex, recovering?: Address, pq?: PQKey, pqOn?: number[]): SafeAccount {
+  const burnerSigner = signerAddress(qx, qy);
+  const key = pq ? { pq, ...(pqOn?.length ? { pqOn } : {}) } : {};
   if (recovering) return { credentialId, qx, qy, burnerSigner, address: getAddress(recovering), recovered: true, ...key };
   return { credentialId, qx, qy, burnerSigner, address: safeAddress(burnerSigner), ...key };
+}
+
+/** The account as one network sees it: where the wallet was upgraded, `burnerSigner` is the both-keys signer (the
+ * passkey AND its leanSPHINCS key). `st.pq` (this network, just read) wins over what the account remembers. */
+export function onChain(a: SafeAccount, chainId: number, st?: Pick<ChainState, "pq"> | null): SafeAccount {
+  const pq = st ? st.pq : a.pq && a.pqOn?.includes(chainId) ? a.pq : undefined;
+  if (!pq || !hasPasskey(a)) return a;
+  return { ...a, pq, burnerSigner: pqSignerAddress(a.qx, a.qy, pq) };
+}
+/** The account as it is kept: `burnerSigner` its passkey's own signer, whatever a network's copy (onChain) said. */
+export const plainAccount = (a: SafeAccount): SafeAccount => (hasPasskey(a) ? { ...a, burnerSigner: signerAddress(a.qx, a.qy) } : a);
+/** What the networks said about the post-quantum key, kept on the account (null: nothing new). */
+export function withPQ(a: SafeAccount, states: ChainState[]): SafeAccount | null {
+  if (!hasPasskey(a) || a.watch) return null;
+  const on = states.filter(s => s.pq).map(s => s.chainId);
+  const read = new Set(states.map(s => s.chainId));
+  const pqOn = [...(a.pqOn ?? []).filter(c => !read.has(c)), ...on].sort((x, y) => x - y);
+  const pq = states.find(s => s.pq)?.pq ?? a.pq;
+  if (JSON.stringify(pqOn) === JSON.stringify(a.pqOn ?? []) && pq?.root === a.pq?.root && pq?.seed === a.pq?.seed) return null;
+  return { ...a, ...(pq ? { pq } : {}), pqOn };
 }
 
 export function wedgieSigners(w: { x: Hex; y: Hex }): [Address, Address] {
@@ -81,12 +104,13 @@ export function loadAccount(): SafeAccount | null {
     if (!v) return null;
     const a = JSON.parse(v) as SafeAccount;
     // addresses are recomputed, never trusted from storage (except a recovered wallet's, which no key derives)
-    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq)) };
+    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq), a.pqOn) };
   } catch {
     return null;
   }
 }
 export function saveAccount(a: SafeAccount | null) {
+  if (a) a = plainAccount(a);
   try {
     if (a) localStorage.setItem(KEY, JSON.stringify(a));
     else localStorage.removeItem(KEY);
@@ -103,7 +127,7 @@ export function knownAccounts(): SafeAccount[] {
   try {
     list = (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(a => ({
       ...a,
-      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq)),
+      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq), a.pqOn),
     }));
   } catch {}
   const cur = loadAccount(); // the open wallet from before this list existed
@@ -210,11 +234,32 @@ export type ChainState = {
   wallets: Address[]; // every owner that signs through a browser wallet (MetaMask, a Ledger, a paper seed in a wallet)
   friends: Address[]; // other people's passkeys (invited: loadSigners), who sign from a transaction's link
   level: 1 | 2 | 3; // how many signing devices: this phone, + a browser wallet, + the wedgie
+  pq?: PQKey; // this passkey's owner here is the both-keys signer (the passkey AND this leanSPHINCS key): upgraded
   allowances: boolean; // Safe's AllowanceModule is on (lib/safe/repeat.ts): other wallets can take what the owner gave them
   repeat: boolean; // standing orders are on (lib/safe/repeat.ts): the handler and its checker of CoW orders
 };
 
-export async function readChain(chainId: number, a: SafeAccount): Promise<ChainState> {
+/** The both-keys signer among `owners` that names this passkey's signer, and its leanSPHINCS key: read from the
+ * contracts themselves (BothSigner.curve and .slh, LeanKey.P and .root), then worked out again from the keys, so a
+ * contract that only claims to be one is not taken. No Face ID. */
+async function findPQ(chainId: number, a: SafeAccount, owners: Address[]): Promise<PQKey | undefined> {
+  if (!hasPasskey(a) || !owners.length) return undefined;
+  const pc = publicClient(chainId);
+  const call = (address: Address, ab: any, functionName: string) => ({ address, abi: ab, functionName }) as any;
+  const r1 = (await pc.multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: owners.flatMap(o => [call(o, bothAbi, "curve"), call(o, bothAbi, "slh")]) })) as { status: string; result?: any }[];
+  const plain = signerAddress(a.qx, a.qy).toLowerCase();
+  for (let i = 0; i < owners.length; i++) {
+    const [curve, slh] = [r1[2 * i], r1[2 * i + 1]];
+    if (curve.status !== "success" || slh.status !== "success" || String(curve.result).toLowerCase() !== plain) continue;
+    const r2 = (await pc.multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: [call(slh.result, leanKeyAbi, "P"), call(slh.result, leanKeyAbi, "root")] })) as { status: string; result?: any }[];
+    const pq = r2[0].status === "success" && r2[1].status === "success" ? pqKeyOf({ seed: r2[0].result, root: r2[1].result }) : undefined;
+    if (pq && pqSignerAddress(a.qx, a.qy, pq).toLowerCase() === owners[i].toLowerCase()) return pq;
+  }
+  return undefined;
+}
+
+export async function readChain(chainId: number, a0: SafeAccount): Promise<ChainState> {
+  let a = a0; // as this network sees the account, once its owners are read
   const pc = publicClient(chainId);
   const safe = a.address;
   // a failed read throws (the caller keeps what it knew): guessing "not deployed" would show a live wallet as a new one
@@ -291,6 +336,17 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
     return res[k].result;
   };
   const [owners, threshold, nonce, rolesOn, mods] = [must(0), must(1), must(2), must(3), must(4)];
+  const o = (owners as string[]).map(x => getAddress(x));
+  // which of this passkey's signers is the owner here: the plain one, or after an upgrade the both-keys one. What
+  // the account remembers is checked against the owners; a browser that never saw the upgrade asks the contracts
+  const isOwner = (x: Address) => o.some(y => y.toLowerCase() === x.toLowerCase());
+  const kept = onChain(a0, chainId);
+  let pq = kept.burnerSigner !== a0.burnerSigner && isOwner(kept.burnerSigner) ? kept.pq : undefined;
+  if (pq) a = kept;
+  if (!pq) {
+    if (!isOwner(a0.burnerSigner) && !a0.watch) pq = await findPQ(chainId, a0, o.filter(x => !slotsOf(a0).includes(x.toLowerCase()))).catch(() => undefined);
+    if (pq) a = onChain(a0, chainId, { pq });
+  }
   const guardWord = opt(res.length - 1) as Hex | null;
   const handlerWord = opt(res.length - 3) as Hex | null;
   const checker = opt(res.length - 2) as string | null;
@@ -315,11 +371,10 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
     // the fee allowance: null on a wallet set up before it existed (its USDC fee still comes off the limit)
     if (u && e) budget = { usdc: avail(u), eth: avail(e), usdcMax: u[1], ethMax: e[1], feeUsdc: f && f[2] > 0n ? avail(f) : null };
   }
-  const o = (owners as string[]).map(x => getAddress(x));
   const g = recs.find(r => r.module === rm)!.guardians;
   // every owner but this phone's key: a passkey signer proxy (236 bytes) is the wedgie (this device may never have
   // paired it), anything else signs through a browser wallet
-  const slots = a.wedgie ? wedgieSigners(a.wedgie).map(x => x.toLowerCase()) : [];
+  const slots = slotsOf(a);
   const others = o.filter(x => x.toLowerCase() !== a.burnerSigner.toLowerCase());
   const codes = await Promise.all(others.map(x => (slots.includes(x.toLowerCase()) ? (`0x${"00".repeat(PASSKEY_SIGNER_SIZE)}` as Hex) : codeOnce(chainId, x))));
   // (no catch there: a failed read once made a wedgie a browser wallet for a refresh: wrong level, wrong fee kind, "fee too low")
@@ -375,9 +430,11 @@ export async function readChain(chainId: number, a: SafeAccount): Promise<ChainS
     friends,
     level,
     repeat,
+    ...(pq ? { pq } : {}),
     allowances: modules.some(m => m.toLowerCase() === ALLOWANCE_MODULE.toLowerCase()),
   };
 }
+const slotsOf = (a: SafeAccount) => (a.wedgie ? wedgieSigners(a.wedgie).map(x => x.toLowerCase()) : []);
 
 function toRecovery(req: any): Recovery {
   return req && Number(req.executeAfter) > 0

@@ -1,10 +1,10 @@
 import { type Address, type Hex, bytesToHex } from "viem";
 import { assertChallenge } from "../passkey";
 import { bytesToBase64url, hexToBytes } from "../webauthn";
-import { NO_PRF, isPQ } from "../pq";
+import { NO_PRF } from "../pq";
 import { type Sig, type WebAuthnSig, encodeWebAuthn } from "./core";
 import { pqSign } from "./pq/client";
-import { encodeBoth, slhHash } from "./pq/lean";
+import { encodeBoth, pqSignerAddress, slhHash } from "./pq/lean";
 import { knownAccounts } from "./state";
 
 /**
@@ -20,20 +20,26 @@ export function toWebAuthnSig(authenticatorData: Uint8Array, clientDataJSON: Uin
 }
 
 /**
- * One Face ID over `hash`, as the bytes the passkey's signer contract reads. On the post-quantum site that signer
- * needs two signatures (BothSigner, docs/PQ.md): the passkey's over `hash`, and the leanSPHINCS one, made from the PRF
- * secret the same Face ID gave, over `hash` tied to the network and to `signer` (slhHash).
+ * One Face ID over `hash`, as the bytes `signer` reads. Where the wallet was upgraded, `signer` is the both-keys
+ * signer and needs two signatures (BothSigner, docs/PQ.md): the passkey's over `hash`, and the leanSPHINCS one, made
+ * from the PRF secret the same Face ID gave, over `hash` tied to the network and to `signer` (slhHash).
  */
+const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 async function signerBytes(credentialId: string, signer: Address, hash: Hex, chainId: number): Promise<Hex> {
   const a = await assertChallenge(credentialId, hash);
   const webauthn = encodeWebAuthn(toWebAuthnSig(a.authenticatorData, a.clientDataJSON, a.r, a.s, hash));
-  if (!isPQ()) return webauthn;
+  // the both-keys signer of this passkey (a network where the wallet was upgraded)? Then the second signature too
+  const k = knownAccounts().find(k => k.credentialId === credentialId && !!k.pq && eq(pqSignerAddress(k.qx, k.qy, k.pq), signer));
+  if (!k?.pq) {
+    a.prf?.fill(0);
+    return webauthn;
+  }
   if (!a.prf) throw new Error(NO_PRF);
   const made = await pqSign(a.prf, slhHash(chainId, signer, hash)).finally(() => a.prf!.fill(0));
   // the key this Face ID made must be the wallet's: a passkey that gives another secret on this device would sign
   // with a key the wallet doesn't know (review 12-04, finding 7)
-  const want = knownAccounts().find(k => k.credentialId === credentialId)?.pq;
-  if (want && (want.seed.toLowerCase() !== made.pq.seed.toLowerCase() || want.root.toLowerCase() !== made.pq.root.toLowerCase()))
+  if (k.pq.seed.toLowerCase() !== made.pq.seed.toLowerCase() || k.pq.root.toLowerCase() !== made.pq.root.toLowerCase())
     throw new Error("This passkey made a different post-quantum key than this wallet's. Nothing was sent.");
   return encodeBoth(webauthn, made.sig);
 }

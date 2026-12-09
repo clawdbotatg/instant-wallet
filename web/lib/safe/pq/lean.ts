@@ -1,54 +1,56 @@
 import { type Address, type Hex, concat, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, pad, toHex } from "viem";
 import { isPQ } from "../../pq";
 import { type Call, deploySignerCall, signerAddress } from "../core";
-import { BOTH_CODE, C13_CODE, ENSURE_CODE, OWNER_CODE } from "./codes";
+import { BOTH_CODE, ENSURE_CODE, KEY_CODE, LEAN_CODE } from "./codes";
 
 /**
  * EXPERIMENTAL, UNAUDITED: the post-quantum Instant Wallet (docs/PQ.md). Pure code, no browser APIs, no signer
- * (that is c13wasm.ts).
+ * (that is leansphincs.ts and leanKeys.ts).
  *
- * The wallet's signer is wedgie-pq's BothSigner: Safe's passkey signer AND a SPHINCS- C13 key (hashes only,
- * 3,688-byte signatures). The C13 key is checked on chain by nconsigny/SPHINCS-'s own contracts, byte for byte:
- * one shared verifier, and one small SphincsOwnerAccount per key that names it. The key comes from the passkey's
- * PRF secret, so one Face ID gives both signatures and every device the passkey syncs to makes the same key.
+ * The wallet's signer is wedgie-pq's BothSigner: Safe's passkey signer AND a leanSPHINCS key (hashes only,
+ * 5,646-byte signatures; github.com/ethereum/lean-sphincs). The contracts are the PQ wedgie's, byte for byte
+ * (clawdbotatg/wedgie-pq @ f6c562b): one shared verifier, which is ethereum/lean-sphincs's own, and one small LeanKey
+ * per key that names it. The key comes from the passkey's PRF secret, so one Face ID gives both signatures and every
+ * device the passkey syncs to makes the same key.
  *
  * Nothing here needs a factory: the contracts go out through the deterministic deployer that is on every
  * network, at addresses worked out from the keys alone.
  */
 
-/** The C13 public key: pkSeed and pkRoot, 16 bytes each. */
+/** The leanSPHINCS public key: P (`seed`) and the root, 18 bytes each. */
 export type PQKey = { seed: Hex; root: Hex };
 
 /** Arachnid's deterministic deployer: data = salt ‖ creation code. The same address on every network. */
 export const DEPLOYER: Address = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 const SALT = pad("0x00", { size: 32 });
 
-const isKey = (pq: PQKey) => /^0x[0-9a-fA-F]{32}$/.test(pq.seed) && /^0x[0-9a-fA-F]{32}$/.test(pq.root);
-/** A PQKey from anywhere outside (storage, a request): two 16-byte hex strings, or undefined. */
+const isKey = (pq: PQKey) => /^0x[0-9a-fA-F]{36}$/.test(pq.seed) && /^0x[0-9a-fA-F]{36}$/.test(pq.root);
+/** A PQKey from anywhere outside (storage, a request): two 18-byte hex strings, or undefined. A key the site made
+ * before 12-09 (16-byte halves) is not one. */
 export const pqKeyOf = (v: any): PQKey | undefined => (v && typeof v.seed === "string" && typeof v.root === "string" && isKey(v) ? { seed: v.seed.toLowerCase() as Hex, root: v.root.toLowerCase() as Hex } : undefined);
 
-/** The one C13 verifier: the same address on every network, the same code as SPHINCS-'s own on Sepolia. */
-export const C13_VERIFIER: Address = getContractAddress({ opcode: "CREATE2", from: DEPLOYER, salt: SALT, bytecode: C13_CODE });
-const NO_FRAMES: Address = "0x0000000000000000000000000000000000000000"; // the owner account can never send, only answer
-// SphincsOwnerAccount(bytes32 pkSeed, bytes32 pkRoot, address verifier, address frameModule): the key sits in the top half of each word
-const ownerInit = (pq: PQKey): Hex =>
-  concat([OWNER_CODE, encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "address" }, { type: "address" }], [pad(pq.seed, { size: 32, dir: "right" }), pad(pq.root, { size: 32, dir: "right" }), C13_VERIFIER, NO_FRAMES])]);
+/** The one leanSPHINCS verifier: the same address on every network (0xE8Af3366…51c5), where wedgie-pq put it on
+ * Ethereum and Base. */
+export const LEAN_VERIFIER: Address = getContractAddress({ opcode: "CREATE2", from: DEPLOYER, salt: SALT, bytecode: LEAN_CODE });
+// LeanKey(bytes18 P, bytes18 root, address verifier): a bytes18 sits at the top of its word
+const keyInit = (pq: PQKey): Hex =>
+  concat([KEY_CODE, encodeAbiParameters([{ type: "bytes18" }, { type: "bytes18" }, { type: "address" }], [pq.seed, pq.root, LEAN_VERIFIER])]);
 const bothInit = (passkey: Address, second: Address): Hex => concat([BOTH_CODE, encodeAbiParameters([{ type: "address" }, { type: "address" }], [passkey, second])]);
 const at = (init: Hex): Address => getContractAddress({ opcode: "CREATE2", from: DEPLOYER, salt: SALT, bytecode: init });
 
-/** The SphincsOwnerAccount for this C13 key. */
-export function c13Address(pq: PQKey): Address {
-  if (!isKey(pq)) throw new Error("not a SPHINCS- key");
-  return at(ownerInit(pq));
+/** The LeanKey for this leanSPHINCS key. */
+export function leanKeyAddress(pq: PQKey): Address {
+  if (!isKey(pq)) throw new Error("not a leanSPHINCS key");
+  return at(keyInit(pq));
 }
 
-/** The wallet's signer on the post-quantum site: both the passkey and the C13 key. */
-export const pqSignerAddress = (x: Hex | bigint, y: Hex | bigint, pq: PQKey): Address => at(bothInit(signerAddress(x, y), c13Address(pq)));
+/** The wallet's signer on the post-quantum site: both the passkey and the leanSPHINCS key. */
+export const pqSignerAddress = (x: Hex | bigint, y: Hex | bigint, pq: PQKey): Address => at(bothInit(signerAddress(x, y), leanKeyAddress(pq)));
 
 /** One way to say it everywhere. */
 export const NO_PQ_KEY = "This wallet's post-quantum key is missing. Sign in again.";
 
-/** A passkey's signer: the plain one, or with a C13 key the one that needs both. Every place that names a
+/** A passkey's signer: the plain one, or with a leanSPHINCS key the one that needs both. Every place that names a
  * passkey's signer goes through this. On the post-quantum site a missing key is an error, never the plain signer:
  * that would be a wallet at another address that the passkey alone can spend (review 12-04, finding 6). */
 export function ownerOf(x: Hex | bigint, y: Hex | bigint, pq?: PQKey): Address {
@@ -62,29 +64,30 @@ export const ENSURE: Address = getContractAddress({ opcode: "CREATE2", from: DEP
 const ensureAbi = [{ type: "function", name: "ensure", stateMutability: "nonpayable", inputs: [{ name: "init", type: "bytes" }], outputs: [] }] as const;
 
 /** The deploys behind pqSignerAddress, in order: the passkey's signer, the helper, then through the helper the
- * shared verifier, the key's owner account (it refuses to be made before the verifier is there) and BothSigner.
+ * shared verifier, the key's LeanKey and BothSigner.
  * The caller leaves out the ones already there. Through the helper, one that someone else deploys just before this
  * lands is skipped; sent straight to the deployer it burned the whole send. */
 export function pqDeployCalls(x: Hex | bigint, y: Hex | bigint, pq: PQKey): { address: Address; call: Call }[] {
   const passkey = signerAddress(x, y);
-  const owner = c13Address(pq);
+  const owner = leanKeyAddress(pq);
   const viaDeployer = (init: Hex): Call => ({ to: DEPLOYER, value: 0n, data: concat([SALT, init]) });
   const viaEnsure = (init: Hex): Call => ({ to: ENSURE, value: 0n, data: encodeFunctionData({ abi: ensureAbi, functionName: "ensure", args: [init] }) });
   return [
     { address: passkey, call: deploySignerCall(x, y) },
     { address: ENSURE, call: viaDeployer(ENSURE_CODE) },
-    { address: C13_VERIFIER, call: viaEnsure(C13_CODE) },
-    { address: owner, call: viaEnsure(ownerInit(pq)) },
+    { address: LEAN_VERIFIER, call: viaEnsure(LEAN_CODE) },
+    { address: owner, call: viaEnsure(keyInit(pq)) },
     { address: at(bothInit(passkey, owner)), call: viaEnsure(bothInit(passkey, owner)) },
   ];
 }
 
 /** keccak256("wedgie-pq BothSigner v1"): BothSigner.DOMAIN. */
 export const BOTH_DOMAIN: Hex = keccak256(toHex("wedgie-pq BothSigner v1"));
-/** What the C13 key signs for `hash` (BothSigner.slhHash: the contract's name for its second key's hash): the hash tied to the network and to the signer
- * contract, so its signature is an approval nowhere else. The passkey signs `hash` itself. */
+/** What the leanSPHINCS key signs for `hash` (BothSigner.slhHash: the contract's name for its second key's hash): the hash tied to the network and to the signer
+ * contract, so its signature is an approval nowhere else. LeanKey puts four zero bytes after it: the scheme's messages
+ * are 36 bytes. The passkey signs `hash` itself. */
 export const slhHash = (chainId: number, both: Address, hash: Hex): Hex =>
   keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }, { type: "address" }, { type: "bytes32" }], [BOTH_DOMAIN, BigInt(chainId), both, hash]));
 
-/** What BothSigner reads: abi.encode(bytes passkeySignature, bytes c13Signature). */
+/** What BothSigner reads: abi.encode(bytes passkeySignature, bytes leanSignature). */
 export const encodeBoth = (webauthn: Hex, slh: Hex): Hex => encodeAbiParameters([{ type: "bytes" }, { type: "bytes" }], [webauthn, slh]);

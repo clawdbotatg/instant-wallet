@@ -6,7 +6,7 @@ import { chainById, explorerTx, publicClient } from "@/lib/chains";
 import { recoverKeys, bio } from "@/lib/passkey";
 import { MULTISEND_CALL_ONLY } from "@/lib/safe/config";
 import { type Call, type Sig, abi, batch, execData, safeTxHash } from "@/lib/safe/core";
-import { ownerOf } from "@/lib/safe/pq/c13";
+import { ownerOf } from "@/lib/safe/pq/lean";
 import { callsOf, relayFee } from "@/lib/safe/describe";
 import { unpackMultiSend } from "@/lib/safe/fee";
 import { connectHot, hotAvailable, hotHas, hotSend, hotSign } from "@/lib/safe/hot";

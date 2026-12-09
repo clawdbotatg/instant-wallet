@@ -1,5 +1,5 @@
-// The post-quantum wallet end to end (docs/PQ.md), on a Base fork: a new wallet whose signer needs the passkey AND an
-// SPHINCS- C13 key, two sends through the relay, then signed out and back in with the same passkey.
+// The post-quantum wallet end to end (docs/PQ.md), on a Base fork: a new wallet whose signer needs the passkey AND a
+// leanSPHINCS key, two sends through the relay, then signed out and back in with the same passkey.
 //
 //   cd web && NEXT_PUBLIC_PQ=1 npx next build && node tools/pq-e2e.mjs [shots dir]
 //
@@ -81,9 +81,9 @@ try {
   await page.getByText("Create wallet").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
   const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(/^0x[0-9a-f]{32}$/.test(acct.pq?.seed || "") && /^0x[0-9a-f]{32}$/.test(acct.pq?.root || ""), `the wallet has a SPHINCS- C13 key (${acct.pq?.seed})`);
+  ok(/^0x[0-9a-f]{36}$/.test(acct.pq?.seed || "") && /^0x[0-9a-f]{36}$/.test(acct.pq?.root || ""), `the wallet has a leanSPHINCS key (${acct.pq?.seed})`);
   // the app's own maths, asked a second time through the forge helper's module
-  const want = execSync(`node_modules/.bin/tsx -e 'import("./lib/safe/pq/c13.ts").then(async m => { const c = await import("./lib/safe/core.ts"); const s = m.pqSignerAddress("${acct.qx}", "${acct.qy}", ${JSON.stringify(acct.pq)}); console.log(s + " " + c.safeAddress(s) + " " + c.signerAddress("${acct.qx}", "${acct.qy}")); })'`, { encoding: "utf8" }).trim().split(" ");
+  const want = execSync(`node_modules/.bin/tsx -e 'import("./lib/safe/pq/lean.ts").then(async m => { const c = await import("./lib/safe/core.ts"); const s = m.pqSignerAddress("${acct.qx}", "${acct.qy}", ${JSON.stringify(acct.pq)}); console.log(s + " " + c.safeAddress(s) + " " + c.signerAddress("${acct.qx}", "${acct.qy}")); })'`, { encoding: "utf8" }).trim().split(" ");
   ok(acct.burnerSigner === want[0] && acct.address === want[1], "its signer is the one that needs both keys, and the wallet is that signer's");
   ok(acct.address !== execSync(`node_modules/.bin/tsx -e 'import("./lib/safe/core.ts").then(c => console.log(c.safeAddress("${want[2]}")))'`, { encoding: "utf8" }).trim(), "not the address the passkey alone would make");
   console.log("wallet", acct.address, "signer", acct.burnerSigner);
@@ -127,7 +127,7 @@ try {
   const s1 = await send(BOB, "25", "1");
   ok(usdcOf(BOB) === 25_000_000n, `the first send arrived (${s1.toFixed(1)} s from the tap)`);
   ok(owners(acct.address) === `[${acct.burnerSigner.toLowerCase()}]`, "on chain the wallet's one signer is the one that needs both");
-  ok(cast(`call ${acct.burnerSigner} "slh()(address)"`).length === 42 && cast(`call ${acct.burnerSigner} "curve()(address)"`).toLowerCase() === want[2].toLowerCase(), "that signer names the passkey's signer and the C13 key's owner account");
+  ok(cast(`call ${acct.burnerSigner} "slh()(address)"`).length === 42 && cast(`call ${acct.burnerSigner} "curve()(address)"`).toLowerCase() === want[2].toLowerCase(), "that signer names the passkey's signer and the leanSPHINCS key's LeanKey");
   const f1 = usdcOf(relay) - r0;
   const rc1 = await receiptOf(BOB);
   ok(f1 > 0n, `the relay was paid: ${Number(f1) / 1e6} USDC for ${rc1.gas} gas, ${rc1.bytes} bytes`);
@@ -138,7 +138,7 @@ try {
   const s2 = await send(CAROL, "10", "2");
   ok(usdcOf(CAROL) === 10_000_000n, `the second send arrived (${s2.toFixed(1)} s from the tap)`);
   const rc2 = await receiptOf(CAROL);
-  ok(rc2.gas > 300_000 && rc2.bytes > 3688, `it carried the C13 signature: ${rc2.gas} gas, ${rc2.bytes} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
+  ok(rc2.gas > 300_000 && rc2.bytes > 5646, `it carried the leanSPHINCS signature: ${rc2.gas} gas, ${rc2.bytes} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
 
   // ---- 3. signed out, then back in with the same passkey: the same wallet
   await page.evaluate(() => localStorage.clear());
@@ -146,7 +146,7 @@ try {
   await page.getByText("Select existing passkey").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
   const back = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(back.address === acct.address && back.pq?.root === acct.pq.root, "signing in again with the passkey opens the same wallet, with the same C13 key");
+  ok(back.address === acct.address && back.pq?.root === acct.pq.root, "signing in again with the passkey opens the same wallet, with the same leanSPHINCS key");
   const DAVE = rand();
   await page.locator(".asset", { has: page.locator(".sym", { hasText: /^USDC$/ }) }).first().waitFor({ timeout: 30000 });
   await send(DAVE, "5", "3");

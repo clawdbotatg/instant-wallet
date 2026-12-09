@@ -3,7 +3,7 @@ import { type Hex, keccak256, toBytes } from "viem";
 import { signerIdOf } from "./address";
 import { NO_PRF, isPQ } from "./pq";
 import { pqPublic } from "./safe/pq/client";
-import type { PQKey } from "./safe/pq/c13";
+import type { PQKey } from "./safe/pq/lean";
 import {
   P256_N,
   base64urlToBytes,
@@ -34,7 +34,7 @@ import {
 export const RP_NAME = "Instant Wallet";
 const PRF_SALT = toBytes(keccak256(toBytes("instant-wallet gas key v1")));
 
-/** `pq`: on the post-quantum site, the SPHINCS- C13 key this passkey's PRF secret makes (lib/safe/pq). */
+/** `pq`: on the post-quantum site, the leanSPHINCS key this passkey's PRF secret makes (lib/safe/pq). */
 export type NewPasskey = { credentialId: string; qx: Hex; qy: Hex; prf?: Uint8Array; pq?: PQKey };
 export type Candidate = { qx: Hex; qy: Hex };
 

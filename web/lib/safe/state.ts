@@ -3,7 +3,7 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
-import { type PQKey, ownerOf, pqKeyOf } from "./pq/c13";
+import { type PQKey, ownerOf, pqKeyOf } from "./pq/lean";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
 export type SafeAccount = {
@@ -12,7 +12,7 @@ export type SafeAccount = {
   qy: Hex;
   burnerSigner: Address;
   address: Address;
-  pq?: PQKey; // the post-quantum site: this passkey's SPHINCS- C13 key. The signer then needs both (lib/safe/pq/c13.ts)
+  pq?: PQKey; // the post-quantum site: this passkey's leanSPHINCS key. The signer then needs both (lib/safe/pq/lean.ts)
   hot?: Address; // MetaMask etc., once added
   wedgie?: { x: Hex; y: Hex }; // the wedgie's key, once paired
   paper?: Address; // the paper seed's address, once it's the recovery address

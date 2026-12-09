@@ -45,7 +45,7 @@ try {
   await page.getByText("Create wallet").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
   const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(!!acct.pq?.root, `a wallet with a SPHINCS- C13 key: ${acct.address}`);
+  ok(!!acct.pq?.root, `a wallet with a leanSPHINCS key: ${acct.address}`);
 
   const tx = JSON.parse(sh(`cast send ${acct.address} --value 0.0001ether --private-key $K --rpc-url ${RPC} --json`, { K: FUNDER_KEY }));
   ok(tx.status === "0x1", `funded with 0.0001 ETH on Base (${tx.transactionHash})`);

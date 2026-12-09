@@ -33,7 +33,7 @@ import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relay
 import { tooMany } from "@/lib/limit";
 import { fromLocalCopy, nodeOf } from "@/lib/local";
 import { isPQ, pqGas, pqKind } from "@/lib/pq";
-import { NO_PQ_KEY, ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/c13";
+import { NO_PQ_KEY, ownerOf, pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/lean";
 import {
   RelayRefused,
   admit,
@@ -61,7 +61,7 @@ export const maxDuration = 60; // after the answer, waits for the receipt (Ether
  *   GET  /api/safe/relay?chainId=8453&kind=first      → a Quote (fee in USDC and in ETH)
  *        &extra=<gas>  a swap's own gas on top of the kind's (its route's estimate; capped by the kind's budget)
  *   POST /api/safe/relay  { chainId, kind: "exec", safe, tx, signatures, burner?: { x, y, pq? } }  (deploys the Safe / signer if missing;
- *        `pq`: the post-quantum site's SPHINCS- C13 key, lib/safe/pq/c13.ts)
+ *        `pq`: the post-quantum site's leanSPHINCS key, lib/safe/pq/lean.ts)
  *   POST /api/safe/relay  { chainId, kind: "roles", safe, call, signer, signature, salt }
  *   POST /api/safe/relay  { chainId, kind: "claim", auths: [toWallet, fee] }  a claim card's two USDC EIP-3009 transfers
  *   → { hash }  (the client waits for the receipt itself)
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
       const pre: { to: Address; data: Hex }[] = [];
       // a P-256 key is two 32-byte numbers; anything else (a watched wallet's "0x") isn't one
       const key = !!k && hex(k.x) && hex(k.y) && k.x.length === 66 && k.y.length === 66;
-      // the post-quantum site: the key's signer is BothSigner, behind it the passkey's signer and the C13 key's owner account
+      // the post-quantum site: the key's signer is BothSigner, behind it the passkey's signer and the leanSPHINCS key's LeanKey
       const pqKey = key ? pqKeyOf(k.pq) : undefined;
       if (key && !pqKey && isPQ()) throw new RelayRefused(NO_PQ_KEY, 400);
       if (key && pqKey) {
@@ -262,12 +262,12 @@ export async function POST(req: NextRequest) {
       .catch(async (e: any) => {
         // the relay's own money, not the transaction: a node answers an estimate it can't afford with words like
         // "gas required exceeds allowance". With less than this kind's whole budget at the max fee, say that instead
-        const top = (GAS_BUDGET[kind] + (pq ? pqGas(kind) : 0n)) * (fees && "maxFeePerGas" in fees ? fees.maxFeePerGas : BigInt(q.gasPrice) * 2n);
+        const top = (GAS_BUDGET[kind] + (pq ? pqGas(kind, chainId) : 0n)) * (fees && "maxFeePerGas" in fees ? fees.maxFeePerGas : BigInt(q.gasPrice) * 2n);
         const bal = await pc.getBalance({ address: me }).catch(() => top);
         if (bal < top) throw relayShort(chainId, me, bal, top, q.ethUsd);
         throw new Error(`it would fail on chain: ${e?.shortMessage || e?.message || e}`);
       });
-    if (gas > GAS_BUDGET[kind] + (pq ? pqGas(kind) : 0n)) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
+    if (gas > GAS_BUDGET[kind] + (pq ? pqGas(kind, chainId) : 0n)) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
     if ((data.length - 2) / 2 > MAX_DATA) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
     // the L1 data fee: the flat allowance for a normal send, the chain's own number for one padded far past it
     const l1 = chainId === 1 ? 0n : l1Owed(await l1Fee(pc, chainId, data), L1_ALLOWANCE);

@@ -10,7 +10,7 @@ import { upstreamRpc } from "./rpcServer";
 import { kv } from "./kv";
 import { MULTICALL3, RECOVERY_MODULES } from "./safe/config";
 import { abi, safeAddress } from "./safe/core";
-import { ownerOf, pqKeyOf } from "./safe/pq/c13";
+import { ownerOf, pqKeyOf } from "./safe/pq/lean";
 import { withLock } from "./safe/relayGuard";
 import { bytesToBase64url, hexToBytes, passkeyDomain } from "./webauthn";
 

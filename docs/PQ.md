@@ -162,9 +162,8 @@ virtual passkey: a plain wallet, a send, the upgrade in Settings, a send with bo
 
 Vercel project `instant-wallet-pq` (BuidlGuidl team). It doesn't deploy on push: from the `pq` branch,
 `cd web && vercel deploy --prod`. Its relay is `0xa07C20D9403B5DfC70f44617abC4a40A6E719dF6` (the key is in the
-project's env and in `~/.instant-wallet-pq-relay.key` on Austin's Mac); it holds a little ETH on Base only.
+project's env and in `~/.instant-wallet-pq-relay.key` on Austin's Mac); it holds ETH on Base and Ethereum (checked 12-09: 0.026 ETH on Ethereum).
 Networks: Base, Ethereum, Gnosis, Optimism, Arbitrum. Names, alerts and Deposit have no keys there, so they are off.
-Its relay has no ETH on Ethereum yet: an upgrade there needs some first.
 
 ## On your own computer
 

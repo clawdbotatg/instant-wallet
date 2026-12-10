@@ -59,9 +59,12 @@ export async function GET(req: NextRequest) {
   await price(assets.filter(x => !ix.has(x.chainId))); // the indexer's prices are from the chain already
   assets.sort((x, y) => (y.usd ?? -1) - (x.usd ?? -1) || Number(y.formatted) - Number(x.formatted));
   const priced = assets.filter(x => x.usd !== null);
+  // &top=40: only the 40 biggest rows (the app's home screen widgets draw 5; a big wallet's full list is 400 KB).
+  // The total still counts every coin.
+  const top = Math.floor(Number(req.nextUrl.searchParams.get("top")));
   const body: Portfolio = {
     totalUsd: priced.length ? priced.reduce((s, x) => s + (x.usd ?? 0), 0) : null,
-    assets,
+    assets: top > 0 ? assets.slice(0, top) : assets,
     ...(late.length ? { late } : {}),
   };
   return NextResponse.json(body);

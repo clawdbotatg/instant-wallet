@@ -173,7 +173,7 @@ built can give a signature that verifies but makes a one-time key sign a second 
 
 ## The wedgie-pq audit (12-10), for this wallet
 
-The audit was of the wedgie's contracts (`~/leansphincsaudit/wedgie-pq-audit/whole-system.md`). What it means here:
+The audit was of the wedgie's contracts. What it means here:
 
 | Finding | Here |
 |---|---|
@@ -228,7 +228,7 @@ virtual passkey: a plain wallet, a send, the upgrade in Settings, a send with bo
 
 Vercel project `instant-wallet-pq` (BuidlGuidl team). It doesn't deploy on push: from the `pq` branch,
 `cd web && vercel deploy --prod`. Its relay is `0xa07C20D9403B5DfC70f44617abC4a40A6E719dF6` (the key is in the
-project's env and in `~/.instant-wallet-pq-relay.key` on Austin's Mac); it holds ETH on Base and Ethereum (checked 12-09: 0.026 ETH on Ethereum).
+project's env, with a local backup); it holds ETH on Base and Ethereum (checked 12-09: 0.026 ETH on Ethereum).
 Networks: Base, Ethereum, Gnosis, Optimism, Arbitrum. Names, alerts and Deposit have no keys there, so they are off.
 
 ## On your own computer

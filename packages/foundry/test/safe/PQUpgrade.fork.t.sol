@@ -11,6 +11,11 @@ interface ILeanKeyV {
     function verifier() external view returns (address);
 }
 
+interface ISafeVersion {
+    function VERSION() external view returns (string memory);
+    function getMessageHash(bytes memory message) external view returns (bytes32);
+}
+
 interface ISafeCheck {
     function checkNSignatures(bytes32 dataHash, bytes memory data, bytes memory signatures, uint256 requiredSignatures) external view;
 }
@@ -290,5 +295,95 @@ contract PQUpgradeTest is SafeBase {
         bytes memory sigs = _encodeSigs(_one(_passkeySig(k, _hash(safe, t))));
         _refused(t, sigs);
         assertTrue(safe.isOwner(passkeySigner), "the owner changed");
+    }
+
+    /// Recovery of an upgraded wallet: the DAO's 7-day recovery puts a new phone's plain passkey signer in, and the
+    /// both-keys owner is out. The upgrade didn't touch the recovery module.
+    function test_recovery_of_an_upgraded_wallet() public {
+        bytes memory data = abi.encode("Instant Wallet: post-quantum upgrade", block.chainid, address(safe), safe.nonce());
+        SafeTx memory t = _upgrade(_encodeSigs(_one(_bothSig(PRF, keccak256(data)))), data);
+        assertTrue(_exec(safe, t, _encodeSigs(_one(_passkeySig(k, _hash(safe, t))))));
+        assertTrue(safe.isOwner(both));
+        assertTrue(safe.isModuleEnabled(RECOVERY_7D), "the recovery module is still on");
+        assertTrue(ISocialRecovery(RECOVERY_7D).isGuardian(address(safe), DAO), "the DAO is still the guardian");
+
+        Passkey memory phone = _passkey("pq-upgrade new phone");
+        address[] memory owners = new address[](1);
+        owners[0] = _deploySigner(phone);
+        vm.prank(DAO);
+        ISocialRecovery(RECOVERY_7D).confirmRecovery(address(safe), owners, 1, true);
+        vm.warp(block.timestamp + 7 days - 1);
+        vm.expectRevert();
+        ISocialRecovery(RECOVERY_7D).finalizeRecovery(address(safe));
+        vm.warp(block.timestamp + 1);
+        ISocialRecovery(RECOVERY_7D).finalizeRecovery(address(safe));
+
+        assertEq(safe.getOwners().length, 1);
+        assertEq(safe.getOwners()[0], owners[0]);
+        assertEq(safe.getThreshold(), 1);
+        assertEq(IERC20(USDC).balanceOf(address(safe)), 100e6, "the same money");
+        // the new phone sends with its passkey alone; the old two keys can't
+        SafeTx memory s = _send(1e6);
+        bytes32 h = _hash(safe, s);
+        _refused(s, _encodeSigs(_one(_bothSig(PRF, h))));
+        assertTrue(_exec(safe, s, _encodeSigs(_one(_passkeySig(phone, h)))));
+        assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+    }
+
+    /// The owner can stop a recovery after the upgrade too: cancelRecovery signed with both keys.
+    function test_an_upgraded_wallet_cancels_a_recovery() public {
+        bytes memory data = abi.encode("Instant Wallet: post-quantum upgrade", block.chainid, address(safe), safe.nonce());
+        SafeTx memory t = _upgrade(_encodeSigs(_one(_bothSig(PRF, keccak256(data)))), data);
+        assertTrue(_exec(safe, t, _encodeSigs(_one(_passkeySig(k, _hash(safe, t))))));
+        address[] memory owners = new address[](1);
+        owners[0] = makeAddr("a takeover");
+        vm.prank(DAO);
+        ISocialRecovery(RECOVERY_7D).confirmRecovery(address(safe), owners, 1, true);
+        SafeTx memory c = SafeTx(RECOVERY_7D, 0, abi.encodeCall(ISocialRecovery.cancelRecovery, ()), Operation.Call);
+        assertTrue(_exec(safe, c, _encodeSigs(_one(_bothSig(PRF, _hash(safe, c))))));
+        vm.warp(block.timestamp + 8 days);
+        vm.expectRevert();
+        ISocialRecovery(RECOVERY_7D).finalizeRecovery(address(safe));
+        assertTrue(safe.isOwner(both));
+    }
+
+    /// The wedgie-pq audit, round two, B-1: Safe 1.3.0 hands an owner a signed message as it is, not tied to the
+    /// Safe. Two 1.3.0 Safes with the same both-keys owner: one signature is good on both.
+    function test_safe_130_takes_another_safes_signed_message() public {
+        address L2_130 = 0x3E5c63644E683549055b9Be8653de26E0B4CD36E;
+        address FACTORY_130 = 0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2;
+        address HANDLER_130 = 0xf48f2B2d2a534e402487b3ee7C18c33Aec0Fe5e4;
+        assertTrue(L2_130.code.length > 0 && FACTORY_130.code.length > 0 && HANDLER_130.code.length > 0, "Safe 1.3.0 is here");
+        address[] memory owners = new address[](1);
+        owners[0] = both;
+        bytes memory init = abi.encodeCall(ISafe.setup, (owners, 1, address(0), "", HANDLER_130, address(0), 0, payable(0)));
+        address s1 = ISafeProxyFactory(FACTORY_130).createProxyWithNonce(L2_130, init, 1);
+        address s2 = ISafeProxyFactory(FACTORY_130).createProxyWithNonce(L2_130, init, 2);
+        assertEq(ISafeVersion(s1).VERSION(), "1.3.0");
+        bytes32 app = keccak256("an order");
+        bytes memory sig = _encodeSigs(_one(_bothSig(PRF, keccak256(abi.encode(app)))));
+        assertEq(IERC1271(s1).isValidSignature(app, sig), bytes4(0x1626ba7e));
+        assertEq(IERC1271(s2).isValidSignature(app, sig), bytes4(0x1626ba7e), "the same bytes, another Safe");
+    }
+
+    /// The same on an Instant Wallet (Safe 1.5.0): a signed message is tied to its Safe.
+    function test_an_instant_wallets_signed_message_is_its_own() public {
+        Passkey memory k2 = _passkey("pq-upgrade second wallet");
+        ISafe other = _deploySafe(_deploySigner(k2));
+        assertEq(ISafeVersion(address(safe)).VERSION(), "1.5.0");
+        // both wallets get the same both-keys owner
+        address[2] memory ws = [address(safe), address(other)];
+        for (uint256 i = 0; i < 2; i++) {
+            address was = ISafe(ws[i]).getOwners()[0];
+            vm.prank(ws[i]);
+            ISafe(ws[i]).swapOwner(SENTINEL, was, both);
+        }
+        bytes32 app = keccak256("an order");
+        bytes32 asked = ISafeVersion(address(safe)).getMessageHash(abi.encode(app));
+        bytes memory sig = _encodeSigs(_one(_bothSig(PRF, asked)));
+        assertEq(IERC1271(address(safe)).isValidSignature(app, sig), bytes4(0x1626ba7e));
+        try IERC1271(address(other)).isValidSignature(app, sig) returns (bytes4 r) {
+            assertTrue(r != bytes4(0x1626ba7e), "another Safe took it");
+        } catch {}
     }
 }

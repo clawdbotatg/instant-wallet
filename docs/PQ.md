@@ -178,13 +178,13 @@ The audit was of the wedgie's contracts (`~/leansphincsaudit/wedgie-pq-audit/who
 | P-256 needs the precompile, no fallback (W-3) | Not ours. The passkey's signer falls back to Daimo's contract, the real wallet's setting. |
 | `swapOwner` before the new owner has signed | Not ours. The same transaction checks the new owner's signature (`checkNSignatures`), for the upgrade and the update. |
 | Other networks stay on the old owner (W-4) | True here too, and meant: see "Still not post-quantum". The old owner is the passkey's own signer, not a retired key. |
-| Losing a key freezes the Safe | Less so here. The key is made from the passkey, so there is one thing to lose, and the wallet's recovery puts a plain passkey signer back. Recovery of an upgraded wallet is not tested yet. |
+| Losing a key freezes the Safe | Less so here. The key is made from the passkey, so there is one thing to lose, and the wallet's recovery puts a plain passkey signer back. Tested on a fork 12-10 (`PQUpgrade.fork.t.sol`): the DAO's 7-day recovery puts a new passkey in, and the upgraded wallet can cancel one. Not yet tried through the app. |
 
 Round two (`round2/`), new findings:
 
 | Finding | Here |
 |---|---|
-| Safe 1.3.0 doesn't tie a signed message to the Safe (B-1, not confirmed) | Every Instant Wallet is Safe 1.5.0. Since 12-10 the upgrade also reads the Safe's version and refuses one older than 1.4.1 (`newEnough` in `upgrade.ts`). |
+| Safe 1.3.0 doesn't tie a signed message to the Safe (B-1) | Confirmed on a fork 12-10: two 1.3.0 Safes with one both-keys owner take the same signature; two Instant Wallets don't (`PQUpgrade.fork.t.sol`). Every Instant Wallet is Safe 1.5.0. Since 12-10 the upgrade also reads the Safe's version and refuses one older than 1.4.1 (`newEnough` in `upgrade.ts`). |
 | Never make the passkey's signer an owner again | The passkey's half is the plain Safe hash, so on a wallet that went back, old halves would count alone. The app has no way back on the same passkey. Recovery puts in a new passkey. Other networks have their own hashes. |
 | Anyone can call `makePlain` with your key | Not ours. No plain keys, no logs read. |
 | "It can't be copied out" is wrong for phone passkeys | True here: see "Passkey sync" above. The app doesn't claim it. |

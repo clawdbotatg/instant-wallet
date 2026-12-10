@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Mono, Outfit } from "next/font/google";
+import { ButtonWatch } from "@/components/ButtonWatch";
 import { NetBar } from "@/components/NetBar";
 import { FundRelayHost } from "@/components/safe/FundRelayHost";
 import { BRAND_SCRIPT } from "@/lib/brand";
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <NetBar />
         {children}
         <FundRelayHost />
+        <ButtonWatch />
       </body>
     </html>
   );

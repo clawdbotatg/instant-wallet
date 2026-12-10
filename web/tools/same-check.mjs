@@ -66,6 +66,9 @@ const RULES = [
   { re: /[+−]\$\{[^}]*\}%|"[+−]"\}[^<]*%/, say: "a price's move drawn by hand: use <Change>" },
   { re: /className="sym">\{usd\((a|b)\.price\)/, say: "a coin's own price at the size of a balance: small and gray under its name (Austin 12-07)" },
   { re: /(btn|pill)[^>]*style=\{\{[^}]*\bheight: \d/, say: "a button with its own height: two heights only, 56 and 38" },
+  // every button, one place (Austin 12-09: rows that loaded pushed Sign half off the screen; a button's words were four lines)
+  { re: /(btn|pill)[^>]*style=\{\{[^}]*\b(fontSize|whiteSpace|lineHeight):/, say: "a button's letters sized or wrapped by hand: <ButtonWatch> fits every button's words on one line" },
+  { re: /\.scrollIntoView\(/, say: "a scroll to a button by hand: <ButtonWatch> keeps the main green button on screen", skip: ["components/safe/Keys.tsx"] }, // a confirm that opens below the fold
   { re: /inputMode="decimal"/, say: "an amount box by hand: use <AmountBox> (dollars first, switch to the coin)", skip: ["components/DropAdmin.tsx", "components/ClaimMaker.tsx"] }, // a drop's "dollars per claim" / "USDC on each": dollars only, no coin to switch to
 ];
 

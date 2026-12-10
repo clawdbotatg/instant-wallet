@@ -64,12 +64,7 @@ one more owner swap.
 
 Until 12-09 this site had its own passkeys. One of those is not in the list now, and can't sign here. Open
 **pq.instantwallet.io/?old** and the site asks for those passkeys instead, until the tab is closed (`oldPasskeys` in
-`web/lib/pq.ts`). The banner says so. The wallet it opens is that passkey's plain Instant Wallet.
-
-A wallet saved with one of those passkeys is marked `old` and opens only with `?old`. Without it the site is signed
-out of it: it can't sign there, and someone who found it open sent it money (Austin, 12-09). Every wallet a browser
-had saved on the staging site before this is marked `old` once (`tagOld` in `web/lib/safe/state.ts`); a real
-wallet opened there since has to be picked again.
+`web/lib/passkey.ts`). The banner says so. The wallet it opens is that passkey's plain Instant Wallet.
 
 ## What is shared with the real wallet, and what isn't
 

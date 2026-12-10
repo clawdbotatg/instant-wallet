@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { isPQ, oldPasskeys } from "@/lib/pq";
+import { oldPasskeys } from "@/lib/passkey";
+import { isPQ } from "@/lib/pq";
 
 /** The staging site says what it is on every screen (docs/PQ.md). Nothing on any other site. */
 export function PQMark() {

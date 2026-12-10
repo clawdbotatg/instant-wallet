@@ -6,7 +6,7 @@ import { feeText } from "@/lib/format";
 import { chainById, nativeSymbol } from "@/lib/chains";
 import { bio } from "@/lib/passkey";
 import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners, signerLabel } from "@/lib/safe/send";
-import { UPGRADE_CHAINS, canUpgrade, prepareUpgrade, upgraded } from "@/lib/safe/pq/upgrade";
+import { UPGRADE_CHAINS, canUpdate, canUpgrade, outdated, prepareUpgrade, upgraded } from "@/lib/safe/pq/upgrade";
 import { type ChainState, type SafeAccount, hasPasskey } from "@/lib/safe/state";
 import type { Asset } from "@/lib/types";
 import { Net, TimedBar, Words, stageLabel } from "../bits";
@@ -18,13 +18,19 @@ import { ErrorLine } from "./WedgieButton";
  * is swapped for one that needs the passkey AND a post-quantum key. Same wallet, same address. Two Face IDs: the
  * first makes the key and shows it can sign, the second is the wallet's own signature on the change, like any
  * other change in Settings (the Fee and Signed by rows, Sign, then a bar until the chain shows it).
+ *
+ * A wallet upgraded on an older build of the verifier gets Update: the same two Face IDs, one more owner swap, to
+ * the both-keys signer on the newest build (the gear on Home has a red mark until it is done).
  */
 export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { account: SafeAccount; st: ChainState | undefined; assets: Asset[]; onRefresh: () => void; onPoll: () => void; toast: (m: string) => void }) {
   const [busy, setBusy] = useState<"key" | "sign" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState<Prepared | null>(null);
   const [wait, setWait] = useState<number | null>(null);
-  const isOn = upgraded(st);
+  const old = outdated(st); // upgraded, on an older build of the verifier
+  const isOn = upgraded(st) && !old;
+  const update = canUpdate(account, st);
+  const title = old ? "Update post-quantum" : "Upgrade to post-quantum";
 
   // sent: refresh until the chain read shows the new owner
   useEffect(() => {
@@ -53,7 +59,7 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
     setError(null);
     try {
       const { pq, calls } = await prepareUpgrade(account, st);
-      setReady(await prepareOwners({ account, state: st, calls, signers: ownerSigners(st, account), feeToken: haveUsdc || !haveEth ? "usdc" : "eth", setup: true, pq, label: "Upgrade to post-quantum" }));
+      setReady(await prepareOwners({ account, state: st, calls, signers: ownerSigners(st, account), feeToken: haveUsdc || !haveEth ? "usdc" : "eth", setup: true, pq, label: title }));
     } catch (e: any) {
       setError(friendly(e));
     } finally {
@@ -91,8 +97,10 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
         </div>
       ) : ready ? (
         <div className="stack" style={{ gap: 8 }}>
-          <b>Upgrade to post-quantum</b>
-          <p className="fine">Same wallet, same address. On <Net chainId={chainId} /> it will need {bio()} and a post-quantum key for every send. Not audited yet.</p>
+          <b>{title}</b>
+          <p className="fine">
+            {old ? <>Same wallet, same address, same keys. On <Net chainId={chainId} /> it moves to the newest post-quantum check. Not audited yet.</> : <>Same wallet, same address. On <Net chainId={chainId} /> it will need {bio()} and a post-quantum key for every send. Not audited yet.</>}
+          </p>
           <div className="card">
             <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
               <span>Fee</span>
@@ -112,15 +120,21 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
         </div>
       ) : busy === "key" ? (
         <div className="stack" style={{ gap: 6 }}>
-          <p className="fine">Making your post-quantum key…</p>
+          <p className="fine">{old ? "Making your post-quantum key again…" : "Making your post-quantum key…"}</p>
           <TimedBar ms={6_000} />
         </div>
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <p>{isOn ? <>Post-quantum: <b>On</b></> : canUpgrade(account, st) ? <>{bio()} and a post-quantum key sign every send.</> : "Only for a wallet with one signer and no daily limit, for now."}</p>
-          {!isOn && canUpgrade(account, st) && (
-            <button className="btn btn-green btn-sm" aria-label="Upgrade to post-quantum" onClick={start} disabled={!!busy}>
-              Upgrade
+          <p>
+            {isOn ? <>Post-quantum: <b>On</b></>
+              : update ? <>Post-quantum: <b>On</b>. A newer check is out.</>
+              : old ? "A newer check is out. Only for a wallet with one signer and no daily limit, for now."
+              : canUpgrade(account, st) ? <>{bio()} and a post-quantum key sign every send.</>
+              : "Only for a wallet with one signer and no daily limit, for now."}
+          </p>
+          {(update || (!old && !isOn && canUpgrade(account, st))) && (
+            <button className="btn btn-green btn-sm" aria-label={title} onClick={start} disabled={!!busy}>
+              {update ? "Update" : "Upgrade"}
             </button>
           )}
         </div>

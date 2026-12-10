@@ -1,5 +1,5 @@
 import "server-only";
-import { type Hex, createPublicClient, createWalletClient, http } from "viem";
+import { type Address, type Hex, createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { chainById } from "@/lib/chains";
 import { upstreamRpc } from "@/lib/rpcServer";
@@ -9,6 +9,7 @@ import { RELAY } from "@/lib/safe/describe";
 import { indexerChains } from "@/lib/indexer";
 import { type PQMode, pqBytes, pqGas } from "@/lib/pq";
 import { l1FeeOf } from "@/lib/safe/l1fee";
+import { LEAN_VERIFIER } from "@/lib/safe/pq/lean";
 
 /** The relay's key, chains, and fee quote: shared by /api/safe/relay and drops (lib/drops.ts). */
 
@@ -123,15 +124,27 @@ export async function relayFunded(chainId: number, q: Quote, node?: string) {
 export const relayShortOf = (e: unknown, chainId: number): RelayShortInfo | undefined =>
   e instanceof RelayShort ? e.relay : !process.env.RELAYER_PRIVATE_KEY && String((e as any)?.message).startsWith(NO_RELAY) ? { chainId, address: null } : undefined;
 
+/** The newest leanSPHINCS verifier is on this network. Asked only for an upgrade ("up"), and a yes is kept: code
+ * doesn't go away. Can't tell: no, and the fee covers putting it out. */
+const hasVerifier = new Set<number>();
+export async function verifierOut(pc: { getCode: (a: { address: Address }) => Promise<Hex | undefined> }, chainId: number): Promise<boolean> {
+  if (hasVerifier.has(chainId)) return true;
+  const code = await pc.getCode({ address: LEAN_VERIFIER }).catch(() => undefined);
+  if (!code || code === "0x") return false;
+  hasVerifier.add(chainId);
+  return true;
+}
+
 /** `pq`: a send with the post-quantum key (lib/pq.ts PQMode): the leanSPHINCS check's gas and its bytes on top. */
 export async function quote(chainId: number, kind: SendKind, extra = 0n, node?: string, pq: PQMode = ""): Promise<Quote> {
   const { pc } = clients(chainId, node);
   const gasPrice = (await pc.getGasPrice()) + tipFloor(chainId); // what a tx pays now (base fee + tip), not the 2× max fee cap
   const usd = await nativeUsd(chainId);
+  const vOut = pq !== "up" || (await verifierOut(pc, chainId));
   // typical gas × 1.5, + the L1 data fee on an L2 (~$0.0002 on Base today; this allows ~2.5×)
-  const gas = GAS_TYPICAL[kind] + (extra > 0n ? (extra < GAS_BUDGET[kind] ? extra : GAS_BUDGET[kind]) : 0n) + pqGas(pq, chainId);
+  const gas = GAS_TYPICAL[kind] + (extra > 0n ? (extra < GAS_BUDGET[kind] ? extra : GAS_BUDGET[kind]) : 0n) + pqGas(pq, vOut);
   // its signature is 6 KB that doesn't compress: on an OP-stack network that is far over the flat allowance
-  const pqL1 = pq ? ((await l1FeeOf(pc, chainId, pqBytes(pq, chainId))) ?? 0n) : 0n;
+  const pqL1 = pq ? ((await l1FeeOf(pc, chainId, pqBytes(pq, vOut))) ?? 0n) : 0n;
   const feeEth = (gas * gasPrice * 15n) / 10n + (chainId === 1 ? 0n : L1_ALLOWANCE) + (pqL1 * 15n) / 10n;
   const feeUsdc = BigInt(Math.ceil((Number(feeEth) / 1e18) * usd * 1e6));
   return {

@@ -6,6 +6,7 @@ import { type Address, getAddress, isAddress, zeroAddress } from "viem";
 import { CHAINS, chainById, moneyChain } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
 import { coinKey, dayAgo, dayAgoKept } from "@/lib/price";
+import { canUpdate } from "@/lib/safe/pq/upgrade";
 import { type ChainState, type SafeAccount, onChain, plainAccount, withPQ, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
 import { type Asset, type Portfolio, keepLate } from "@/lib/types";
 import { loadHidden, loadPortfolio, loadShown, saveHidden, savePortfolio, saveShown } from "@/lib/store";
@@ -604,6 +605,8 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   // button connects it (<MineGo>).
   const isSafe = states.some(s => s.deployed);
   const can = account.watch && !states.length ? false : !isSafe || canSign(account, states);
+  // networks where a newer post-quantum check is out and this wallet can move to it: the red count on the gear
+  const updates = states.filter(s => canUpdate(account, s)).length;
   const signsAs = account.watch && account.me && states.some(s => s.deployed && s.owners.some(o => o.toLowerCase() === account.me!.toLowerCase())) ? account.me : null;
   const groups = signerGroups(states, assets, !!account.watch); // readChain drops a network whose code isn't a Safe: 7702 too
   const feeTokenOn = (chainId: number): "usdc" | "eth" => {
@@ -850,8 +853,9 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
         <Activity safe={account.address} chains={states.filter(s => s.deployed).map(s => s.chainId)} undeployed={states.filter(s => !s.deployed).map(s => s.chainId)} watched={!!account.watch} assets={portfolio?.assets ?? []} late={portfolio?.late} live={fresh} tick={actTick} onIn={j => receiving.current && setGot(g => [...j, ...g])} />
       </div>
 
-      <button className="fab fab-settings" aria-label="Settings" onClick={() => setView({ kind: "keys" })}>
+      <button className="fab fab-settings" aria-label={updates ? `Settings, ${updates} to update` : "Settings"} onClick={() => setView({ kind: "keys" })}>
         <GearIcon />
+        {updates > 0 && <span className="fab-badge">{updates}</span>}
       </button>
       {can && (
         <button className="fab" aria-label="Send or scan" onClick={() => setView({ kind: "send" })}>

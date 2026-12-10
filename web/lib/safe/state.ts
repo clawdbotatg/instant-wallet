@@ -4,7 +4,7 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
-import { type PQKey, bothAbi, leanKeyAbi, pqKeyOf, pqSignerAddress } from "./pq/lean";
+import { type PQKey, LEAN_CODES, bothAbi, leanKeyAbi, onVer, pqKeyOf, pqSignerAddress, verOf } from "./pq/lean";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
 export type SafeAccount = {
@@ -56,7 +56,7 @@ export function withPQ(a: SafeAccount, states: ChainState[]): SafeAccount | null
   const read = new Set(states.map(s => s.chainId));
   const pqOn = [...(a.pqOn ?? []).filter(c => !read.has(c)), ...on].sort((x, y) => x - y);
   const pq = states.find(s => s.pq)?.pq ?? a.pq;
-  if (JSON.stringify(pqOn) === JSON.stringify(a.pqOn ?? []) && pq?.root === a.pq?.root && pq?.seed === a.pq?.seed) return null;
+  if (JSON.stringify(pqOn) === JSON.stringify(a.pqOn ?? []) && pq?.root === a.pq?.root && pq?.seed === a.pq?.seed && (pq ? verOf(pq) : 0) === (a.pq ? verOf(a.pq) : 0)) return null;
   return { ...a, ...(pq ? { pq } : {}), pqOn };
 }
 
@@ -254,7 +254,8 @@ async function findPQ(chainId: number, a: SafeAccount, owners: Address[]): Promi
     if (curve.status !== "success" || slh.status !== "success" || String(curve.result).toLowerCase() !== plain) continue;
     const r2 = (await pc.multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: [call(slh.result, leanKeyAbi, "P"), call(slh.result, leanKeyAbi, "root")] })) as { status: string; result?: any }[];
     const pq = r2[0].status === "success" && r2[1].status === "success" ? pqKeyOf({ seed: r2[0].result, root: r2[1].result }) : undefined;
-    if (pq && pqSignerAddress(a.qx, a.qy, pq).toLowerCase() === owners[i].toLowerCase()) return pq;
+    // on which build of the verifier: the newest first
+    for (let v = LEAN_CODES.length - 1; pq && v >= 0; v--) if (pqSignerAddress(a.qx, a.qy, onVer(pq, v)).toLowerCase() === owners[i].toLowerCase()) return onVer(pq, v);
   }
   return undefined;
 }
@@ -343,7 +344,9 @@ export async function readChain(chainId: number, a0: SafeAccount): Promise<Chain
   const isOwner = (x: Address) => o.some(y => y.toLowerCase() === x.toLowerCase());
   const kept = onChain(a0, chainId);
   let pq = kept.burnerSigner !== a0.burnerSigner && isOwner(kept.burnerSigner) ? kept.pq : undefined;
-  if (pq) a = kept;
+  // moved to another build of the verifier since the account was saved: the same key, worked out here
+  if (!pq && a0.pq && hasPasskey(a0)) pq = LEAN_CODES.map((_, v) => onVer(a0.pq!, v)).reverse().find(p => isOwner(pqSignerAddress(a0.qx, a0.qy, p)));
+  if (pq) a = onChain(a0, chainId, { pq });
   if (!pq) {
     if (!isOwner(a0.burnerSigner) && !a0.watch) pq = await findPQ(chainId, a0, o.filter(x => !slotsOf(a0).includes(x.toLowerCase()))).catch(() => undefined);
     if (pq) a = onChain(a0, chainId, { pq });

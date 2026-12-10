@@ -9,7 +9,7 @@ import { NoExternal } from "./NoExternal";
 import { LocalOff } from "./LocalOff";
 import { isLocal } from "@/lib/local";
 import { isPQ } from "@/lib/pq";
-import { UPGRADE_CHAINS, upgraded } from "@/lib/safe/pq/upgrade";
+import { UPGRADE_CHAINS, outdated, upgraded } from "@/lib/safe/pq/upgrade";
 import { PQUpgrade } from "./PQUpgrade";
 import { useFeatures } from "@/lib/features";
 import { SimSetting } from "./SimSetting";
@@ -571,6 +571,17 @@ export function Keys({
   return (
     <div className="stack">
       <h2>{ours ? "Instant Wallet is a Safe multisig" : "Safe multisig"}</h2>
+      {/* Post-quantum, first (Austin 12-10: "move it to the top"): the staging site only (lib/pq.ts), one card per
+          network where the upgrade is offered, whichever network is picked below. The light is off again when a newer
+          check is out (the gear on Home has a red mark then) */}
+      {pqSite && ours && UPGRADE_CHAINS.map(c => {
+        const s = states.find(x => x.chainId === c);
+        return (
+          <Step title={<>Post-quantum on <Net chainId={c} /></>} done={upgraded(s) && !outdated(s)} key={`pq${c}`}>
+            <PQUpgrade account={account0} st={s} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />
+          </Step>
+        );
+      })}
       <ChainSelect value={chainId} onChange={setChainId} />
       {st && (
         <Summary
@@ -907,13 +918,6 @@ export function Keys({
       {local && (
         <Step title="Balances and prices" key="indexer">
           <LocalIndexer chainId={chainId} toast={toast} />
-        </Step>
-      )}
-
-      {/* the staging site only (lib/pq.ts), and only where the upgrade is offered */}
-      {pqSite && ours && UPGRADE_CHAINS.includes(chainId) && (
-        <Step title={<>Post-quantum on <Net chainId={chainId} /></>} done={upgraded(st)} key={`pq${chainId}`}>
-          <PQUpgrade account={account0} st={st} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />
         </Step>
       )}
 

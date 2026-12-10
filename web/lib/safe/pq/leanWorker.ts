@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { hexToBytes } from "viem";
-import { pqSignerAddress, slhHash } from "./lean";
+import { onVer, pqSignerAddress, slhHash } from "./lean";
 import { leanKeys, leanSignHash, leanWipe } from "./leanKeys";
 import type { LeanReq, LeanRes } from "./client";
 
@@ -11,7 +11,7 @@ self.onmessage = (e: MessageEvent<LeanReq>) => {
   try {
     const k = leanKeys(prf);
     try {
-      const h = tie ? hexToBytes(slhHash(tie.chainId, pqSignerAddress(tie.x, tie.y, k.pq), tie.hash)) : hash;
+      const h = tie ? hexToBytes(slhHash(tie.chainId, pqSignerAddress(tie.x, tie.y, onVer(k.pq, tie.v)), tie.hash)) : hash;
       post({ ok: true, pq: k.pq, sig: h ? leanSignHash(k, h) : undefined });
     } finally {
       leanWipe(k.sk);

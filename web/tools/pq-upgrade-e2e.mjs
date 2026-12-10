@@ -190,6 +190,67 @@ try {
   const DAVE = rand();
   await send(DAVE, "5", "4");
   ok(usdcOf(DAVE) === 5_000_000n, "and it sends");
+
+  // ---- 5. a newer build of the verifier is out. The wallet is put back on the first build (the fork lets the
+  // wallet itself swap its owner, no signature), as a wallet upgraded before 12-10 is: the gear gets a red 1,
+  // Post-quantum is the first card in Settings, and Update moves it to the newest build with the same two Face IDs.
+  const here = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
+  const first = JSON.parse(
+    tsx(`import("./lib/safe/pq/lean.ts").then(m => { const pq = { seed: "${here.pq.seed}", root: "${here.pq.root}" }; console.log(JSON.stringify({ newest: m.pqSignerAddress("${acct.qx}", "${acct.qy}", m.onVer(pq, m.LATEST)), old: m.pqSignerAddress("${acct.qx}", "${acct.qy}", pq), parts: m.pqDeployCalls("${acct.qx}", "${acct.qy}", pq).map(d => ({ address: d.address, to: d.call.to, data: d.call.data })) })); })`),
+  );
+  ok(first.newest.toLowerCase() === both.toLowerCase() && first.old.toLowerCase() !== both.toLowerCase(), "the upgrade above went to the newest build; the first build's signer is another address");
+  cast(`rpc anvil_impersonateAccount ${relay}`);
+  for (const d of first.parts) if (cast(`code ${d.address}`) === "0x") cast(`send ${d.to} ${d.data} --from ${relay} --unlocked`);
+  cast(`rpc anvil_stopImpersonatingAccount ${relay}`);
+  cast(`rpc anvil_setBalance ${acct.address} 0xde0b6b3a7640000`);
+  cast(`rpc anvil_impersonateAccount ${acct.address}`);
+  cast(`send ${acct.address} "swapOwner(address,address,address)" 0x0000000000000000000000000000000000000001 ${both} ${first.old} --from ${acct.address} --unlocked`);
+  cast(`rpc anvil_stopImpersonatingAccount ${acct.address}`);
+  ok(owners(acct.address) === `[${first.old.toLowerCase()}]`, "the wallet is on the first build of the verifier");
+  await page.goto(`${APP}/`);
+  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+  const badge = page.locator(".fab-settings .fab-badge");
+  await badge.waitFor({ timeout: 30000 }).catch(() => {});
+  ok((await badge.count()) === 1 && (await badge.textContent()) === "1", "the gear has a red 1");
+  await page.screenshot({ path: `${OUT}/5-badge.png` });
+  // it still sends where it is, before the update
+  const ERIN = rand();
+  await send(ERIN, "3", "5a");
+  ok(usdcOf(ERIN) === 3_000_000n, "on the first build it still sends");
+  await page.getByRole("button", { name: /^Settings/ }).tap();
+  const upd = page.getByRole("button", { name: "Update post-quantum" });
+  await upd.waitFor({ timeout: 30000 });
+  ok(((await page.locator(".sheet .card").first().textContent()) || "").startsWith("Post-quantum on"), "Post-quantum is the first card in Settings");
+  await page.screenshot({ path: `${OUT}/5-settings.png` });
+  const headU = Number(cast("block-number"));
+  const rU = usdcOf(relay);
+  await upd.tap();
+  await sign.waitFor({ timeout: 60000 }).catch(async e => {
+    console.log("on screen:", await page.locator(".err").allTextContents());
+    await page.screenshot({ path: `${OUT}/5-error.png` });
+    throw e;
+  });
+  await page.screenshot({ path: `${OUT}/5-ready.png` });
+  await sign.tap();
+  await page.waitForFunction(() => [...document.querySelectorAll(".card.step")].some(c => /Post-quantum: On$/.test((c.textContent || "").trim())), null, { timeout: 120000 }).catch(async e => {
+    console.log("on screen:", await page.locator(".err").allTextContents());
+    await page.screenshot({ path: `${OUT}/5-error.png` });
+    throw e;
+  });
+  await page.screenshot({ path: `${OUT}/5-updated.png` });
+  ok(owners(acct.address) === `[${both.toLowerCase()}]`, "on chain its one signer is the newest build's again");
+  const upl = JSON.parse(cast(`logs --from-block ${headU} --address ${acct.address} --json`));
+  const rcP = JSON.parse(cast(`receipt ${upl.at(-1).transactionHash} --json`));
+  ok(usdcOf(relay) > rU, `the update: ${Number(rcP.gasUsed)} gas, fee ${Number(usdcOf(relay) - rU) / 1e6} USDC`);
+  await page.goto(`${APP}/`);
+  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+  await page.waitForTimeout(4000);
+  ok((await badge.count()) === 0, "the red 1 is gone");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
+  ok(saved.pq?.v === 1, "the saved key names the newest build");
+  const FRAN = rand();
+  await send(FRAN, "2", "5b");
+  ok(usdcOf(FRAN) === 2_000_000n, "and it sends");
 } catch (e) {
   fails++;
   console.log("FAIL", e.message.split("\n")[0]);

@@ -6,8 +6,9 @@ import type { PQKey } from "./lean";
  * leanSPHINCS key from it, signs, and is closed. The secret key is never kept: every signature takes a Face ID.
  */
 /** `hash`: sign these 32 bytes. `tie`: sign `tie.hash` as BothSigner asks, tied to the network and to the both-keys
- * signer of passkey (x, y) and this key: for a key whose signer isn't known before the key is made (the upgrade). */
-export type LeanReq = { prf: Uint8Array; hash?: Uint8Array; tie?: { chainId: number; x: Hex; y: Hex; hash: Hex } };
+ * signer of passkey (x, y) and this key on build `v` of the verifier (lean.ts): for a key whose signer isn't known
+ * before the key is made (the upgrade). The key that comes back has no `v`: the caller knows which build it asked for. */
+export type LeanReq = { prf: Uint8Array; hash?: Uint8Array; tie?: { chainId: number; x: Hex; y: Hex; hash: Hex; v: number } };
 export type LeanRes = { ok: true; pq: PQKey; sig?: Hex } | { ok: false; error: string };
 
 function run(req: LeanReq): Promise<Extract<LeanRes, { ok: true }>> {

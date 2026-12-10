@@ -29,7 +29,7 @@ import {
 import { GAS_BUDGET, type SendKind, feePaid, rolesCalls, unpackMultiSend } from "@/lib/safe/fee";
 import { authCall, validAuth } from "@/lib/claim";
 import { MAX_DATA, l1Fee, l1Owed } from "@/lib/safe/l1fee";
-import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor } from "@/lib/safe/relayCore";
+import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor, verifierOut } from "@/lib/safe/relayCore";
 import { tooMany } from "@/lib/limit";
 import { fromLocalCopy, nodeOf } from "@/lib/local";
 import { type PQMode, isPQ, pqGas, pqMode } from "@/lib/pq";
@@ -257,18 +257,19 @@ export async function POST(req: NextRequest) {
       });
     // a load-balanced RPC can be a block behind the client's last read (a deposit, the previous send): retry once
     // estimate at the real fee (a contract can behave differently when tx.gasprice is 0), and never above the budget
+    const vOut = pq !== "up" || (await verifierOut(pc, chainId)); // an upgrade may have to put the verifier out too
     const estimate = () => pc.estimateGas({ account: me, to, data, ...(fees ?? { maxFeePerGas: BigInt(q.gasPrice), maxPriorityFeePerGas: 1n }) });
     const gas = await estimate()
       .catch(() => new Promise(r => setTimeout(r, 3000)).then(estimate))
       .catch(async (e: any) => {
         // the relay's own money, not the transaction: a node answers an estimate it can't afford with words like
         // "gas required exceeds allowance". With less than this kind's whole budget at the max fee, say that instead
-        const top = (GAS_BUDGET[kind] + pqGas(pq, chainId)) * (fees && "maxFeePerGas" in fees ? fees.maxFeePerGas : BigInt(q.gasPrice) * 2n);
+        const top = (GAS_BUDGET[kind] + pqGas(pq, vOut)) * (fees && "maxFeePerGas" in fees ? fees.maxFeePerGas : BigInt(q.gasPrice) * 2n);
         const bal = await pc.getBalance({ address: me }).catch(() => top);
         if (bal < top) throw relayShort(chainId, me, bal, top, q.ethUsd);
         throw new Error(`it would fail on chain: ${e?.shortMessage || e?.message || e}`);
       });
-    if (gas > GAS_BUDGET[kind] + pqGas(pq, chainId)) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
+    if (gas > GAS_BUDGET[kind] + pqGas(pq, vOut)) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
     if ((data.length - 2) / 2 > MAX_DATA) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
     // the L1 data fee: the flat allowance for a normal send, the chain's own number for one padded far past it
     const l1 = chainId === 1 ? 0n : l1Owed(await l1Fee(pc, chainId, data), L1_ALLOWANCE);

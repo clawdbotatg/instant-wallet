@@ -22,11 +22,12 @@ export const PQ_GAS = 300_000n;
 /** Gas the upgrade adds on top of a wallet change ("setup"): the helper, the key's LeanKey, BothSigner, the swap
  * and the new owner's first check were 1.26M in all on a Base fork, under a wallet change's usual 1.4M. A margin. */
 export const PQ_DEPLOY_GAS = 200_000n;
-/** Networks where the shared verifier is already out (wedgie-pq put it there, 12-09). Anywhere else a wallet's first
- * send puts it out too: 11.6 KB of code, 2.5M gas measured. */
-const HAS_VERIFIER = new Set([1, 8453]);
+/** The shared verifier, on a network where no one has put the newest build out yet: the first wallet to upgrade or
+ * update there puts it out too, 11.6 KB of code, 2.5M gas measured. The relay asks the network (relayCore.ts
+ * verifierOut). */
 export const PQ_VERIFIER_GAS = 2_900_000n;
-/** The gas a post-quantum send adds, for the fee and the relay's limit. */
-export const pqGas = (mode: PQMode, chainId: number) => (!mode ? 0n : PQ_GAS + (mode === "up" ? PQ_DEPLOY_GAS + (HAS_VERIFIER.has(chainId) ? 0n : PQ_VERIFIER_GAS) : 0n));
+/** The gas a post-quantum send adds, for the fee and the relay's limit. `verifierOut`: the newest verifier is
+ * already on that network. */
+export const pqGas = (mode: PQMode, verifierOut = true) => (!mode ? 0n : PQ_GAS + (mode === "up" ? PQ_DEPLOY_GAS + (verifierOut ? 0n : PQ_VERIFIER_GAS) : 0n));
 /** The bytes it adds (an OP-stack network charges Ethereum's price for each). */
-export const pqBytes = (mode: PQMode, chainId: number) => (!mode ? 0 : 6_300 + (mode === "up" ? 4_700 + (HAS_VERIFIER.has(chainId) ? 0 : 11_700) : 0));
+export const pqBytes = (mode: PQMode, verifierOut = true) => (!mode ? 0 : 6_300 + (mode === "up" ? 4_700 + (verifierOut ? 0 : 11_700) : 0));

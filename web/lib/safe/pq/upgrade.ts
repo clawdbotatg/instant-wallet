@@ -3,9 +3,9 @@ import { assertChallenge } from "../../passkey";
 import { NO_PRF, isPQ } from "../../pq";
 import { type Call, SENTINEL, abi, encodeSignatures, encodeWebAuthn, selfCall } from "../core";
 import { toWebAuthnSig } from "../sign";
-import { type ChainState, type SafeAccount, hasPasskey } from "../state";
+import { type ChainState, type SafeAccount, hasPasskey, onChain } from "../state";
 import { pqSignTied } from "./client";
-import { type PQKey, encodeBoth, pqSignerAddress } from "./lean";
+import { type PQKey, LATEST, encodeBoth, onVer, pqSignerAddress, sameKey, verOf } from "./lean";
 
 /**
  * EXPERIMENTAL, UNAUDITED: upgrading a wallet to a post-quantum signer (docs/PQ.md). The wallet stays: same address,
@@ -14,6 +14,10 @@ import { type PQKey, encodeBoth, pqSignerAddress } from "./lean";
  *
  * It can't lock the wallet: the same transaction that swaps the owner asks the wallet to check a signature by the
  * new owner (Safe's checkNSignatures). If the new signer can't sign, the whole transaction fails and nothing changes.
+ *
+ * Staying up to date: ethereum/lean-sphincs is under audit and puts out new builds of its verifier. A wallet on an
+ * older one moves the same way, one more owner swap: the both-keys signer that names the old verifier is swapped
+ * for one that names the newest (the same two keys), checked in the same transaction.
  */
 
 /** Where the upgrade is offered: Ethereum only (Austin, 12-09). */
@@ -27,6 +31,11 @@ export const canUpgrade = (a: SafeAccount, st: ChainState | undefined): boolean 
   isPQ() && !!st && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && !st.pq && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], a.burnerSigner) && !st.roles;
 /** Upgraded here: the owner is this passkey's both-keys signer. */
 export const upgraded = (st: ChainState | undefined) => !!st?.pq;
+/** Upgraded here, on a build of the verifier that isn't the newest. */
+export const outdated = (st: ChainState | undefined) => !!st?.pq && verOf(st.pq) < LATEST;
+/** This wallet can move to the newest build on st's network now: the same wallets as canUpgrade. */
+export const canUpdate = (a: SafeAccount, st: ChainState | undefined): boolean =>
+  isPQ() && !!st && outdated(st) && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], onChain(a, st.chainId, st).burnerSigner) && !st.roles;
 
 /** What the new owner signs to show it can: any bytes do, these say what they are for. */
 const proofData = (chainId: number, a: SafeAccount, nonce: bigint): Hex =>
@@ -35,25 +44,31 @@ const proofData = (chainId: number, a: SafeAccount, nonce: bigint): Hex =>
 /**
  * The first Face ID: makes the leanSPHINCS key and the new owner's first signature. Gives the key and the calls
  * for the wallet's own transaction (the second Face ID, by the old owner, through the normal send):
- *   1. swapOwner(the passkey's signer -> the both-keys signer)
- *   2. checkNSignatures(the proof, signed by the both-keys signer): fails the whole transaction if it can't sign
+ *   1. swapOwner(the owner now -> the both-keys signer on the newest build)
+ *   2. checkNSignatures(the proof, signed by that signer): fails the whole transaction if it can't sign
+ * The owner now is the passkey's signer (the upgrade), or the both-keys signer on an older build (the update).
  */
 export async function prepareUpgrade(a: SafeAccount, st: ChainState): Promise<{ pq: PQKey; calls: Call[] }> {
-  if (!canUpgrade(a, st)) throw new Error("This wallet can't be upgraded here yet.");
+  const update = canUpdate(a, st);
+  if (!update && !canUpgrade(a, st)) throw new Error("This wallet can't be upgraded here yet.");
   const chainId = st.chainId;
+  const from = onChain(a, chainId, st).burnerSigner;
   const data = proofData(chainId, a, st.nonce);
   const h = keccak256(data);
   const f = await assertChallenge(a.credentialId, h);
   if (!f.prf) throw new Error(NO_PRF);
   const webauthn = encodeWebAuthn(toWebAuthnSig(f.authenticatorData, f.clientDataJSON, f.r, f.s, h));
-  const { pq, sig } = await pqSignTied(f.prf, { chainId, x: a.qx, y: a.qy, hash: h }).finally(() => f.prf!.fill(0));
+  const made = await pqSignTied(f.prf, { chainId, x: a.qx, y: a.qy, hash: h, v: LATEST }).finally(() => f.prf!.fill(0));
+  // an update keeps the key: a passkey that gives another secret here would swap in a key the wallet never had
+  if (update && !sameKey(made.pq, st.pq)) throw new Error("This passkey made a different post-quantum key than this wallet's. Nothing was sent.");
+  const [pq, sig] = [onVer(made.pq, LATEST), made.sig];
   const both = pqSignerAddress(a.qx, a.qy, pq);
   const proof = encodeSignatures([{ signer: both, data: encodeBoth(webauthn, sig), kind: "contract" }]);
-  const i = st.owners.findIndex(o => eq(o, a.burnerSigner));
+  const i = st.owners.findIndex(o => eq(o, from));
   return {
     pq,
     calls: [
-      selfCall(a.address, encodeFunctionData({ abi: abi.safe, functionName: "swapOwner", args: [i === 0 ? SENTINEL : st.owners[i - 1], a.burnerSigner, both] })),
+      selfCall(a.address, encodeFunctionData({ abi: abi.safe, functionName: "swapOwner", args: [i === 0 ? SENTINEL : st.owners[i - 1], from, both] })),
       selfCall(a.address, encodeFunctionData({ abi: abi.safeTxData, functionName: "checkNSignatures", args: [h, data, proof, 1n] })),
     ],
   };

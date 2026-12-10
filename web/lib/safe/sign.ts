@@ -4,7 +4,7 @@ import { bytesToBase64url, hexToBytes } from "../webauthn";
 import { NO_PRF } from "../pq";
 import { type Sig, type WebAuthnSig, encodeWebAuthn } from "./core";
 import { pqSign } from "./pq/client";
-import { encodeBoth, pqSignerAddress, slhHash } from "./pq/lean";
+import { LEAN_CODES, encodeBoth, onVer, pqSignerAddress, sameKey, slhHash } from "./pq/lean";
 import { knownAccounts } from "./state";
 
 /**
@@ -30,7 +30,8 @@ async function signerBytes(credentialId: string, signer: Address, hash: Hex, cha
   const a = await assertChallenge(credentialId, hash);
   const webauthn = encodeWebAuthn(toWebAuthnSig(a.authenticatorData, a.clientDataJSON, a.r, a.s, hash));
   // the both-keys signer of this passkey (a network where the wallet was upgraded)? Then the second signature too
-  const k = knownAccounts().find(k => k.credentialId === credentialId && !!k.pq && eq(pqSignerAddress(k.qx, k.qy, k.pq), signer));
+  // on any build of the verifier: the saved key may still name the build before a move the chain already shows
+  const k = knownAccounts().find(k => k.credentialId === credentialId && !!k.pq && LEAN_CODES.some((_, v) => eq(pqSignerAddress(k.qx, k.qy, onVer(k.pq!, v)), signer)));
   if (!k?.pq) {
     a.prf?.fill(0);
     return webauthn;
@@ -39,7 +40,7 @@ async function signerBytes(credentialId: string, signer: Address, hash: Hex, cha
   const made = await pqSign(a.prf, slhHash(chainId, signer, hash)).finally(() => a.prf!.fill(0));
   // the key this Face ID made must be the wallet's: a passkey that gives another secret on this device would sign
   // with a key the wallet doesn't know (review 12-04, finding 7)
-  if (k.pq.seed.toLowerCase() !== made.pq.seed.toLowerCase() || k.pq.root.toLowerCase() !== made.pq.root.toLowerCase())
+  if (!sameKey(k.pq, made.pq))
     throw new Error("This passkey made a different post-quantum key than this wallet's. Nothing was sent.");
   return encodeBoth(webauthn, made.sig);
 }

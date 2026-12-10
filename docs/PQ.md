@@ -1,6 +1,6 @@
 # Post-quantum Instant Wallet (staging)
 
-2026-12-09. **Not audited. Small money only.** It lives on the `pq` branch and at **pq.instantwallet.io**.
+2026-12-10. **Not audited. Small money only.** It lives on the `pq` branch and at **pq.instantwallet.io**.
 instantwallet.io doesn't have this code and nothing there changes.
 
 ## What pq.instantwallet.io is
@@ -46,6 +46,32 @@ works the owner's address out again from them, and only then takes it as this pa
 **Which wallets, for now.** One signer (the passkey), no daily limit. A wallet with a wedgie, a browser wallet,
 invited signers or a daily limit has more to move than the owner. Not built.
 
+## Staying up to date
+
+leanSPHINCS is under audit, and they put out new builds of the verifier. We follow each one (Austin, 12-10). A
+wallet moves with one more owner swap: same wallet, same address, same two keys. Only the contracts that check the
+key are new.
+
+- **The red count on the gear.** A wallet upgraded on an older build gets a red 1 on the Settings button on Home.
+- **Post-quantum is the first card in Settings.** It says "A newer check is out." and has a green **Update**.
+- **Update** is the upgrade again, two Face IDs: `swapOwner(the old both-keys signer → the new one)`, then
+  `checkNSignatures` by the new one. If the new one can't sign, nothing changes.
+- **Until then the wallet works as before**, signing through the old verifier.
+
+The builds, oldest first (`LEAN_CODES` in `web/lib/safe/pq/lean.ts`; a saved key's `v` is its number, none is 0):
+
+| | lean-sphincs commit | compiler | verifier | since |
+|---|---|---|---|---|
+| 0 | `164608f` | solc 0.8.33 | `0xE8Af336614708DBd2fe73dA93c9ba06BDc8451c5` | 12-09 |
+| 1 | `1758c48` | solc 0.8.39 | `0x141120F50842B1334d7237d300cc5Dd003eA28cD` | 12-10 |
+
+Build 1 has the same source as build 0 but for the pragma line: they pinned the compiler to 0.8.39, which has 9
+fewer known bugs than 0.8.33. wedgie-pq put it on Ethereum and Base (12-10).
+
+**A new build, step by step:** build `evm/src/LeanSphincs.sol` in their repo at their commit with their settings
+(`forge build`); add the creation code as `LeanSphincsCodeN.sol` and `LEAN_CODE_N` in `codes.ts`; put it at the end
+of `LEAN_CODES`; add it to `PQUpgrade.fork.t.sol`; tell the wedgie session the commit, so both land on one address.
+
 **What leanSPHINCS is not.** Not a NIST standard, and not audited yet: their README says "under audit, may change,
 do not use in production". It has a Lean 4 proof of its security (143 bits). A key is good for 340,000 signatures
 (their "standard users" profile; the PQ wedgie uses the same). If their scheme changes, a wallet upgrades again:
@@ -83,10 +109,11 @@ The upgrade is switched by one check, `isPQ()` (`web/lib/pq.ts`): the site's nam
 | Part | Where |
 |---|---|
 | The signer that needs both | wedgie-pq's `BothSigner`, byte for byte (`contracts/pq/BothSignerCode.sol`; the test pins its hash) |
-| The leanSPHINCS check, one for every wallet | ethereum/lean-sphincs's verifier, as wedgie-pq deploys it (`contracts/pq/LeanSphincsCode.sol`) |
+| The leanSPHINCS check, one for every wallet | ethereum/lean-sphincs's verifier, as wedgie-pq deploys it: the newest build `contracts/pq/LeanSphincsCode1.sol`, the first `LeanSphincsCode.sol` (Staying up to date) |
 | The key's own contract | wedgie-pq's `LeanKey`, byte for byte (`contracts/pq/LeanKeyCode.sol`; the test pins its hash) |
 | Addresses, the deploys | `web/lib/safe/pq/lean.ts` |
-| The upgrade | `web/lib/safe/pq/upgrade.ts`, `web/components/safe/PQUpgrade.tsx` |
+| The upgrade, and the update to a newer build | `web/lib/safe/pq/upgrade.ts`, `web/components/safe/PQUpgrade.tsx` |
+| The red count on the gear | `canUpdate` in `upgrade.ts`, `web/components/safe/SafeApp.tsx` |
 | Which signer a network has | `web/lib/safe/state.ts` (`readChain`, `onChain`) |
 | The scheme: keys, signatures, verify | `web/lib/safe/pq/leansphincs.ts` |
 | The passkey's secret to a key | `web/lib/safe/pq/leanKeys.ts` |
@@ -96,9 +123,10 @@ The upgrade is switched by one check, `isPQ()` (`web/lib/pq.ts`): the site's nam
 
 The key's contracts go out through the deterministic deployer (`0x4e59…956C`) in the same transaction as the
 upgrade, before the wallet's own: the verifier (only if it isn't there yet), the key's `LeanKey` naming the
-verifier, then `BothSigner` naming the passkey's signer and that `LeanKey`. The verifier is at
-`0xE8Af336614708DBd2fe73dA93c9ba06BDc8451c5` on every network. wedgie-pq put it on Ethereum and Base (12-09); on
-Gnosis, Optimism and Arbitrum the first wallet to upgrade would put it there (2.5M gas more, once).
+verifier, then `BothSigner` naming the passkey's signer and that `LeanKey`. The newest verifier
+is at `0x141120F50842B1334d7237d300cc5Dd003eA28cD` on every network. wedgie-pq put it on Ethereum and Base (12-10);
+on Gnosis, Optimism and Arbitrum the first wallet to upgrade would put it there (2.5M gas more, once). The relay asks
+the network whether it is there before it prices an upgrade (`verifierOut` in `relayCore.ts`).
 
 The key: `HKDF-SHA256(the passkey's PRF secret, "instant-wallet pq leansphincs v1")`, 32 bytes, is the scheme's
 seed. Any device the passkey syncs to makes the same key. It is made again for each signature in a worker that is
@@ -107,11 +135,12 @@ closed after; it is never stored or shown. It is a new key: nothing the earlier 
 
 ## The same contracts as the PQ wedgie
 
-From github.com/clawdbotatg/wedgie-pq at commit `f6c562b`.
+From github.com/clawdbotatg/wedgie-pq: the first build at commit `f6c562b`, the newest at `d064015`.
 
 | What | How it is theirs | Checked by |
 |---|---|---|
-| The verifier | ethereum/lean-sphincs `evm/src/LeanSphincs.sol` at `164608f`, built in their repo with their settings. Our file is wedgie-pq's `LeanSphincsCode.sol`, not changed. | Its address is the live one. On a fork with no verifier, the code we put out has the live one's hash (`test_the_contracts_are_the_wedgies`) |
+| The verifier, first build | ethereum/lean-sphincs `evm/src/LeanSphincs.sol` at `164608f`, built in their repo with their settings. Our file is wedgie-pq's `LeanSphincsCode.sol`, not changed. | Its address is the live one. On a fork with no verifier, the code we put out has the live one's hash (`test_the_contracts_are_the_wedgies`) |
+| The verifier, newest build | The same file at `1758c48`, built the same way. The bytes are wedgie-pq's `LeanSphincsCode.sol` at `d064015`. | Our own build in their repo gives the same bytes; its hash and address are pinned (`test_the_newest_verifier_is_their_build_and_the_apps`); the code on Ethereum and Base has our build's hash (read 12-10) |
 | `LeanKey` | wedgie-pq's creation code. | Its hash is the one wedgie-pq's test pins. The wedgie's factory (`0xEAbF6564…2234`) gives the same address for the same key |
 | `BothSigner` | wedgie-pq's creation code, not changed since 12-06. | Its hash is pinned |
 
@@ -146,6 +175,7 @@ Measured on a Base fork (`tools/pq-upgrade-e2e.mjs`, `PQUpgrade.fork.t.sol`, `PQ
 | The check alone | 83,318 | |
 | The upgrade | about 1.26M (the wallet's own part 0.97M) | 12,900 |
 | A send after it | about 0.40M | 7,000 |
+| An update to a newer build | about 0.70M | |
 | A plain send | about 0.2M | |
 
 Signing takes about 3 s on a laptop after the Face ID, nearly all of it making the key again (565,000 hashes); the

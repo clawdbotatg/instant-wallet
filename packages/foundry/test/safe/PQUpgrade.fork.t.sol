@@ -4,7 +4,12 @@ pragma solidity ^0.8.28;
 import "./SafeBase.sol";
 import { BothSignerCode, IBothSigner } from "../../contracts/pq/BothSignerCode.sol";
 import { LeanSphincsCode } from "../../contracts/pq/LeanSphincsCode.sol";
+import { LeanSphincsCode1 } from "../../contracts/pq/LeanSphincsCode1.sol";
 import { LeanKeyCode } from "../../contracts/pq/LeanKeyCode.sol";
+
+interface ILeanKeyV {
+    function verifier() external view returns (address);
+}
 
 interface ISafeCheck {
     function checkNSignatures(bytes32 dataHash, bytes memory data, bytes memory signatures, uint256 requiredSignatures) external view;
@@ -13,7 +18,10 @@ interface ISafeCheck {
 /// EXPERIMENTAL: upgrading an Instant Wallet to a post-quantum signer (docs/PQ.md, web/lib/safe/pq/upgrade.ts). The
 /// wallet is a plain one: its passkey's signer is its one owner. One transaction of its own swaps that owner for
 /// BothSigner (the passkey AND a leanSPHINCS key) and, in the same batch, asks the wallet to check a signature by
-/// the new owner: if the new owner can't sign, nothing changes. Keys and signatures come from the site's own signer:
+/// the new owner: if the new owner can't sign, nothing changes. A wallet upgraded on the first build of the verifier
+/// (LeanSphincsCode, 164608f) moves to the newest (LeanSphincsCode1, 1758c48) the same way: one more owner swap, to
+/// a BothSigner over the same two keys whose LeanKey names the new verifier. Keys and signatures come from the
+/// site's own signer:
 ///   cd packages/foundry && BASE_RPC_URL=<an Alchemy URL> forge test --ffi --match-path test/safe/PQUpgrade.fork.t.sol -vv
 contract PQUpgradeTest is SafeBase {
     address constant DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
@@ -24,6 +32,12 @@ contract PQUpgradeTest is SafeBase {
     address passkeySigner;
     address leanKey;
     address both;
+    // the same two keys on the newest build of the verifier
+    address verifier1;
+    address leanKey1;
+    address both1;
+    bytes keyInit1;
+    bytes bothInit1;
     ISafe safe;
     address bob = makeAddr("bob");
 
@@ -51,8 +65,12 @@ contract PQUpgradeTest is SafeBase {
     /// The new owner's two signatures over `h`: the passkey's, and the leanSPHINCS key's over h tied to this
     /// network and to BothSigner.
     function _bothSig(bytes32 prf, bytes32 h) internal returns (Sig memory) {
-        bytes32 tied = keccak256(abi.encode(keccak256("wedgie-pq BothSigner v1"), block.chainid, both, h));
-        return Sig(both, abi.encode(_webauthn(k, h), _ffi("sign", abi.encodePacked(prf), abi.encodePacked(tied))), false);
+        return _bothSigOf(both, prf, h);
+    }
+
+    function _bothSigOf(address b, bytes32 prf, bytes32 h) internal returns (Sig memory) {
+        bytes32 tied = keccak256(abi.encode(keccak256("wedgie-pq BothSigner v1"), block.chainid, b, h));
+        return Sig(b, abi.encode(_webauthn(k, h), _ffi("sign", abi.encodePacked(prf), abi.encodePacked(tied))), false);
     }
 
     function setUp() public {
@@ -73,13 +91,29 @@ contract PQUpgradeTest is SafeBase {
         _put(LeanSphincsCode.CODE);
         _put(keyInit);
         _put(bothInit);
+        // the newest build: worked out here, put out only by the tests that move to it
+        verifier1 = _at(LeanSphincsCode1.CODE);
+        keyInit1 = abi.encodePacked(LeanKeyCode.CODE, abi.encode(seed, root, verifier1));
+        leanKey1 = _at(keyInit1);
+        bothInit1 = abi.encodePacked(BothSignerCode.CODE, abi.encode(passkeySigner, leanKey1));
+        both1 = _at(bothInit1);
+    }
+
+    function _putNewest() internal {
+        _put(LeanSphincsCode1.CODE);
+        _put(keyInit1);
+        _put(bothInit1);
     }
 
     /// The wallet's own upgrade transaction: swap the owner, then check the new owner's signature over the proof.
     function _upgrade(bytes memory proofSigs, bytes memory data) internal view returns (SafeTx memory) {
+        return _swap(passkeySigner, both, proofSigs, data);
+    }
+
+    function _swap(address from, address to, bytes memory proofSigs, bytes memory data) internal view returns (SafeTx memory) {
         return _batch(
             abi.encodePacked(
-                _call(address(safe), 0, abi.encodeCall(ISafe.swapOwner, (SENTINEL, passkeySigner, both))),
+                _call(address(safe), 0, abi.encodeCall(ISafe.swapOwner, (SENTINEL, from, to))),
                 _call(address(safe), 0, abi.encodeCall(ISafeCheck.checkNSignatures, (keccak256(data), data, proofSigs, 1)))
             )
         );
@@ -144,6 +178,111 @@ contract PQUpgradeTest is SafeBase {
         SafeTx memory s = _send(1e6);
         assertTrue(_exec(safe, s, _encodeSigs(_one(_passkeySig(k, _hash(safe, s))))));
         assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+    }
+
+    function _proofData() internal view returns (bytes memory) {
+        return abi.encode("Instant Wallet: post-quantum upgrade", block.chainid, address(safe), safe.nonce());
+    }
+
+    /// The wallet as it is on the first build: upgraded, its owner the first BothSigner.
+    function _upgraded() internal {
+        bytes memory data = _proofData();
+        SafeTx memory t = _upgrade(_encodeSigs(_one(_bothSig(PRF, keccak256(data)))), data);
+        assertTrue(_exec(safe, t, _encodeSigs(_one(_passkeySig(k, _hash(safe, t))))));
+        assertTrue(safe.isOwner(both));
+    }
+
+    /// The newest build is ethereum/lean-sphincs's at 1758c48, and the app works out the same code and addresses.
+    function test_the_newest_verifier_is_their_build_and_the_apps() public {
+        // a code's hash, not a key: what forge build gives in their repo at 1758c48 (solc 0.8.39)
+        assertEq(keccak256(LeanSphincsCode1.CODE), bytes32(abi.encodePacked(bytes16(0x19110b7acd1169636dc2102903f46a1f), bytes16(0xc8f9d0664323e01649dd6d7aa29b5d90))), "their build");
+        assertEq(verifier1, 0x141120F50842B1334d7237d300cc5Dd003eA28cD, "the newest verifier's address");
+        assertTrue(verifier1 != _at(LeanSphincsCode.CODE));
+        (bytes memory code, uint256 n) = abi.decode(_ffi("codes1", "", ""), (bytes, uint256));
+        assertEq(keccak256(code), keccak256(LeanSphincsCode1.CODE), "the app's newest code");
+        assertEq(n, 1, "the app's newest build is another one: add it here");
+        string[] memory s = new string[](6);
+        s[0] = "../../web/node_modules/.bin/tsx";
+        s[1] = "../../web/tools/pq-lean.mts";
+        s[2] = "addr1";
+        s[3] = vm.toString(abi.encodePacked(k.x));
+        s[4] = vm.toString(abi.encodePacked(k.y));
+        s[5] = vm.toString(abi.encodePacked(PRF));
+        (address v, address o, address b) = abi.decode(vm.ffi(s), (address, address, address));
+        assertEq(v, verifier1, "verifier address");
+        assertEq(o, leanKey1, "LeanKey address");
+        assertEq(b, both1, "both address");
+    }
+
+    /// A new upgrade goes straight to the newest build.
+    function test_a_new_upgrade_uses_the_newest_verifier() public {
+        _putNewest();
+        bytes memory data = _proofData();
+        SafeTx memory t = _swap(passkeySigner, both1, _encodeSigs(_one(_bothSigOf(both1, PRF, keccak256(data)))), data);
+        assertTrue(_exec(safe, t, _encodeSigs(_one(_passkeySig(k, _hash(safe, t))))));
+        assertTrue(safe.isOwner(both1));
+        assertEq(safe.getOwners().length, 1);
+        assertEq(ILeanKeyV(leanKey1).verifier(), verifier1);
+        SafeTx memory s = _send(1e6);
+        bytes32 h = _hash(safe, s);
+        _refused(s, _encodeSigs(_one(_passkeySig(k, h))));
+        assertTrue(_exec(safe, s, _encodeSigs(_one(_bothSigOf(both1, PRF, h)))));
+        assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+    }
+
+    /// The update: a wallet on the first build moves to the newest. Same address, same money, same two keys; the
+    /// old signer no longer signs for it.
+    function test_the_update_moves_the_wallet_to_the_newest_verifier() public {
+        _upgraded();
+        uint256 g0 = gasleft();
+        _putNewest();
+        emit log_named_uint("the newest verifier, its LeanKey and BothSigner put out, gas", g0 - gasleft());
+        bytes memory data = _proofData();
+        SafeTx memory t = _swap(both, both1, _encodeSigs(_one(_bothSigOf(both1, PRF, keccak256(data)))), data);
+        // the wallet's own signature is the owner's now: both keys, on the first build
+        bytes memory sigs = _encodeSigs(_one(_bothSig(PRF, _hash(safe, t))));
+        uint256 g = gasleft();
+        assertTrue(_exec(safe, t, sigs));
+        emit log_named_uint("the update, gas (the wallet's own transaction)", g - gasleft());
+        assertEq(address(safe), _predict(passkeySigner), "the same address");
+        assertEq(IERC20(USDC).balanceOf(address(safe)), 100e6, "the same money");
+        assertEq(safe.getOwners().length, 1);
+        assertTrue(safe.isOwner(both1));
+        assertFalse(safe.isOwner(both));
+        assertFalse(safe.isOwner(passkeySigner));
+        assertEq(safe.getThreshold(), 1);
+        assertEq(IBothSigner(both1).curve(), passkeySigner);
+        assertEq(IBothSigner(both1).slh(), leanKey1);
+        assertEq(ILeanKeyV(leanKey1).verifier(), verifier1);
+
+        SafeTx memory s = _send(1e6);
+        bytes32 h = _hash(safe, s);
+        _refused(s, _encodeSigs(_one(_passkeySig(k, h))));
+        _refused(s, _encodeSigs(_one(_bothSig(PRF, h)))); // the first build's signer
+        assertTrue(_exec(safe, s, _encodeSigs(_one(_bothSigOf(both1, PRF, h)))));
+        assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+    }
+
+    /// No lock-out on an update either: a new owner that can't sign fails it, and the first build's signer stays.
+    function test_an_update_whose_new_owner_cant_sign_changes_nothing() public {
+        _upgraded();
+        _putNewest();
+        bytes memory data = _proofData();
+        bytes32 h = keccak256(data);
+        _updateFails(_swap(both, both1, _encodeSigs(_one(Sig(both1, abi.encode(_webauthn(k, h), new bytes(5646)), false))), data));
+        _updateFails(_swap(both, both1, _encodeSigs(_one(_bothSigOf(both1, keccak256("another prf"), h))), data));
+        // a proof by the owner now, not the new one
+        _updateFails(_swap(both, both1, _encodeSigs(_one(_bothSig(PRF, h))), data));
+        _updateFails(_swap(both, both1, _encodeSigs(_one(_bothSigOf(both1, PRF, keccak256("other bytes")))), data));
+        SafeTx memory s = _send(1e6);
+        assertTrue(_exec(safe, s, _encodeSigs(_one(_bothSig(PRF, _hash(safe, s))))));
+        assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+    }
+
+    function _updateFails(SafeTx memory t) internal {
+        _refused(t, _encodeSigs(_one(_bothSig(PRF, _hash(safe, t)))));
+        assertTrue(safe.isOwner(both), "the owner changed");
+        assertFalse(safe.isOwner(both1));
     }
 
     /// Signed well by the owner, but the batch fails inside: Safe reverts (GS013), the owner is not swapped.

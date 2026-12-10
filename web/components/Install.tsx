@@ -27,6 +27,9 @@ export function Install() {
           </a>
         </div>
         <p className="fine">The extension connects sites on your computer to your wallet. It holds no keys.</p>
+        <p className="fine">
+          Android neckbeard? <a href="/android">Sideload the APK.</a>
+        </p>
       </div>
     </div>
   );

@@ -15,7 +15,9 @@ import { type Hex, encodeAbiParameters } from "viem";
  * instantwallet.io passkey: a page may use its parent domain as the passkey's domain. Same for local.xdai.io.
  * The page (lib/passkey.ts) and the server's checks (lib/passkeyAuth.ts, lib/alerts.ts) must agree on this.
  */
-export const passkeyDomain = (host: string) => host.split(":")[0].replace(/^local\./, "");
+// The staging site too (pq.instantwallet.io, docs/PQ.md): it uses instantwallet.io's passkeys, so a real wallet
+// opens there and its upgrade can be tried before the code goes to instantwallet.io (Austin, 12-09).
+export const passkeyDomain = (host: string) => host.split(":")[0].replace(/^local\./, "").replace(/^pq\./, "");
 
 export const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 

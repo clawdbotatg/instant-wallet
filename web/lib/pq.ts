@@ -1,8 +1,8 @@
 /**
  * The staging site (docs/PQ.md): pq.instantwallet.io, and a copy on your own computer at local.pq.instantwallet.io.
  * It is instantwallet.io's code plus what comes next: a wallet can be upgraded to a post-quantum signer
- * (lib/safe/pq/upgrade.ts). EXPERIMENTAL, UNAUDITED. Its passkeys belong to pq.instantwallet.io, so they are never
- * instantwallet.io's wallets. Everywhere else this is false and nothing changes.
+ * (lib/safe/pq/upgrade.ts). EXPERIMENTAL, UNAUDITED. It uses instantwallet.io's passkeys
+ * (passkeyDomain), so a real wallet opens there. Everywhere else this is false and nothing changes.
  */
 export const isPQHost = (host: string) => /^(local\.)?pq\./.test(host.split(":")[0]);
 export const isPQ = () => process.env.NEXT_PUBLIC_PQ === "1" || (typeof window !== "undefined" && isPQHost(window.location.hostname));

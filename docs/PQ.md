@@ -60,10 +60,12 @@ one more owner swap.
 - **Passkey sync** (iCloud, Google) may move the PRF secret with curve crypto. Not checked.
 - **A passkey with no PRF** can't make the key: the site says so.
 
-## Kept apart from the real wallet
+## What is shared with the real wallet, and what isn't
 
-- **Its own passkeys.** A passkey belongs to the site it was made on. One made at pq.instantwallet.io is not an
-  instantwallet.io passkey, so a staging wallet can never be a real one.
+- **The same passkeys as instantwallet.io** (Austin, 12-09: "i want to use my real wallets and upgrade them").
+  The staging site asks for instantwallet.io's passkeys (`passkeyDomain`), so a real wallet opens there and can be
+  upgraded for real. A wallet upgraded on staging can't send on that network from instantwallet.io until this code
+  is there too: use the staging site for it until then.
 - **Its own relay key** (`NEXT_PUBLIC_RELAY`, a new address with its own money) and **its own keys in the store** (`KV_PREFIX=pq:`: the same database, no key shared). Set in the staging site's Vercel project, `instant-wallet-pq`.
 - **Its own branch.** `pq` is never merged to `main` without Austin's word. `main` is merged into `pq`.
 

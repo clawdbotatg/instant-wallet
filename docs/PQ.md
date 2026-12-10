@@ -60,6 +60,12 @@ one more owner swap.
 - **Passkey sync** (iCloud, Google) may move the PRF secret with curve crypto. Not checked.
 - **A passkey with no PRF** can't make the key: the site says so.
 
+## A passkey made here before 12-09
+
+Until 12-09 this site had its own passkeys. One of those is not in the list now, and can't sign here. Open
+**pq.instantwallet.io/?old** and the site asks for those passkeys instead, until the tab is closed (`oldPasskeys` in
+`web/lib/passkey.ts`). The banner says so. The wallet it opens is that passkey's plain Instant Wallet.
+
 ## What is shared with the real wallet, and what isn't
 
 - **The same passkeys as instantwallet.io** (Austin, 12-09: "i want to use my real wallets and upgrade them").

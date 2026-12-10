@@ -22,13 +22,17 @@ export function leanKeys(prf: Uint8Array): { sk: LeanSecret; pk: Uint8Array; pq:
 }
 
 /** The signature of a 32-byte hash, as wedgie-pq's LeanKey checks it: the key signs the hash, then four zero
- * bytes. It is verified here, the way the contract does, before it leaves. */
+ * bytes. It is verified here, the way the contract does, before it leaves. And it is made twice and compared, as
+ * the wedgie does: a fault while a tree is built can give a signature that verifies but makes a one-time key sign a
+ * second value, which would let someone forge the post-quantum half. Two runs that agree are not that. */
 export function leanSignHash(k: { sk: LeanSecret; pk: Uint8Array }, hash: Uint8Array): Hex {
   if (hash.length !== 32) throw new Error("hash must be 32 bytes");
   const m = new Uint8Array(36);
   m.set(hash);
   const sig = leanSign(k.sk, m);
-  if (sig.length !== LEAN_SIG_BYTES || !leanVerify(k.pk, m, sig)) throw new Error("The post-quantum signature came out wrong. Nothing was sent.");
+  const again = leanSign(k.sk, m);
+  if (sig.length !== LEAN_SIG_BYTES || again.length !== sig.length || !sig.every((b, i) => b === again[i]) || !leanVerify(k.pk, m, sig))
+    throw new Error("The post-quantum signature came out wrong. Nothing was sent.");
   return toHex(sig);
 }
 

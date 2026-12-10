@@ -163,8 +163,22 @@ Their four test vectors: the same keys and signatures, byte for byte. A changed 
 refused. With wedgie-pq's host signer (`cc -O2 -DLSP_HOST -o lsphost mp/lsp/lsp.c`): a random key and message, the
 same bytes. Every signature is verified in the page, the way the contract does, before it leaves.
 
-Not done: wedgie-dev's review says a fault while a tree is built can give a signature that verifies but makes a
-one-time key sign a second value. The wedgie signs twice and compares. The page doesn't.
+Every signature is made twice and compared, as the wedgie does (12-10, about 0.15 s more): a fault while a tree is
+built can give a signature that verifies but makes a one-time key sign a second value.
+
+## The wedgie-pq audit (12-10), for this wallet
+
+The audit was of the wedgie's contracts (`~/leansphincsaudit/wedgie-pq-audit/whole-system.md`). What it means here:
+
+| Finding | Here |
+|---|---|
+| Decoy Safes from the factory's log (W-1) | Not ours. No factory, no logs: the address comes from the passkey, and the owner is worked out again from the keys (`findPQ`). |
+| The key signs untagged messages | Fixed 12-10. The worker signs only a hash tied to a network and a both-keys signer (`Tie` in `client.ts`); it no longer takes 32 bytes as they are. The key is never an owner alone. |
+| Two signatures under one one-time key (W-2) | The signer picks the least counter, verifies before a signature leaves, and since 12-10 signs twice and compares. |
+| P-256 needs the precompile, no fallback (W-3) | Not ours. The passkey's signer falls back to Daimo's contract, the real wallet's setting. |
+| `swapOwner` before the new owner has signed | Not ours. The same transaction checks the new owner's signature (`checkNSignatures`), for the upgrade and the update. |
+| Other networks stay on the old owner (W-4) | True here too, and meant: see "Still not post-quantum". The old owner is the passkey's own signer, not a retired key. |
+| Losing a key freezes the Safe | Less so here. The key is made from the passkey, so there is one thing to lose, and the wallet's recovery puts a plain passkey signer back. Recovery of an upgraded wallet is not tested yet. |
 
 ## Cost
 

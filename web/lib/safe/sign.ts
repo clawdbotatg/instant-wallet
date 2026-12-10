@@ -3,8 +3,8 @@ import { assertChallenge } from "../passkey";
 import { bytesToBase64url, hexToBytes } from "../webauthn";
 import { NO_PRF } from "../pq";
 import { type Sig, type WebAuthnSig, encodeWebAuthn } from "./core";
-import { pqSign } from "./pq/client";
-import { LEAN_CODES, encodeBoth, onVer, pqSignerAddress, sameKey, slhHash } from "./pq/lean";
+import { pqSignTied } from "./pq/client";
+import { LEAN_CODES, encodeBoth, onVer, pqSignerAddress, sameKey } from "./pq/lean";
 import { knownAccounts } from "./state";
 
 /**
@@ -37,7 +37,7 @@ async function signerBytes(credentialId: string, signer: Address, hash: Hex, cha
     return webauthn;
   }
   if (!a.prf) throw new Error(NO_PRF);
-  const made = await pqSign(a.prf, slhHash(chainId, signer, hash)).finally(() => a.prf!.fill(0));
+  const made = await pqSignTied(a.prf, { chainId, signer, hash }).finally(() => a.prf!.fill(0));
   // the key this Face ID made must be the wallet's: a passkey that gives another secret on this device would sign
   // with a key the wallet doesn't know (review 12-04, finding 7)
   if (!sameKey(k.pq, made.pq))

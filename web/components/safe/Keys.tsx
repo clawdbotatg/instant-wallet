@@ -9,7 +9,7 @@ import { NoExternal } from "./NoExternal";
 import { LocalOff } from "./LocalOff";
 import { isLocal } from "@/lib/local";
 import { isPQ } from "@/lib/pq";
-import { UPGRADE_CHAINS, outdated, upgraded } from "@/lib/safe/pq/upgrade";
+import { UPGRADE_CHAINS, outdated, partly, upgraded } from "@/lib/safe/pq/upgrade";
 import { PQUpgrade } from "./PQUpgrade";
 import { useFeatures } from "@/lib/features";
 import { SimSetting } from "./SimSetting";
@@ -579,7 +579,7 @@ export function Keys({
       {pqSite && ours && UPGRADE_CHAINS.map(c => {
         const s = states.find(x => x.chainId === c);
         return (
-          <Step title={<>Post-quantum on <Net chainId={c} /></>} done={upgraded(s) && !outdated(s)} key={`pq${c}`}>
+          <Step title={<>Post-quantum on <Net chainId={c} /></>} done={upgraded(s) && !outdated(s) && !partly(s)} warn={upgraded(s) && !outdated(s) && partly(s)} key={`pq${c}`}>
             <PQUpgrade account={account0} st={s} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />
           </Step>
         );
@@ -1061,12 +1061,12 @@ function Summary({ account, st, assets, onRefresh, onPoll, toast, copy, children
   );
 }
 
-function Step({ title, done, children }: { title: React.ReactNode; done?: boolean; children: React.ReactNode }) {
+function Step({ title, done, warn, children }: { title: React.ReactNode; done?: boolean; warn?: boolean; children: React.ReactNode }) {
   return (
     <div className={`card step ${done ? "done" : ""}`}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <b>{title}</b>
-        <span className={`led ${done ? "on" : ""}`} />
+        <span className={`led ${done ? "on" : warn ? "warn" : ""}`} />
       </div>
       {children}
     </div>

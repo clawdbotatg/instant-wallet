@@ -135,6 +135,22 @@ try {
     ok(rc1.bytes < 5000, `a plain first send: ${rc1.gas} gas, ${rc1.bytes} bytes`);
   } else ok(cast(`code ${acct.address}`) === "0x", "the wallet has never sent here: not on the chain yet");
 
+  // TWO=1: the wallet gets a second signer first (a plain address; the fork lets the wallet add it, no signature).
+  // The upgrade still goes through, the passkey's signer is swapped where it sits in the list, and the status is
+  // "Partly" with a yellow light: the other signer still signs alone.
+  const TWO = !!process.env.TWO;
+  const OTHER = rand();
+  if (TWO) {
+    cast(`rpc anvil_setBalance ${acct.address} 0xde0b6b3a7640000`);
+    cast(`rpc anvil_impersonateAccount ${acct.address}`);
+    cast(`send ${acct.address} "addOwnerWithThreshold(address,uint256)" ${OTHER} 1 --from ${acct.address} --unlocked`);
+    cast(`rpc anvil_stopImpersonatingAccount ${acct.address}`);
+    ok(owners(acct.address) === `[${OTHER.toLowerCase()}, ${plain[0].toLowerCase()}]`, "the wallet has two signers: another address, then the passkey's");
+    await page.goto(`${APP}/`);
+    await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+    await page.waitForTimeout(4000);
+  }
+
   // ---- 2. Settings → Post-quantum on Ethereum → Upgrade (Face ID: the key) → Sign (Face ID: the wallet)
   await page.getByRole("button", { name: "Settings" }).tap();
   const up = page.getByRole("button", { name: "Upgrade to post-quantum" });
@@ -151,7 +167,7 @@ try {
   });
   await page.screenshot({ path: `${OUT}/2-ready.png` });
   await sign.tap();
-  await page.getByText("Post-quantum: On").waitFor({ timeout: 120000 }).catch(async e => {
+  await page.getByText(TWO ? "Post-quantum: Partly" : "Post-quantum: On").waitFor({ timeout: 120000 }).catch(async e => {
     console.log("on screen:", await page.locator(".err").allTextContents());
     await page.screenshot({ path: `${OUT}/2-error.png` });
     throw e;
@@ -161,7 +177,10 @@ try {
   ok(/^0x[0-9a-f]{36}$/.test(now.pq?.seed || "") && /^0x[0-9a-f]{36}$/.test(now.pq?.root || "") && now.pqOn?.join() === "1", `the account now has a leanSPHINCS key, on Ethereum (${now.pq?.seed})`);
   const both = tsx(`import("./lib/safe/pq/lean.ts").then(m => console.log(m.pqSignerAddress("${acct.qx}", "${acct.qy}", ${JSON.stringify(now.pq)})))`);
   ok(now.address === acct.address, "the same wallet, the same address");
-  ok(owners(acct.address) === `[${both.toLowerCase()}]`, "on chain its one signer is now the one that needs both keys");
+  if (TWO) {
+    ok(owners(acct.address) === `[${OTHER.toLowerCase()}, ${both.toLowerCase()}]`, "on chain the passkey's signer is now the one that needs both keys; the other signer stays");
+    ok((await page.locator(".card.step .led.warn").count()) === 1, "the light is yellow");
+  } else ok(owners(acct.address) === `[${both.toLowerCase()}]`, "on chain its one signer is now the one that needs both keys");
   ok(cast(`call ${both} "curve()(address)"`).toLowerCase() === plain[0].toLowerCase() && cast(`call ${both} "slh()(address)"`).length === 42, "that signer names the passkey's signer and the leanSPHINCS key's LeanKey");
   const ups = JSON.parse(cast(`logs --from-block ${head0} --address ${acct.address} --json`));
   const rcU = JSON.parse(cast(`receipt ${ups.at(-1).transactionHash} --json`));
@@ -177,6 +196,8 @@ try {
   ok(usdcOf(CAROL) === 10_000_000n, `a send after the upgrade arrived (${s2.toFixed(1)} s from the tap)`);
   const rc2 = await receiptOf(CAROL);
   ok(rc2.bytes > 5646, `it carried the leanSPHINCS signature: ${rc2.gas} gas, ${rc2.bytes} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
+
+  if (TWO) throw Object.assign(new Error("two signers: done"), { done: true });
 
   // ---- 4. signed out, then back in with the same passkey: the same wallet, and the chain says it was upgraded
   await page.evaluate(() => localStorage.clear());
@@ -252,8 +273,8 @@ try {
   await send(FRAN, "2", "5b");
   ok(usdcOf(FRAN) === 2_000_000n, "and it sends");
 } catch (e) {
-  fails++;
-  console.log("FAIL", e.message.split("\n")[0]);
+  if (!e.done) fails++;
+  console.log(e.done ? "" : "FAIL", e.message.split("\n")[0]);
   await page.screenshot({ path: `${OUT}/error.png` }).catch(() => {});
 } finally {
   await browser.close();

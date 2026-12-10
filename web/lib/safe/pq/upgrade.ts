@@ -25,18 +25,25 @@ import { type PQKey, LATEST, encodeBoth, onVer, pqSignerAddress, sameKey, verOf 
 export const UPGRADE_CHAINS = [1];
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** The wallet's shape the upgrade is built for: one signature is enough, `owner` is among the signers, no daily
+ * limit. Other signers may be there too (Austin, 12-10: "it makes sense to still let them migrate. It just means
+ * the post quantum status is yellow"): they stay as they are, see partly(). Not yet: a daily limit (small sends go
+ * by the passkey alone, past the new key) and a wallet that needs two signatures. */
+const fits = (st: ChainState, owner: string) => st.threshold === 1 && st.owners.some(o => eq(o, owner)) && !st.roles;
 /** This wallet can be upgraded on st's network now. A wallet that never sent there too: the same transaction sets
- * it up there first, as a first send does (most wallets have never sent on Ethereum). For now a wallet with one signer, its passkey: with a daily
- * limit, a wedgie or other signers there is more to move than the owner, and that isn't built. */
+ * it up there first, as a first send does (most wallets have never sent on Ethereum). */
 export const canUpgrade = (a: SafeAccount, st: ChainState | undefined): boolean =>
-  isPQ() && !!st && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && !st.pq && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], a.burnerSigner) && !st.roles;
-/** Upgraded here: the owner is this passkey's both-keys signer. */
+  isPQ() && !!st && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && !st.pq && fits(st, a.burnerSigner);
+/** Upgraded here: this passkey's both-keys signer is a signer. */
 export const upgraded = (st: ChainState | undefined) => !!st?.pq;
+/** Upgraded here, but another signer can still sign alone with a key that is not post-quantum: yellow, not green.
+ * (A post-quantum wedgie as the other signer will count as green once there is one.) */
+export const partly = (st: ChainState | undefined) => !!st?.pq && st.owners.length > 1;
 /** Upgraded here, on a build of the verifier that isn't the newest. */
 export const outdated = (st: ChainState | undefined) => !!st?.pq && verOf(st.pq) < LATEST;
 /** This wallet can move to the newest build on st's network now: the same wallets as canUpgrade. */
 export const canUpdate = (a: SafeAccount, st: ChainState | undefined): boolean =>
-  isPQ() && !!st && outdated(st) && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], onChain(a, st.chainId, st).burnerSigner) && !st.roles;
+  isPQ() && !!st && outdated(st) && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && fits(st, onChain(a, st.chainId, st).burnerSigner);
 
 /** Safe 1.3.0 hands an owner a signed message as it is, not tied to the Safe (the wedgie-pq audit, round two, B-1):
  * two 1.3.0 Safes with one both-keys owner would take each other's signed messages. Every Instant Wallet is 1.5.0;

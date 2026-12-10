@@ -43,8 +43,13 @@ the owner is (`readChain` in `web/lib/safe/state.ts`) and signs with both keys o
 reads the owner's two keys from the contracts themselves (`BothSigner.curve` and `.slh`, `LeanKey.P` and `.root`),
 works the owner's address out again from them, and only then takes it as this passkey's. No Face ID.
 
-**Which wallets, for now.** One signer (the passkey), no daily limit. A wallet with a wedgie, a browser wallet,
-invited signers or a daily limit has more to move than the owner. Not built.
+**Which wallets, for now.** One signature is enough, the passkey is a signer, no daily limit. Not yet: a daily limit
+(small sends go by the passkey alone, past the new key), and a wallet that needs two signatures.
+
+**Other signers: yellow** (Austin, 12-10). A wallet with a browser wallet, a wedgie or invited signers can upgrade
+too. Only the passkey's signer is swapped; the others stay and still sign alone on plain keys. So the card says
+"Post-quantum: **Partly**" with a yellow light, not green. A post-quantum wedgie as the other signer will make it
+green; not built (`partly` in `upgrade.ts`).
 
 ## Staying up to date
 

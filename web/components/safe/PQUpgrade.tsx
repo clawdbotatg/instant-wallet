@@ -6,7 +6,7 @@ import { feeText } from "@/lib/format";
 import { chainById, nativeSymbol } from "@/lib/chains";
 import { bio } from "@/lib/passkey";
 import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners, signerLabel } from "@/lib/safe/send";
-import { UPGRADE_CHAINS, canUpdate, canUpgrade, outdated, prepareUpgrade, upgraded } from "@/lib/safe/pq/upgrade";
+import { UPGRADE_CHAINS, canUpdate, canUpgrade, outdated, partly, prepareUpgrade, upgraded } from "@/lib/safe/pq/upgrade";
 import { type ChainState, type SafeAccount, hasPasskey } from "@/lib/safe/state";
 import type { Asset } from "@/lib/types";
 import { Net, TimedBar, Words, stageLabel } from "../bits";
@@ -30,6 +30,8 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
   const old = outdated(st); // upgraded, on an older build of the verifier
   const isOn = upgraded(st) && !old;
   const update = canUpdate(account, st);
+  const more = !!st && st.owners.length > 1; // other signers: they keep signing alone, so the status is yellow
+  const NOT_YET = "Not yet for a wallet with a daily limit, or one that needs two signatures.";
   const title = old ? "Update post-quantum" : "Upgrade to post-quantum";
 
   // sent: refresh until the chain read shows the new owner
@@ -99,7 +101,7 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
         <div className="stack" style={{ gap: 8 }}>
           <b>{title}</b>
           <p className="fine">
-            {old ? <>Same wallet, same address, same keys. On <Net chainId={chainId} /> it moves to the newest post-quantum check. Not audited yet.</> : <>Same wallet, same address. On <Net chainId={chainId} /> it will need {bio()} and a post-quantum key for every send. Not audited yet.</>}
+            {old ? <>Same wallet, same address, same keys. On <Net chainId={chainId} /> it moves to the newest post-quantum check. Not audited yet.</> : <>Same wallet, same address. On <Net chainId={chainId} /> {more ? <>{bio()} will need a post-quantum key too. Your other signers still sign alone.</> : <>it will need {bio()} and a post-quantum key for every send.</>} Not audited yet.</>}
           </p>
           <div className="card">
             <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
@@ -126,11 +128,12 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <p>
-            {isOn ? <>Post-quantum: <b>On</b></>
+            {isOn && partly(st) ? <>Post-quantum: <b>Partly</b>. Your other signers still sign alone.</>
+              : isOn ? <>Post-quantum: <b>On</b></>
               : update ? <>Post-quantum: <b>On</b>. A newer check is out.</>
-              : old ? "A newer check is out. Only for a wallet with one signer and no daily limit, for now."
-              : canUpgrade(account, st) ? <>{bio()} and a post-quantum key sign every send.</>
-              : "Only for a wallet with one signer and no daily limit, for now."}
+              : old ? `A newer check is out. ${NOT_YET}`
+              : canUpgrade(account, st) ? (more ? <>Adds a post-quantum key to {bio()}. Your other signers still sign alone.</> : <>{bio()} and a post-quantum key sign every send.</>)
+              : NOT_YET}
           </p>
           {(update || (!old && !isOn && canUpgrade(account, st))) && (
             <button className="btn btn-green btn-sm" aria-label={title} onClick={start} disabled={!!busy}>

@@ -16,9 +16,8 @@ import { type PQKey, encodeBoth, pqSignerAddress } from "./lean";
  * new owner (Safe's checkNSignatures). If the new signer can't sign, the whole transaction fails and nothing changes.
  */
 
-/** Where the upgrade is offered. Ethereum first (Austin, 12-09). Base too while this is only on the staging site: a
- * try there costs cents. Take Base out before this goes to instantwallet.io, unless Austin says otherwise. */
-export const UPGRADE_CHAINS = [1, 8453];
+/** Where the upgrade is offered: Ethereum only (Austin, 12-09). */
+export const UPGRADE_CHAINS = [1];
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** This wallet can be upgraded on st's network now. For now a wallet with one signer, its passkey: with a daily

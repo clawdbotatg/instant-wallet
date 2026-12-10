@@ -1,10 +1,10 @@
-// The post-quantum upgrade end to end (docs/PQ.md), on a Base fork: a new wallet like any on instantwallet.io (its
+// The post-quantum upgrade end to end (docs/PQ.md), on an Ethereum fork: a new wallet like any on instantwallet.io (its
 // passkey is its one signer), a send, then Settings → Post-quantum → Upgrade: the same wallet, its owner swapped for
 // the one that needs the passkey AND a leanSPHINCS key. Then a send with both, and signed out and back in.
 //
 //   cd web && NEXT_PUBLIC_PQ=1 npx next build && node tools/pq-upgrade-e2e.mjs [shots dir]
 //
-// Starts its own anvil (Base fork, port 8547) and app (http://localhost:3102: a passkey works there without a
+// Starts its own anvil (Ethereum fork, port 8547) and app (http://localhost:3102: a passkey works there without a
 // certificate) and stops them at the end. Needs ALCHEMY_API_KEY in web/.env.local. The passkey is virtual, with PRF.
 import { chromium } from "playwright-core";
 import { execSync, spawn } from "node:child_process";
@@ -16,7 +16,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "pq-e2e-"));
 const APP = "http://localhost:3102";
 const RPC = "http://127.0.0.1:8547";
-const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"; // Ethereum: the upgrade is offered there only
 const RELAY_KEY = generatePrivateKey(); // a fresh relay each run, funded on the fork, never saved
 const relay = privateKeyToAccount(RELAY_KEY).address;
 
@@ -53,12 +53,12 @@ const run = (cmd, args, extra = {}) => {
 process.on("exit", () => kids.forEach(k => k.kill()));
 process.on("SIGINT", () => process.exit(1));
 
-run("anvil", ["--fork-url", `https://base-mainnet.g.alchemy.com/v2/${env.ALCHEMY_API_KEY}`, "--network", "optimism", "--port", "8547", "--silent"]); // optimism: Base's P-256 precompile
+run("anvil", ["--fork-url", `https://eth-mainnet.g.alchemy.com/v2/${env.ALCHEMY_API_KEY}`, "--port", "8547", "--silent"]);
 await up(RPC);
 cast(`rpc anvil_setBalance ${relay} 0x8ac7230489e80000`); // 10 ETH
 run("npx", ["next", "start", "-p", "3102"], {
   NEXT_PUBLIC_PQ: "1",
-  RPC_URL_8453: RPC,
+  RPC_URL_1: RPC,
   RELAYER_PRIVATE_KEY: RELAY_KEY,
   KV_FILE: path.join(OUT, "store.json"),
   LOCAL_TOKENS_ONLY: "1",
@@ -132,7 +132,7 @@ try {
   const rc1 = await receiptOf(BOB);
   ok(rc1.bytes < 5000, `a plain first send: ${rc1.gas} gas, ${rc1.bytes} bytes`);
 
-  // ---- 2. Settings → Post-quantum on Base → Upgrade (Face ID: the key) → Sign (Face ID: the wallet)
+  // ---- 2. Settings → Post-quantum on Ethereum → Upgrade (Face ID: the key) → Sign (Face ID: the wallet)
   await page.getByRole("button", { name: "Settings" }).tap();
   const up = page.getByRole("button", { name: "Upgrade to post-quantum" });
   await up.scrollIntoViewIfNeeded({ timeout: 30000 });
@@ -155,7 +155,7 @@ try {
   });
   await page.screenshot({ path: `${OUT}/2-on.png` });
   const now = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(/^0x[0-9a-f]{36}$/.test(now.pq?.seed || "") && /^0x[0-9a-f]{36}$/.test(now.pq?.root || "") && now.pqOn?.join() === "8453", `the account now has a leanSPHINCS key, on Base (${now.pq?.seed})`);
+  ok(/^0x[0-9a-f]{36}$/.test(now.pq?.seed || "") && /^0x[0-9a-f]{36}$/.test(now.pq?.root || "") && now.pqOn?.join() === "1", `the account now has a leanSPHINCS key, on Ethereum (${now.pq?.seed})`);
   const both = tsx(`import("./lib/safe/pq/lean.ts").then(m => console.log(m.pqSignerAddress("${acct.qx}", "${acct.qy}", ${JSON.stringify(now.pq)})))`);
   ok(now.address === acct.address, "the same wallet, the same address");
   ok(owners(acct.address) === `[${both.toLowerCase()}]`, "on chain its one signer is now the one that needs both keys");
@@ -183,7 +183,7 @@ try {
   await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
   await page.waitForFunction(() => !!JSON.parse(localStorage.getItem("iws.account") || "{}").pq, null, { timeout: 30000 }).catch(() => {});
   const back = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
-  ok(back.address === acct.address && back.pq?.root === now.pq.root && back.pqOn?.join() === "8453", "signing in again opens the same wallet, and finds its post-quantum key on chain with no Face ID");
+  ok(back.address === acct.address && back.pq?.root === now.pq.root && back.pqOn?.join() === "1", "signing in again opens the same wallet, and finds its post-quantum key on chain with no Face ID");
   const DAVE = rand();
   await send(DAVE, "5", "4");
   ok(usdcOf(DAVE) === 5_000_000n, "and it sends");

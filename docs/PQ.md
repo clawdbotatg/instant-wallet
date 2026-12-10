@@ -35,8 +35,8 @@ wallet's own signature on the change. The wallet's transaction does two things (
 passkey's signer stays. `PQUpgrade.fork.t.sol` tries four bad proofs (a junk signature, another key, the old owner,
 other bytes): nothing changes each time.
 
-**Per network.** A Safe has its own owners on each network. The upgrade is offered on Ethereum (and on Base while
-this is staging: a try there costs cents). Other networks keep the passkey's signer. The app asks each network who
+**Per network.** A Safe has its own owners on each network. The upgrade is offered on Ethereum only
+(Austin, 12-09). Other networks keep the passkey's signer. The app asks each network who
 the owner is (`readChain` in `web/lib/safe/state.ts`) and signs with both keys only where the wallet was upgraded.
 
 **The address still comes from the passkey.** Nothing has to be remembered: a browser that never saw the upgrade

@@ -6,6 +6,8 @@
 //
 // Costs about $0.30: the three fees, and what is left in the wallet (its passkey is gone when the browser closes).
 // Needs ALCHEMY_API_KEY in web/.env.local (the script's own reads; never a public RPC).
+// NOTE 12-09: the upgrade is Ethereum only now and this test still does it on Base, so its upgrade step fails.
+// Use tools/pq-upgrade-e2e.mjs (an Ethereum fork) until this is moved to Ethereum.
 import { chromium } from "playwright-core";
 import { execSync } from "node:child_process";
 import fs from "node:fs";

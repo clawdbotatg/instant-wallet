@@ -98,13 +98,17 @@ export function rememberHome(k: { x: Hex; y: Hex }): Address {
 export const shownAs = (owner: Address, st: Pick<ChainState, "wedgieHomes">): Address => st.wedgieHomes[owner.toLowerCase()] ?? owner;
 
 const KEY = "iws.account";
+/** An account from storage. Addresses are recomputed, never trusted (except a recovered wallet's, which no key
+ * derives). A post-quantum key that isn't a leanSPHINCS one (the site's before 12-09) is dropped, not kept beside
+ * the new account: signing found it and failed with "not a leanSPHINCS key" (Austin, 12-09). */
+function reread({ pq, pqOn, ...a }: SafeAccount): SafeAccount {
+  return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(pq), pqOn) };
+}
 export function loadAccount(): SafeAccount | null {
   try {
     const v = localStorage.getItem(KEY);
     if (!v) return null;
-    const a = JSON.parse(v) as SafeAccount;
-    // addresses are recomputed, never trusted from storage (except a recovered wallet's, which no key derives)
-    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq), a.pqOn) };
+    return reread(JSON.parse(v) as SafeAccount);
   } catch {
     return null;
   }
@@ -125,10 +129,7 @@ const sameAccount = (a: SafeAccount, b: SafeAccount) => a.credentialId === b.cre
 export function knownAccounts(): SafeAccount[] {
   let list: SafeAccount[] = [];
   try {
-    list = (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(a => ({
-      ...a,
-      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(a.pq), a.pqOn),
-    }));
+    list = (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(reread);
   } catch {}
   const cur = loadAccount(); // the open wallet from before this list existed
   if (cur && !list.some(k => sameAccount(k, cur))) list.unshift(cur);

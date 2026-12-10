@@ -1,4 +1,5 @@
-import { type Hex, encodeAbiParameters, encodeFunctionData, keccak256 } from "viem";
+import { type Hex, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi } from "viem";
+import { publicClient } from "../../chains";
 import { assertChallenge } from "../../passkey";
 import { NO_PRF, isPQ } from "../../pq";
 import { type Call, SENTINEL, abi, encodeSignatures, encodeWebAuthn, selfCall } from "../core";
@@ -37,6 +38,17 @@ export const outdated = (st: ChainState | undefined) => !!st?.pq && verOf(st.pq)
 export const canUpdate = (a: SafeAccount, st: ChainState | undefined): boolean =>
   isPQ() && !!st && outdated(st) && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], onChain(a, st.chainId, st).burnerSigner) && !st.roles;
 
+/** Safe 1.3.0 hands an owner a signed message as it is, not tied to the Safe (the wedgie-pq audit, round two, B-1):
+ * two 1.3.0 Safes with one both-keys owner would take each other's signed messages. Every Instant Wallet is 1.5.0;
+ * this stops a Safe made elsewhere. A wallet not on this network yet is set up as 1.5.0 by the same transaction. */
+const VERSION = parseAbi(["function VERSION() view returns (string)"]);
+async function newEnough(a: SafeAccount, st: ChainState) {
+  if (!st.deployed) return;
+  const v = await publicClient(st.chainId).readContract({ address: a.address, abi: VERSION, functionName: "VERSION" });
+  const [x, y, z] = v.split(/[.+-]/).map(Number);
+  if (!(x > 1 || (x === 1 && (y > 4 || (y === 4 && z >= 1))))) throw new Error(`Post-quantum needs Safe 1.4.1 or newer. This one is ${v}.`);
+}
+
 /** What the new owner signs to show it can: any bytes do, these say what they are for. */
 const proofData = (chainId: number, a: SafeAccount, nonce: bigint): Hex =>
   encodeAbiParameters([{ type: "string" }, { type: "uint256" }, { type: "address" }, { type: "uint256" }], ["Instant Wallet: post-quantum upgrade", BigInt(chainId), a.address, nonce]);
@@ -51,6 +63,7 @@ const proofData = (chainId: number, a: SafeAccount, nonce: bigint): Hex =>
 export async function prepareUpgrade(a: SafeAccount, st: ChainState): Promise<{ pq: PQKey; calls: Call[] }> {
   const update = canUpdate(a, st);
   if (!update && !canUpgrade(a, st)) throw new Error("This wallet can't be upgraded here yet.");
+  await newEnough(a, st);
   const chainId = st.chainId;
   const from = onChain(a, chainId, st).burnerSigner;
   const data = proofData(chainId, a, st.nonce);

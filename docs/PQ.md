@@ -183,7 +183,7 @@ The audit was of the wedgie's contracts (`~/leansphincsaudit/wedgie-pq-audit/who
 | P-256 needs the precompile, no fallback (W-3) | Not ours. The passkey's signer falls back to Daimo's contract, the real wallet's setting. |
 | `swapOwner` before the new owner has signed | Not ours. The same transaction checks the new owner's signature (`checkNSignatures`), for the upgrade and the update. |
 | Other networks stay on the old owner (W-4) | True here too, and meant: see "Still not post-quantum". The old owner is the passkey's own signer, not a retired key. |
-| Losing a key freezes the Safe | Less so here. The key is made from the passkey, so there is one thing to lose, and the wallet's recovery puts a plain passkey signer back. Tested on a fork 12-10 (`PQUpgrade.fork.t.sol`): the DAO's 7-day recovery puts a new passkey in, and the upgraded wallet can cancel one. Not yet tried through the app. |
+| Losing a key freezes the Safe | Less so here. The key is made from the passkey, so there is one thing to lose, and the wallet's recovery puts a plain passkey signer back. Tested on a fork 12-10 (`PQUpgrade.fork.t.sol`): the DAO's 7-day recovery puts a new passkey in, and the upgraded wallet can cancel one. Through the app too (`tools/pq-upgrade-e2e.mjs`, step 6): a new phone asks, the old one is told, after 7 days the new phone sends with its passkey alone and is offered the upgrade again. |
 
 Round two (`round2/`), new findings:
 

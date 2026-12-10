@@ -272,6 +272,72 @@ try {
   const FRAN = rand();
   await send(FRAN, "2", "5b");
   ok(usdcOf(FRAN) === 2_000_000n, "and it sends");
+
+  // ---- 6. the phone is lost. A new phone (another browser, another passkey) asks for the wallet, the DAO's 7-day
+  // recovery puts its plain passkey signer in, and the both-keys owner is out. The new phone sends with its
+  // passkey alone and is offered the upgrade again.
+  const R7 = "0x088f6cfD8BB1dDb1BB069CCb3fc1A98927D233f2";
+  const DAO = "0xeF899e80aA814ab8D8e232f9Ed6403A633C727ec";
+  ok(cast(`call ${R7} "isGuardian(address,address)(bool)" ${acct.address} ${DAO}`) === "true", "after the upgrade the DAO is still the recovery address");
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page2 = await ctx2.newPage();
+  page2.on("pageerror", e => console.log("pageerror2", e.message));
+  const cdp2 = await ctx2.newCDPSession(page2);
+  await cdp2.send("WebAuthn.enable");
+  await cdp2.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
+  });
+  await page2.goto(`${APP}/`);
+  await page2.getByRole("button", { name: "Recover a wallet" }).tap();
+  await page2.getByPlaceholder("Your wallet: 0x… or name.eth").fill(acct.address);
+  await page2.getByRole("button", { name: "Make a new signer" }).tap();
+  await page2.getByText("Waiting for recovery").first().waitFor({ timeout: 30000 });
+  await page2.screenshot({ path: `${OUT}/6-waiting.png` });
+  const acct2 = await page2.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
+  ok(acct2.address === acct.address && acct2.burnerSigner !== plain[0] && !acct2.pq, "the new phone: the same wallet, a new plain passkey signer");
+  cast(`rpc anvil_setBalance ${DAO} 0xde0b6b3a7640000`);
+  cast(`rpc anvil_impersonateAccount ${DAO}`);
+  cast(`send ${R7} "confirmRecovery(address,address[],uint256,bool)" ${acct.address} "[${acct2.burnerSigner}]" 1 true --from ${DAO} --unlocked`);
+  // the old phone is told, while it can still cancel
+  await page.goto(`${APP}/`);
+  const alert = page.getByText("Someone is recovering this wallet");
+  await alert.first().waitFor({ timeout: 40000 }).catch(() => {});
+  await page.screenshot({ path: `${OUT}/6-alert.png` });
+  ok((await alert.count()) > 0, "the upgraded phone is told someone is recovering the wallet");
+  cast("rpc evm_increaseTime 604801");
+  cast("rpc evm_mine");
+  cast(`send ${R7} "finalizeRecovery(address)" ${acct.address} --from ${DAO} --unlocked`);
+  cast(`rpc anvil_stopImpersonatingAccount ${DAO}`);
+  ok(owners(acct.address) === `[${acct2.burnerSigner.toLowerCase()}]`, "recovery finished: the new phone's passkey signer is the one signer, the both-keys one is out");
+  await page2.goto(`${APP}/`);
+  await page2.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 40000 });
+  await page2.waitForTimeout(6000);
+  ok(!(await page2.getByText("Waiting for recovery").first().isVisible().catch(() => false)), "the new phone sees it is a signer");
+  const GINA = rand();
+  await page2.getByRole("button", { name: "Send USDC" }).first().tap();
+  await page2.getByPlaceholder("0x… or name.eth").fill(GINA);
+  await page2.locator("input.amount").fill("4");
+  await page2.getByText("Review").tap();
+  await page2.locator(".confirm .btn-green:not([disabled])").waitFor({ timeout: 30000 });
+  await page2.waitForTimeout(2000);
+  await page2.locator(".confirm .btn-green").tap();
+  await page2.getByRole("heading", { name: "Executed", exact: true }).waitFor({ timeout: 120000 }).catch(async e => {
+    console.log("on screen:", await page2.locator(".err").allTextContents());
+    await page2.screenshot({ path: `${OUT}/6-error.png` });
+    throw e;
+  });
+  ok(usdcOf(GINA) === 4_000_000n, "the recovered wallet sends from the new phone, with its passkey alone");
+  const rcG = await receiptOf(GINA);
+  ok(rcG.bytes < 5646, `no leanSPHINCS signature on it: ${rcG.bytes} bytes`);
+  await page2.getByText("Done").tap();
+  await page2.getByRole("button", { name: /^Settings/ }).tap();
+  await page2.getByRole("button", { name: "Upgrade to post-quantum" }).waitFor({ timeout: 30000 }).catch(() => {});
+  await page2.screenshot({ path: `${OUT}/6-settings.png` });
+  ok((await page2.getByRole("button", { name: "Upgrade to post-quantum" }).count()) === 1, "the new phone is offered the upgrade again");
+  // the old phone: no longer a signer, and it doesn't claim to be post-quantum
+  await page.goto(`${APP}/`);
+  await page.waitForTimeout(15000);
+  await page.screenshot({ path: `${OUT}/6-old-phone.png` });
 } catch (e) {
   if (!e.done) fails++;
   console.log(e.done ? "" : "FAIL", e.message.split("\n")[0]);

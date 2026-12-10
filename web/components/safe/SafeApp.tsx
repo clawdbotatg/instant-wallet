@@ -533,6 +533,19 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     if (account === null || portfolio) (window as any).webkit?.messageHandlers?.ready?.postMessage(true);
   }, [account, portfolio]);
 
+  // a tap on one of the iOS app's widgets (the receive QR, the Send / Receive / Swap buttons) opens that screen:
+  // the app sends this once the wallet is up. Send and Swap only on this phone's own wallet.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const k = (e as CustomEvent).detail;
+      if (!account) return;
+      if (k === "receive") setView({ kind: "receive" });
+      else if ((k === "send" || k === "swap") && !account.watch) setView({ kind: k });
+    };
+    window.addEventListener("instantwallet:open", on);
+    return () => window.removeEventListener("instantwallet:open", on);
+  }, [account]);
+
   // the iOS app's home screen widgets (balance, graph, the receive QR) need to know which wallet is this phone's.
   // Only its own wallet, never one opened by its address. null: no wallet here, the widgets go blank.
   useEffect(() => {

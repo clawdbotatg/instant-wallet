@@ -571,8 +571,10 @@ export function Keys({
   return (
     <div className="stack">
       <h2>{ours ? "Instant Wallet is a Safe multisig" : "Safe multisig"}</h2>
-      {/* Post-quantum, first (Austin 12-10: "move it to the top"): the staging site only (lib/pq.ts), one card per
-          network where the upgrade is offered, whichever network is picked below. The light is off again when a newer
+      <ChainSelect value={chainId} onChange={setChainId} />
+      {/* Post-quantum, the first card, right under the network (Austin 12-10: "move it to the top", "right under the
+          pulldown"): the staging site only (lib/pq.ts), one card per network where the upgrade is offered, whichever
+          network is picked. The light is off again when a newer
           check is out (the gear on Home has a red mark then) */}
       {pqSite && ours && UPGRADE_CHAINS.map(c => {
         const s = states.find(x => x.chainId === c);
@@ -582,7 +584,6 @@ export function Keys({
           </Step>
         );
       })}
-      <ChainSelect value={chainId} onChange={setChainId} />
       {st && (
         <Summary
           key={chainId}

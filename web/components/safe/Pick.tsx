@@ -36,7 +36,8 @@ export const chainOpt = (id: number): Opt => ({
 /** Which network: a select box of every enabled one (type to filter once there are more than a handful). */
 export function ChainSelect({ value, onChange, disabled, only }: { value: number; onChange: (chainId: number) => void; disabled?: boolean; only?: number[] }) {
   const ids = only ?? CHAINS.map(c => c.id); // only: the networks an app runs on
-  return <Select value={chainOpt(value)} options={ids.map(chainOpt)} onPick={k => onChange(Number(k))} filter={ids.length > 5} disabled={disabled} />;
+  // dark grey, the second button's look (Austin 12-10): the network is a choice you make, not a box you fill in
+  return <Select value={chainOpt(value)} options={ids.map(chainOpt)} onPick={k => onChange(Number(k))} filter={ids.length > 5} disabled={disabled} dark />;
 }
 
 export type Opt = { key: string; icon?: ReactNode; label: ReactNode; right?: ReactNode; search?: string };
@@ -56,6 +57,7 @@ export function Select({
   custom,
   search,
   disabled,
+  dark,
 }: {
   value: Opt | null;
   options: Opt[];
@@ -65,6 +67,7 @@ export function Select({
   custom?: { label: string; placeholder: string; onCustom: (address: string) => Promise<string | null> };
   search?: { onQuery: (q: string) => void; busy: boolean; placeholder: string };
   disabled?: boolean;
+  dark?: boolean; // closed, it is dark grey with white words
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -108,7 +111,7 @@ export function Select({
   if (!open)
     return (
       <button
-        className="pill select"
+        className={`pill select${dark ? " dark" : ""}`}
         disabled={disabled}
         onClick={() => {
           setQ("");

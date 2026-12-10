@@ -249,6 +249,7 @@ div.asset:active { background: none; }
 .coin-chart-ranges { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .coin-chart-ranges .pill { justify-content: center; }
 .pill.select > .row { min-width: 0; }
+.pill.select.dark .fine { color: rgba(255,255,255,.85); }
 .pill.select > .row > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* token logo + network badge */

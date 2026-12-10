@@ -7,6 +7,22 @@
 export const isPQHost = (host: string) => /^(local\.)?pq\./.test(host.split(":")[0]);
 export const isPQ = () => process.env.NEXT_PUBLIC_PQ === "1" || (typeof window !== "undefined" && isPQHost(window.location.hostname));
 
+/** Passkeys made at pq.instantwallet.io before 12-09, when it had its own (docs/PQ.md): the staging site opened with
+ * ?old asks for those instead of instantwallet.io's, until the tab is closed. So money sent to one can be moved out.
+ * A wallet saved with one is marked `old` (lib/safe/state.ts) and opens only there: never on the staging site
+ * itself, where it can't sign (Austin, 12-09: he sent money to one he found open there). */
+const OLD = "iws.oldPasskeys";
+export const oldPasskeys = () => {
+  try {
+    if (!isPQHost(window.location.hostname)) return false;
+    if (new URLSearchParams(window.location.search).has("old")) sessionStorage.setItem(OLD, "1");
+    return sessionStorage.getItem(OLD) === "1";
+  } catch {
+    return false;
+  }
+};
+if (typeof window !== "undefined") oldPasskeys(); // read ?old before the address bar is rewritten
+
 /** What a relayed send has to do with the post-quantum key: "1" a send from a network where the wallet was upgraded
  * (a 5,646-byte second signature, ~0.5M more gas), "up" the upgrade itself (the key's contracts go out, and the new
  * signer is checked once). "" none. Only the post-quantum site's relay takes them. */

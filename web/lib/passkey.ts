@@ -1,7 +1,7 @@
 import { p256 } from "@noble/curves/nist.js";
 import { type Hex, keccak256, toBytes } from "viem";
 import { signerIdOf } from "./address";
-import { NO_PRF, isPQ, isPQHost } from "./pq";
+import { NO_PRF, isPQ, oldPasskeys } from "./pq";
 import { pqPublic } from "./safe/pq/client";
 import type { PQKey } from "./safe/pq/lean";
 import {
@@ -71,19 +71,6 @@ async function ceremony<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Passkeys made at pq.instantwallet.io before 12-09, when it had its own (docs/PQ.md): the staging site opened with
- * ?old asks for those instead of instantwallet.io's, until the tab is closed. So money sent to one can be moved out. */
-const OLD = "iws.oldPasskeys";
-export const oldPasskeys = () => {
-  try {
-    if (!isPQHost(window.location.hostname)) return false;
-    if (new URLSearchParams(window.location.search).has("old")) sessionStorage.setItem(OLD, "1");
-    return sessionStorage.getItem(OLD) === "1";
-  } catch {
-    return false;
-  }
-};
-if (typeof window !== "undefined") oldPasskeys(); // read ?old before the address bar is rewritten
 const rpId = () => (oldPasskeys() ? window.location.hostname.replace(/^local\./, "") : passkeyDomain(window.location.hostname));
 const random32 = () => crypto.getRandomValues(new Uint8Array(32));
 

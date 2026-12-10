@@ -4,6 +4,7 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
+import { isPQHost, oldPasskeys } from "../pq";
 import { type PQKey, bothAbi, leanKeyAbi, pqKeyOf, pqSignerAddress } from "./pq/lean";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
@@ -19,6 +20,7 @@ export type SafeAccount = {
   wedgie?: { x: Hex; y: Hex }; // the wedgie's key, once paired
   paper?: Address; // the paper seed's address, once it's the recovery address
   recovered?: boolean; // a new phone taking over an existing wallet: `address` is that wallet, not this key's own
+  old?: boolean; // the staging site only: its passkey is one pq.instantwallet.io had before 12-09 (lib/pq.ts oldPasskeys)
   watch?: boolean; // a Safe opened by its address (/0x…, /name.eth), not this browser's own wallet: never saved
   me?: Address; // the signer a browser wallet here holds (found connected, or after Connect)
 };
@@ -98,39 +100,64 @@ export function rememberHome(k: { x: Hex; y: Hex }): Address {
 export const shownAs = (owner: Address, st: Pick<ChainState, "wedgieHomes">): Address => st.wedgieHomes[owner.toLowerCase()] ?? owner;
 
 const KEY = "iws.account";
+const KNOWN = "iws.accounts";
 /** An account from storage. Addresses are recomputed, never trusted (except a recovered wallet's, which no key
  * derives). A post-quantum key that isn't a leanSPHINCS one (the site's before 12-09) is dropped, not kept beside
  * the new account: signing found it and failed with "not a leanSPHINCS key" (Austin, 12-09). */
 function reread({ pq, pqOn, ...a }: SafeAccount): SafeAccount {
   return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, pqKeyOf(pq), pqOn) };
 }
+/** The staging site (docs/PQ.md): every wallet saved there before it took instantwallet.io's passkeys is marked `old`,
+ * once. It can't sign there now, so it must not open there: someone would send it money (Austin, 12-09, did). */
+const TAGGED = "iws.oldTagged";
+function tagOld() {
+  try {
+    if (typeof window === "undefined" || !isPQHost(window.location.hostname) || localStorage.getItem(TAGGED)) return;
+    const cur = localStorage.getItem(KEY);
+    if (cur) localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(cur), old: true }));
+    const list = localStorage.getItem(KNOWN);
+    if (list) localStorage.setItem(KNOWN, JSON.stringify(JSON.parse(list).map((a: SafeAccount) => ({ ...a, old: true }))));
+    localStorage.setItem(TAGGED, "1");
+  } catch {}
+}
+/** A saved wallet opens only where its passkey signs: an `old` one with ?old, every other one without. */
+const here = (a: SafeAccount) => !!a.old === oldPasskeys();
 export function loadAccount(): SafeAccount | null {
   try {
+    tagOld();
     const v = localStorage.getItem(KEY);
     if (!v) return null;
-    return reread(JSON.parse(v) as SafeAccount);
+    const a = reread(JSON.parse(v) as SafeAccount);
+    return here(a) ? a : null;
   } catch {
     return null;
   }
 }
 export function saveAccount(a: SafeAccount | null) {
-  if (a) a = plainAccount(a);
+  if (a) {
+    const { old: _, ...rest } = plainAccount(a);
+    a = oldPasskeys() ? { ...rest, old: true } : rest;
+  }
   try {
     if (a) localStorage.setItem(KEY, JSON.stringify(a));
     else localStorage.removeItem(KEY);
   } catch {}
-  if (a) saveKnown([a, ...knownAccounts().filter(k => !sameAccount(k, a))]);
+  if (a) saveKnown([a, ...allKnown().filter(k => !sameAccount(k, a!))]);
 }
 
 /** Every wallet this browser has opened (Switch account lists them; the open one is checked). Public keys and
  * addresses only: opening one still takes its passkey to sign. */
-const KNOWN = "iws.accounts";
 const sameAccount = (a: SafeAccount, b: SafeAccount) => a.credentialId === b.credentialId && a.address.toLowerCase() === b.address.toLowerCase();
-export function knownAccounts(): SafeAccount[] {
-  let list: SafeAccount[] = [];
+function allKnown(): SafeAccount[] {
   try {
-    list = (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(reread);
-  } catch {}
+    tagOld();
+    return (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(reread);
+  } catch {
+    return [];
+  }
+}
+export function knownAccounts(): SafeAccount[] {
+  const list = allKnown().filter(here);
   const cur = loadAccount(); // the open wallet from before this list existed
   if (cur && !list.some(k => sameAccount(k, cur))) list.unshift(cur);
   return list;
@@ -141,7 +168,7 @@ function saveKnown(list: SafeAccount[]) {
   } catch {}
 }
 export function forgetKnown(a: SafeAccount) {
-  saveKnown(knownAccounts().filter(k => !sameAccount(k, a)));
+  saveKnown(allKnown().filter(k => !sameAccount(k, a)));
 }
 
 /** The name the user gave this wallet (synced encrypted to its passkey's devices: lib/walletName.ts), or null: it has no name, it shows as its address. */

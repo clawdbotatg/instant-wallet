@@ -67,7 +67,7 @@ export function Select({
   custom?: { label: string; placeholder: string; onCustom: (address: string) => Promise<string | null> };
   search?: { onQuery: (q: string) => void; busy: boolean; placeholder: string };
   disabled?: boolean;
-  dark?: boolean; // closed, it is dark grey with white words
+  dark?: boolean; // dark grey with white words: the closed box and the rows of its list
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -164,7 +164,7 @@ export function Select({
           {shown.map((o, i) => (
             <button
               key={o.key}
-              className={`pill ${o.key === value?.key ? "on" : ""}`}
+              className={`pill${dark ? " dark" : ""}${o.key === value?.key ? " on" : ""}`}
               style={{ justifyContent: "space-between", height: 46, outline: i === hi && f ? "2px solid var(--ink)" : undefined }}
               onMouseEnter={() => setHi(i)}
               onClick={() => pick(o.key)}

@@ -124,13 +124,16 @@ try {
     return { gas: Number(rc.gasUsed), bytes: (tx.input.length - 2) / 2 };
   };
 
-  // ---- 1. a first send, as on instantwallet.io: the passkey alone
-  const BOB = rand();
-  const s1 = await send(BOB, "25", "1");
-  ok(usdcOf(BOB) === 25_000_000n, `the first send arrived (${s1.toFixed(1)} s from the tap)`);
-  ok(owners(acct.address) === `[${plain[0].toLowerCase()}]`, "on chain the wallet's one signer is its passkey's");
-  const rc1 = await receiptOf(BOB);
-  ok(rc1.bytes < 5000, `a plain first send: ${rc1.gas} gas, ${rc1.bytes} bytes`);
+  // ---- 1. a first send, as on instantwallet.io: the passkey alone. FRESH=1 skips it: the upgrade is then the
+  // wallet's first transaction on the network, and sets it up there too.
+  if (!process.env.FRESH) {
+    const BOB = rand();
+    const s1 = await send(BOB, "25", "1");
+    ok(usdcOf(BOB) === 25_000_000n, `the first send arrived (${s1.toFixed(1)} s from the tap)`);
+    ok(owners(acct.address) === `[${plain[0].toLowerCase()}]`, "on chain the wallet's one signer is its passkey's");
+    const rc1 = await receiptOf(BOB);
+    ok(rc1.bytes < 5000, `a plain first send: ${rc1.gas} gas, ${rc1.bytes} bytes`);
+  } else ok(cast(`code ${acct.address}`) === "0x", "the wallet has never sent here: not on the chain yet");
 
   // ---- 2. Settings → Post-quantum on Ethereum → Upgrade (Face ID: the key) → Sign (Face ID: the wallet)
   await page.getByRole("button", { name: "Settings" }).tap();

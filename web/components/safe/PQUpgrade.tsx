@@ -117,7 +117,7 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
         </div>
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <p>{isOn ? <>Post-quantum: <b>On</b></> : canUpgrade(account, st) ? <>{bio()} and a post-quantum key sign every send.</> : !st.deployed ? <>Send something on <Net chainId={chainId} /> first.</> : "Only for a wallet with one signer and no daily limit, for now."}</p>
+          <p>{isOn ? <>Post-quantum: <b>On</b></> : canUpgrade(account, st) ? <>{bio()} and a post-quantum key sign every send.</> : "Only for a wallet with one signer and no daily limit, for now."}</p>
           {!isOn && canUpgrade(account, st) && (
             <button className="btn btn-green btn-sm" aria-label="Upgrade to post-quantum" onClick={start} disabled={!!busy}>
               Upgrade

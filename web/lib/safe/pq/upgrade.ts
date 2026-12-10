@@ -20,10 +20,11 @@ import { type PQKey, encodeBoth, pqSignerAddress } from "./lean";
 export const UPGRADE_CHAINS = [1];
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** This wallet can be upgraded on st's network now. For now a wallet with one signer, its passkey: with a daily
+/** This wallet can be upgraded on st's network now. A wallet that never sent there too: the same transaction sets
+ * it up there first, as a first send does (most wallets have never sent on Ethereum). For now a wallet with one signer, its passkey: with a daily
  * limit, a wedgie or other signers there is more to move than the owner, and that isn't built. */
 export const canUpgrade = (a: SafeAccount, st: ChainState | undefined): boolean =>
-  isPQ() && !!st && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && st.deployed && !st.pq && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], a.burnerSigner) && !st.roles;
+  isPQ() && !!st && UPGRADE_CHAINS.includes(st.chainId) && hasPasskey(a) && !a.watch && !st.pq && st.threshold === 1 && st.owners.length === 1 && eq(st.owners[0], a.burnerSigner) && !st.roles;
 /** Upgraded here: the owner is this passkey's both-keys signer. */
 export const upgraded = (st: ChainState | undefined) => !!st?.pq;
 

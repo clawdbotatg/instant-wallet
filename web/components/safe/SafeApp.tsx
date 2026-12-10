@@ -541,6 +541,8 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       if (!account) return;
       if (k === "receive") setView({ kind: "receive" });
       else if ((k === "send" || k === "swap") && !account.watch) setView({ kind: k });
+      else return;
+      e.preventDefault(); // tells the app the screen opened (it asks once more after a reload if not)
     };
     window.addEventListener("instantwallet:open", on);
     return () => window.removeEventListener("instantwallet:open", on);

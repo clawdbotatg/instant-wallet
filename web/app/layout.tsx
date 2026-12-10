@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Mono, Outfit } from "next/font/google";
+import { ButtonWatch } from "@/components/ButtonWatch";
 import { NetBar } from "@/components/NetBar";
 import { PQMark } from "@/components/PQMark";
 import { FundRelayHost } from "@/components/safe/FundRelayHost";
@@ -75,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <PQMark />
         {children}
         <FundRelayHost />
+        <ButtonWatch />
       </body>
     </html>
   );

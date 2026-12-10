@@ -533,6 +533,13 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     if (account === null || portfolio) (window as any).webkit?.messageHandlers?.ready?.postMessage(true);
   }, [account, portfolio]);
 
+  // the iOS app's home screen widgets (balance, graph, the receive QR) need to know which wallet is this phone's.
+  // Only its own wallet, never one opened by its address. null: no wallet here, the widgets go blank.
+  useEffect(() => {
+    if (account === undefined || account?.watch) return;
+    (window as any).webkit?.messageHandlers?.wallet?.postMessage(account ? { address: account.address, name: ensName ?? null } : null);
+  }, [account, ensName]);
+
   // a transaction that needs more signatures opens here, over the wallet (lib/safe/share.ts openTx), not as a new page
   useEffect(() => {
     const on = (e: Event) => {

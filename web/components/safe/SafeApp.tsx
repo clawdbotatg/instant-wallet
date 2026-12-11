@@ -38,6 +38,7 @@ import { TxPage } from "./TxPage";
 import { WaitingCards } from "./Waiting";
 import { Activity, type Just } from "./Activity";
 import { SafeConnectLayer } from "./SafeConnect";
+import { AndroidWidget } from "./AndroidWidget";
 import { NftGrid } from "./Nfts";
 import { PositionList } from "./Positions";
 import { stashedCode } from "@/lib/dropClient";
@@ -872,6 +873,9 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           <SendScanIcon />
         </button>
       )}
+
+      {/* the Android app's widget asks which wallet is this phone's: only its own wallet, never a watched one */}
+      {!account.watch && view.kind === "home" && <AndroidWidget address={account.address} name={ensName ?? null} />}
 
       {view.kind !== "home" && (
         <Sheet onClose={close}>

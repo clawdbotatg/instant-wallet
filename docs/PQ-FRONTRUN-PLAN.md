@@ -1,6 +1,7 @@
 # The rolling key can be rolled by anyone: the plan
 
-2026-12-11. From an outside review (Austin, 12-11). **Nothing here is built yet.**
+2026-12-11. From an outside review (Austin, 12-11). **Nothing here is built yet.** The fix as first written is
+wrong in two places: see "Read this first".
 
 ## The finding
 
@@ -37,6 +38,41 @@ What is out there with the old code:
   `0xaa61d011d9bd752f364cc4f4f0fdb99afecbbb26`. The Base Safe (`0x3628…157e`) holds 0 ETH and 0 USDC (read 12-11).
   The Ethereum Safe was not read: its address is in `broadcast/PQHybridLive.s.sol/1/`.
 - The same file is on `main`, on `pq`, and in the `instant-wallet-webcat` repo (an ended experiment).
+
+## Read this first: the fix below has two holes, and deleting is better
+
+Found 12-11 by the session that came to build it. Both are right.
+
+1. **A fake Safe.** `exec` asks the Safe it is handed for the hash. Someone hands it a contract of their own
+   that answers with the real hash and says the send worked. The key rolls, nothing is sent: the same attack.
+   Mend: the signer holds its one Safe's address from the start (immutable), or works the hash out itself
+   (Safe's EIP-712 hash from the network, the Safe's address, the fields, `safe.nonce()`).
+2. **The passkey is skipped.** `exec` makes the signer the caller of `execTransaction`. Safe 1.5.0 takes an owner
+   who is the caller with no signature at all (`Safe.sol` line 328, the `v == 1` kind: `executor != currentOwner`
+   is the only check). So `signatures` naming the signer that way pass with the hash key alone. Mend: `exec`
+   takes the passkey's signature as its own argument and checks it itself (`p256.isValidSignature(h, …)`)
+   before it rolls. Then it builds the `v == 1` signature itself, takes no `signatures` from the caller, and the
+   mark and `isValidSignature` can go. Needs a fork test either way.
+
+**Delete it instead (my pick, Austin to say).** Two holes in a first try at mending 67 lines is the sign: this is
+our own unaudited security contract, no app uses it, and it is not the scheme we are moving to
+(`docs/PQ-PLAN.md`). `docs/FIX-LIST.md` kept it on purpose once, so this is Austin's call.
+
+What goes, on `main`, then merged into `pq`:
+
+- `packages/foundry/contracts/pq/HybridPQSigner.sol`, `SphincsC11Asm.sol`
+- `packages/foundry/test/safe/PQHybrid.fork.t.sol`, `script/PQHybridLive.s.sol` (its `broadcast/` record stays: it is what was sent)
+- `web/lib/safe/pq/hybrid.ts`, `message.ts`, `worker.ts`, `sphincs.ts`; `web/app/pq/page.tsx`;
+  `web/tools/pq-sign.mts`, `pq-lab-probe.mjs`. Check first that nothing else takes them in (read 12-11 on `pq`:
+  nothing does; the leanSPHINCS files are their own).
+- `docs/PQ-HYBRID.md` stays as the record, with a line at the top: taken out 12-11, why, the last commit that
+  has the code, and that the two 10-08 signers on chain can be stopped by anyone and hold nothing.
+- `docs/KEY-ROLLING.md` gets the three rules for any later rolling signer: the roll and the send are one call
+  that undoes itself; the signer never trusts a Safe or a hash it is handed; a signer that calls the Safe itself
+  must check every key itself.
+- The lines that point at it: `docs/PLAN.md` 552, `docs/FIX-LIST.md` 249-259, `docs/PQ.md`'s last "Later" paragraph.
+
+The rest of this file is the first plan, as written. If it is mended and not deleted, both holes above come first.
 
 ## The fix
 
@@ -128,5 +164,6 @@ be changed; nothing is in them), and everything `BothSigner`.
 
 Confirmed. It is in `HybridPQSigner` only, a prototype that no app or relay uses; the two deployed copies are demos
 that hold nothing. The wallet at pq.instantwallet.io and the PQ wedgie use `BothSigner`, which keeps no state and
-has no separate approval, so they don't have it. Fix: `approve` is replaced by one `exec` that works out the Safe
-transaction hash itself, rolls, executes, and reverts the roll unless the Safe returns `true`.
+has no separate approval, so they don't have it. What we did: (deleted the prototype | replaced `approve` with one
+`exec` bound to its Safe, which checks both keys itself, rolls, executes, and reverts the roll unless the Safe
+returns `true`). Say which when it is done.

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f4f4f1;--card:#fff;--ink:#1a1b1a;--muted:#6b6e6b;--line:#e2e2dd;--mint:#22c452;--mint-d:#168c34;--coral:#e3312c}
+*{box-sizing:border-box}
+body{margin:0;background:#888;font-family:Outfit,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.card{width:1600px;height:900px;background:var(--paper);position:relative;overflow:hidden;margin-bottom:40px}
+.mono{font-family:"DM Mono",monospace}
+h1{font-size:92px;font-weight:800;letter-spacing:-.035em;line-height:.98;margin:0}
+h2{font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1.15;margin:0;color:var(--muted)}
+.brand{display:flex;align-items:center;gap:14px;font-weight:700;font-size:30px;letter-spacing:-.02em}
+.brand img{height:52px}
+.pills{display:flex;flex-wrap:wrap;gap:14px}
+.pill{display:inline-flex;align-items:center;gap:11px;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:12px 22px 12px 18px;font-size:25px;font-weight:600;box-shadow:0 2px 0 rgba(0,0,0,.04)}
+.pill i{width:14px;height:14px;border-radius:50%;background:var(--mint);flex:none}
+.foot{position:absolute;left:80px;bottom:48px;font-size:24px;color:var(--muted);font-weight:500}
+.num{position:absolute;right:80px;bottom:48px;font-size:24px;color:#b3b5b0;font-weight:600}
+
+/* ---- wallet screen, drawn 390 wide ---- */
+.ws{width:390px;height:800px;background:var(--paper);position:relative;overflow:hidden;font-size:17px}
+.ws .top{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 10px}
+.ws .b{display:flex;align-items:center;gap:7px;font-weight:700;font-size:18px;letter-spacing:-.02em}
+.ws .b img{height:30px}
+.ws .me{display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:5px 12px 5px 5px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ws .me .av{width:34px;height:34px;border-radius:50%;background:conic-gradient(#e56b6f,#b5e48c,#577590,#f9c74f,#e56b6f)}
+.ws .me b{display:block;font-size:12px;font-weight:600;line-height:1.2}
+.ws .me span{display:block;font-size:11px;color:var(--muted);font-family:"DM Mono",monospace;line-height:1.2}
+.ws .bal{margin:6px 14px 14px;background:#fff;border-radius:24px;padding:26px 16px 16px;box-shadow:0 2px 10px rgba(0,0,0,.08);text-align:center}
+.ws .bal .big{font-size:58px;font-weight:700;letter-spacing:-.035em;line-height:1}
+.ws .acts{display:flex;gap:10px;margin-top:22px}
+.ws .acts div{flex:1;height:50px;border-radius:999px;background:var(--paper);display:grid;place-items:center;font-weight:600;font-size:16px;box-shadow:0 2px 5px rgba(0,0,0,.13), inset 0 1px 0 #fff}
+.ws .list{margin:0 14px;background:#fff;border-radius:24px;padding:6px 16px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.ws .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #efefeb}
+.ws .row:last-child{border:0}
+.ws .logo{width:38px;height:38px;position:relative;flex:none}
+.ws .logo>img{width:38px;height:38px;border-radius:50%}
+.ws .logo .ch{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;border:2px solid #fff;background:#fff}
+.ws .row .n{flex:1;line-height:1.2}
+.ws .row .n b{font-weight:600;font-size:16px;display:block}
+.ws .row .n span{font-size:12px;color:var(--muted)}
+.ws .row .v{text-align:right;line-height:1.2}
+.ws .row .v b{font-weight:700;font-size:16px;display:block}
+.ws .row .v span{font-size:12px;color:var(--muted)}
+.ws .gear,.ws .send{position:absolute;bottom:22px;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;box-shadow:0 6px 14px rgba(0,0,0,.28)}
+.ws .gear{left:18px;background:#4a4c4a}
+.ws .send{right:18px;background:var(--mint)}
+
+/* ---- device frames ---- */
+.iphone{position:absolute;border-radius:58px;background:#1b1c1b;padding:11px;box-shadow:0 0 0 2px #8d8f8c,0 30px 60px rgba(0,0,0,.28)}
+.iphone .scr{border-radius:48px;overflow:hidden;position:relative;background:var(--paper)}
+.iphone .island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:108px;height:31px;border-radius:20px;background:#000;z-index:3}
+.status{height:52px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px 6px;font-weight:600;font-size:16px}
+.status .ic{display:flex;gap:5px;align-items:center}
+.android{position:absolute;border-radius:40px;background:#2a2b2e;padding:9px;box-shadow:0 0 0 2px #6f7175,0 30px 60px rgba(0,0,0,.28)}
+.android .scr{border-radius:32px;overflow:hidden;position:relative;background:var(--paper)}
+.android .hole{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:16px;height:16px;border-radius:50%;background:#000;z-index:3}
+.android .status{height:44px;padding:0 22px 6px;font-size:14px;font-weight:500}
+.android .navbar{height:22px;display:grid;place-items:center;background:var(--paper)}
+.android .navbar i{width:110px;height:4px;border-radius:4px;background:#1a1b1a;opacity:.75}
+.browser{position:absolute;border-radius:16px;background:#fff;box-shadow:0 0 0 1.5px #cfd0cb,0 30px 60px rgba(0,0,0,.22);overflow:hidden}
+.browser .bar{height:50px;background:#e9e9e5;display:flex;align-items:center;gap:10px;padding:0 16px}
+.browser .dots{display:flex;gap:7px}.browser .dots i{width:12px;height:12px;border-radius:50%;background:#c9cac5}
+.browser .url{flex:1;height:30px;border-radius:999px;background:#fff;font-size:14px;color:var(--muted);display:flex;align-items:center;padding:0 14px;font-weight:500}
+.browser .ext{width:30px;height:30px;border-radius:8px;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 2px var(--mint)}
+.browser .ext img{height:22px}
+.lab{position:absolute;font-size:22px;font-weight:600;color:var(--muted);text-align:center}
+</style></head><body>
+
+<template id="ws">
+<div class="ws">
+  <div class="top">
+    <div class="b"><img src="mark.png">Instant Wallet</div>
+    <div class="me"><div class="av"></div><div><b>alice.inst.eth</b><span>0x7A3f…c4e2</span></div></div>
+  </div>
+  <div class="bal"><div class="big">$6,424.36</div>
+    <div class="acts"><div>＋ Deposit</div><div>⊞ Apps</div></div></div>
+  <div class="list">
+    <div class="row"><div class="logo"><img src="eth.png"></div><div class="n"><b>ETH</b><span>Ether · Ethereum</span></div><div class="v"><b>$2,234.94</b><span>1.25 ETH</span></div></div>
+    <div class="row"><div class="logo"><img src="usdc.png"><img class="ch" src="base.webp"></div><div class="n"><b>USDC</b><span>Base</span></div><div class="v"><b>$1,850.00</b><span>1,850 USDC</span></div></div>
+    <div class="row"><div class="logo"><img src="eth.png"><img class="ch" src="base.webp"></div><div class="n"><b>ETH</b><span>Ether · Base</span></div><div class="v"><b>$1,108.53</b><span>0.62 ETH</span></div></div>
+    <div class="row"><div class="logo"><img src="eth.png"><img class="ch" src="arbitrum.svg"></div><div class="n"><b>ETH</b><span>Ether · Arbitrum</span></div><div class="v"><b>$536.39</b><span>0.3 ETH</span></div></div>
+    <div class="row"><div class="logo"><img src="xdai.png"><img class="ch" src="gnosis.svg"></div><div class="n"><b>xDAI</b><span>Gnosis</span></div><div class="v"><b>$420.00</b><span>420 xDAI</span></div></div>
+    <div class="row"><div class="logo"><img src="usdc.png"><img class="ch" src="optimism.svg"></div><div class="n"><b>USDC</b><span>Optimism</span></div><div class="v"><b>$274.51</b><span>274.51 USDC</span></div></div>
+  </div>
+  <div class="gear"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div>
+  <div class="send"><svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M21.5 2.5 2.8 9.6c-.7.3-.7 1.2 0 1.5l7 2.6 2.6 7c.3.7 1.2.7 1.5 0z"/></svg></div>
+</div>
+</template>
+<template id="sticons"><div class="ic">
+<svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+<svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="#1a1b1a" opacity=".4"/><rect x="2" y="2" width="19" height="8" rx="2"/><rect x="24" y="4" width="2" height="4" rx="1" opacity=".4"/></svg></div></template>
+
+<!-- 1 TITLE -->
+<section class="card" id="c1">
+  <div style="position:absolute;left:80px;top:74px;width:560px">
+    <div class="brand"><img src="mark.png">Instant Wallet</div>
+    <h1 style="margin-top:40px;font-size:80px">A wallet<br>in seconds<br><span style="color:#8a8d89">that will last<br>forever.</span></h1>
+    <h2 style="margin-top:22px;font-size:34px">Simple and clean. Great UX.</h2>
+    <div class="pills" style="margin-top:30px;width:560px;gap:12px">
+      <div class="pill"><i></i>No seed phrase</div>
+      <div class="pill"><i></i>Spending limits</div>
+      <div class="pill"><i></i>Social recovery</div>
+      <div class="pill"><i></i>Backed by Safe</div>
+      <div class="pill" style="border-color:var(--mint)"><i></i>Post-quantum bunker ready</div>
+    </div>
+  </div>
+
+  <!-- iphone -->
+  <div class="iphone" style="left:650px;top:150px;width:290px">
+    <div class="scr"><div class="island" style="transform:translateX(-50%) scale(.72);top:6px"></div>
+      <div style="zoom:.6872"><div class="status"><span>9:41</span><span data-st></span></div><div data-ws></div></div>
+    </div>
+  </div>
+  <!-- android -->
+  <div class="android" style="left:966px;top:186px;width:276px">
+    <div class="scr"><div class="hole" style="top:10px;width:13px;height:13px"></div>
+      <div style="zoom:.6615"><div class="status"><span>9:41</span><span data-st></span></div><div data-ws data-h="770"></div><div class="navbar"><i></i></div></div>
+    </div>
+  </div>
+  <!-- browser with the extension's window -->
+  <div class="browser" style="left:1268px;top:60px;width:420px;height:560px">
+    <div class="bar" style="height:44px"><div class="dots"><i></i><i></i><i></i></div><div class="url" style="height:26px;font-size:13px">app.aave.com</div><div class="ext" style="margin-right:96px"><img src="mark.png"></div></div>
+    <div style="padding:16px 22px">
+      <div style="font-size:20px;font-weight:700;letter-spacing:-.02em">Connect a wallet</div>
+      <div style="margin-top:10px;border:2px solid var(--mint);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;width:230px"><img src="mark.png" style="height:22px">Instant Wallet</div>
+    </div>
+  </div>
+  <div class="browser" style="left:1290px;top:206px;width:262px;height:548px;border-radius:14px">
+    <div class="bar" style="height:30px;padding:0 10px"><div class="dots"><i style="width:9px;height:9px"></i><i style="width:9px;height:9px"></i><i style="width:9px;height:9px"></i></div><div style="font-size:11px;color:var(--muted);font-weight:600;margin-left:6px">instantwallet.io</div></div>
+    <div style="zoom:.672" data-ws data-h="771"></div>
+  </div>
+
+  <div class="lab" style="left:650px;top:790px;width:290px">iPhone</div>
+  <div class="lab" style="left:966px;top:790px;width:276px">Android</div>
+  <div class="lab" style="left:1262px;top:790px;width:318px">Browser + extension</div>
+</section>
+
+<!-- 2 PQ -->
+<section class="card" id="c2">
+  <div style="position:absolute;left:80px;top:74px;width:1440px">
+    <div class="brand"><img src="mark.png">Instant Wallet</div>
+    <h1 style="margin-top:40px;font-size:84px">Post-quantum in one tap.</h1>
+    <h2 style="margin-top:18px">Backed by Safe: hella Lindy, and its signers can upgrade with one transaction.</h2>
+  </div>
+  <style>
+    .sig{position:absolute;background:#fff;border-radius:28px;box-shadow:0 2px 14px rgba(0,0,0,.08);padding:26px 30px}
+    .sig .k{font-size:16px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+    .sig .t{font-size:36px;font-weight:700;letter-spacing:-.02em;margin-top:4px;line-height:1.1}
+    .sig .d{font-size:21px;color:var(--muted);margin-top:6px;line-height:1.3}
+    .pq{background:#0b100d;color:#fff;border:2px solid #12ff80;box-shadow:0 0 0 6px rgba(18,255,128,.12),0 0 50px rgba(18,255,128,.35);overflow:hidden;
+      background-image:linear-gradient(rgba(18,255,128,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(18,255,128,.07) 1px,transparent 1px);background-size:22px 22px}
+    .pq .k{color:#12ff80;font-family:"DM Mono",monospace;letter-spacing:.08em}
+    .pq .d{color:#9fe8c0;font-family:"DM Mono",monospace;font-size:17px}
+    .vault{position:absolute;left:1130px;top:372px;width:390px;height:420px;border-radius:40px;background:linear-gradient(160deg,#343734,#161716 55%,#0c0d0c);
+      box-shadow:inset 0 0 0 5px #4a4e4a,inset 0 0 0 14px #1b1c1b,inset 0 0 0 16px #3a3d3a,0 30px 50px rgba(0,0,0,.35)}
+    .vault .rv{position:absolute;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9a9d98,#3c3f3c)}
+    .vault .ring{position:absolute;left:75px;top:34px;width:240px;height:240px;border-radius:50%;
+      background:repeating-conic-gradient(#8d908b 0 2deg,#2a2c2a 2deg 10deg);box-shadow:0 0 0 6px #0c0d0c,0 0 0 10px #5a5e5a,0 10px 30px rgba(0,0,0,.6)}
+    .vault .ring:before{content:"";position:absolute;inset:16px;border-radius:50%;background:radial-gradient(circle at 35% 25%,#5b5f5b,#262826 60%,#151615);box-shadow:inset 0 0 0 3px #6b6f6b}
+    .vault .core{position:absolute;left:128px;top:87px;width:134px;height:134px;border-radius:50%;background:#0a0b0a;display:grid;place-items:center;color:#12ff80;
+      box-shadow:0 0 0 4px #12ff80,0 0 36px rgba(18,255,128,.55),inset 0 0 20px rgba(18,255,128,.2)}
+    .vault .bar{position:absolute;background:linear-gradient(#8d908b,#4a4e4a);border-radius:5px}
+    .vault .led{display:inline-flex;align-items:center;gap:8px;font-family:"DM Mono",monospace;font-size:15px;color:#cfd2cc;letter-spacing:.04em}
+    .vault .led i{width:11px;height:11px;border-radius:50%;background:#12ff80;box-shadow:0 0 10px #12ff80}
+  </style>
+
+  <div class="sig" style="left:80px;top:432px;width:270px;height:300px;text-align:center;padding-top:46px">
+    <svg width="104" height="104" viewBox="0 0 24 24" fill="none" stroke="#1a1b1a" stroke-width="1.6" stroke-linecap="round"><path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2"/><path d="M8.5 9v1.5M15.5 9v1.5M12 9v4h-1M9 16c1.8 1.4 4.2 1.4 6 0"/></svg>
+    <div class="t" style="font-size:32px;margin-top:22px">One Face ID</div>
+  </div>
+  <svg style="position:absolute;left:350px;top:432px" width="110" height="300" fill="none" stroke-width="5" stroke-linecap="round"><path stroke="#1a1b1a" d="M8 150 C60 150 50 62 102 62"/><path stroke="#12d86c" d="M8 150 C60 150 50 238 102 238"/></svg>
+
+  <div class="sig" style="left:460px;top:412px;width:560px;height:150px">
+    <div class="k">Signature 1</div><div class="t">Passkey</div>
+    <div class="d">The key never leaves your phone's chip</div>
+    <svg style="position:absolute;right:30px;top:40px" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="#1a1b1a" stroke-width="1.5" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/></svg>
+  </div>
+  <div class="sig pq" style="left:460px;top:582px;width:560px;height:190px">
+    <div class="k">Signature 2 // post-quantum</div><div class="t">Hash-based key</div>
+    <div class="d" style="margin-top:10px">a new key every transaction</div>
+        <svg style="position:absolute;right:22px;top:34px" width="212" height="124" viewBox="35 0 280 140" fill="none" stroke="#12ff80" stroke-width="2.5"><path d="M175 22 L95 70"/><path d="M175 22 L255 70"/><path d="M95 70 L55 118"/><path d="M95 70 L135 118"/><path d="M255 70 L215 118"/><path d="M255 70 L295 118"/><rect x="162" y="9" width="26" height="26" rx="6" fill="#0d120f"/><rect x="82" y="57" width="26" height="26" rx="6" fill="#0d120f"/><rect x="242" y="57" width="26" height="26" rx="6" fill="#0d120f"/><rect x="42" y="105" width="26" height="26" rx="6" fill="#0d120f"/><rect x="122" y="105" width="26" height="26" rx="6" fill="#0d120f"/><rect x="202" y="105" width="26" height="26" rx="6" fill="#0d120f"/><rect x="282" y="105" width="26" height="26" rx="6" fill="#0d120f"/></svg>
+  </div>
+
+  <svg style="position:absolute;left:1020px;top:412px" width="110" height="360" fill="none" stroke-width="5" stroke-linecap="round"><path stroke="#1a1b1a" d="M8 75 C60 75 50 170 102 170"/><path stroke="#12d86c" d="M8 265 C60 265 50 170 102 170"/></svg>
+
+  <div class="vault">
+    <i class="rv" style="left:26px;top:26px"></i><i class="rv" style="right:26px;top:26px"></i><i class="rv" style="left:26px;bottom:26px"></i><i class="rv" style="right:26px;bottom:26px"></i>
+    <div class="bar" style="left:22px;top:144px;width:60px;height:20px"></div><div class="bar" style="right:22px;top:144px;width:60px;height:20px"></div>
+    <div class="ring"></div>
+    <div class="core"><svg width="84" height="84" viewBox="0 0 24 24"><path d="M21.757 11.998h-2.485c-.742 0-1.343.579-1.343 1.293v3.47c0 .714-.602 1.293-1.344 1.293H6.699c-.743 0-1.344.578-1.344 1.292v2.391c0 .714.601 1.293 1.344 1.293h10.458c.742 0 1.335-.579 1.335-1.293V19.82c0-.714.602-1.22 1.344-1.22h1.92c.743 0 1.344-.58 1.344-1.293v-4.03c0-.714-.601-1.278-1.343-1.278ZM5.355 7.249c0-.714.6-1.293 1.343-1.293h9.88c.743 0 1.344-.579 1.344-1.293v-2.39c0-.714-.601-1.293-1.344-1.293H6.125c-.742 0-1.343.579-1.343 1.293v1.842c0 .714-.602 1.292-1.344 1.292H1.526C.784 5.407.182 5.986.182 6.7v4.034c0 .714.604 1.264 1.346 1.264h2.485c.743 0 1.344-.579 1.344-1.293L5.355 7.25ZM10.472 9.485h2.387c.778 0 1.409.608 1.409 1.356v2.296c0 .748-.632 1.356-1.41 1.356h-2.386c-.778 0-1.409-.608-1.409-1.356v-2.296c0-.749.632-1.356 1.409-1.356Z" fill="currentColor"/></svg></div>
+    <div style="position:absolute;left:0;right:0;top:296px;text-align:center;color:#fff">
+      <div style="font-size:34px;font-weight:700;letter-spacing:-.02em">Needs both</div>
+      <div style="display:flex;justify-content:center;gap:22px;margin-top:12px"><span class="led"><i></i>PASSKEY</span><span class="led"><i></i>POST-QUANTUM</span></div>
+    </div>
+  </div>
+  <div class="foot" style="bottom:40px">One tap to turn on, once the post-quantum contracts are audited.</div>
+  <div class="num" style="bottom:40px">2</div>
+</section>
+
+<!-- 3 WEDGIE -->
+<section class="card" id="c3">
+  <style>
+    .wg{position:absolute;left:1010px;top:430px;width:520px;height:292px;border-radius:64px;background:linear-gradient(#fbfbf9,#ecebe6);box-shadow:0 14px 0 #19191a,0 40px 60px rgba(0,0,0,.25),inset 0 0 0 3px #fff}
+    .wg .port{position:absolute;left:-14px;top:124px;width:16px;height:44px;border-radius:8px 0 0 8px;background:#19191a}
+    .wg .joy{position:absolute;left:38px;top:88px;width:104px;height:104px;border-radius:50%;background:#d6d5cf;box-shadow:inset 0 0 0 9px #e4e3de}
+    .wg .joy i{position:absolute;inset:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8a8a8a,#4b4b4c 60%)}
+    .wg .bez{position:absolute;left:166px;top:42px;width:206px;height:206px;border-radius:26px;background:#cfcec8;padding:9px}
+    .wg .lcd{width:100%;height:100%;border-radius:18px;background:#111;padding:10px}
+    .wg .px{width:100%;height:100%;border-radius:6px;background:#f6faf6;font-family:"DM Mono",monospace;color:#111;text-align:center;overflow:hidden;position:relative}
+    .wg .px .st i{display:block;height:4px;margin-top:3px}
+    .wg .btn{position:absolute;left:412px;width:70px;height:40px;border-radius:16px;box-shadow:0 0 0 7px #e2e1db,inset 0 8px 0 rgba(255,255,255,.28)}
+    .ps{width:390px;height:852px;background:var(--paper);position:relative;font-size:17px}
+    .ps .sheet{position:absolute;left:0;right:0;bottom:0;top:118px;background:#fff;border-radius:30px 30px 0 0;padding:26px 22px;box-shadow:0 -4px 20px rgba(0,0,0,.1)}
+    .ps .pc{background:#fff;border-radius:22px;padding:18px 16px;box-shadow:0 2px 10px rgba(0,0,0,.08);margin-top:12px}
+    .ps .kv{display:flex;justify-content:space-between;font-size:16px;padding:11px 0;border-bottom:1px solid #efefeb}
+    .ps .kv span{color:var(--muted)}
+    .ps .who{display:flex;align-items:center;gap:12px;border-radius:18px;padding:13px 14px;margin-top:10px;font-weight:600;font-size:16px;background:var(--paper)}
+    .ps .who small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+    .ps .who .d{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none}
+  </style>
+  <div style="position:absolute;left:80px;top:74px;width:600px">
+    <div class="brand"><img src="mark.png">Instant Wallet</div>
+    <h1 style="margin-top:52px;font-size:80px">Pairs perfectly with a wedgie.</h1>
+    <h2 style="margin-top:22px">A small hardware signer.<br>Plug it right into your phone.</h2>
+    <div class="pills" style="margin-top:30px;width:560px;gap:12px">
+      <div class="pill"><i></i>Past your spending limit needs the wedgie</div>
+      <div class="pill"><i></i>Great UX on both</div>
+      <div class="pill" style="border-color:var(--mint)"><i></i>Get your wedgie today at wedgie.dev</div>
+    </div>
+  </div>
+
+  <!-- cable -->
+  <svg style="position:absolute;left:0;top:0" width="1600" height="900" fill="none" stroke-linecap="round">
+    <path d="M800 700 L800 760 C800 850 905 850 905 760 L905 625 C905 580 930 565 978 565" stroke="#19191a" stroke-width="13"/>
+    <rect x="784" y="668" width="32" height="40" rx="7" fill="#19191a"/>
+  </svg>
+
+  <div class="iphone" style="left:640px;top:70px;width:320px">
+    <div class="scr"><div class="island" style="transform:translateX(-50%) scale(.72);top:6px"></div>
+      <div style="zoom:.764"><div class="ps" style="height:760px">
+        <div class="status"><span>9:41</span><span data-st></span></div>
+        <div style="padding:10px 16px 0">
+          <div style="display:flex;align-items:center;gap:12px;padding:6px 4px 14px">
+            <div style="width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#b6509e,#2ebac6);display:grid;place-items:center;color:#fff;font-weight:800;font-size:24px">A</div>
+            <div style="line-height:1.2"><b style="font-size:19px">Aave</b><div style="color:var(--muted);font-size:14px">app.aave.com</div></div>
+          </div>
+          <div class="pc">
+            <div style="font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1">Supply</div>
+            <div style="color:var(--muted);font-size:14px;margin-top:10px">Amount to supply</div>
+            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:24px"><img src="eth.png" style="width:26px;height:26px;border-radius:50%">32.3 ETH</div>
+            <div style="color:var(--muted);font-size:14px;margin-top:10px">Collateral recipient</div>
+            <div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px"><span style="width:24px;height:24px;border-radius:50%;background:conic-gradient(#e56b6f,#b5e48c,#577590,#f9c74f,#e56b6f)"></span>alice.inst.eth</div>
+          </div>
+          <div class="pc" style="padding:6px 16px">
+            <div class="kv"><span>Network</span><b>Ethereum</b></div>
+            <div class="kv"><span>Fee</span><b>$0.42</b></div>
+            <div class="kv" style="border:0"><span>Signed by</span><b>Face ID + wedgie</b></div>
+          </div>
+          <div style="margin-top:14px;border-radius:18px;padding:14px 16px;background:#fff;box-shadow:0 0 0 2.5px var(--mint);display:flex;align-items:center;gap:12px;font-weight:600;font-size:16px;line-height:1.25">
+            <span style="width:34px;height:20px;border-radius:8px;background:#22b24a;box-shadow:0 0 0 4px #e2e1db;flex:none;margin:0 4px"></span>Press the green button on your wedgie</div>
+          <div style="margin-top:14px;height:54px;border-radius:999px;background:var(--paper);box-shadow:0 2px 5px rgba(0,0,0,.13), inset 0 1px 0 #fff;display:grid;place-items:center;font-weight:600;font-size:18px">Reject</div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="wg" style="left:990px;top:400px;width:580px;height:330px;border-radius:72px"><div class="port" style="top:143px"></div>
+    <div class="joy" style="left:30px;top:117px;width:96px;height:96px"><i></i></div>
+    <div class="bez" style="left:150px;top:26px;width:278px;height:278px"><div class="lcd"><img src="wedgie-screen.png" style="width:240px;height:240px;border-radius:5px;image-rendering:pixelated;display:block"></div></div>
+    <div class="btn" style="left:464px;width:76px;top:48px;background:#22b24a;box-shadow:0 0 0 7px #e2e1db,0 0 0 13px rgba(34,196,82,.35),inset 0 8px 0 rgba(255,255,255,.28)"></div>
+    <div class="btn" style="left:464px;width:76px;top:112px;background:#5b5b5d"></div>
+    <div class="btn" style="left:464px;width:76px;top:176px;background:#5b5b5d"></div>
+    <div class="btn" style="left:464px;width:76px;top:240px;background:#d5312b"></div>
+  </div>
+
+  <div class="foot">Both will be post-quantum ASAP, with one click.</div>
+  <div class="num">3</div>
+</section>
+
+<!-- 3 CYPHERPUNK -->
+<section class="card" id="c4" style="background:#141514;color:#f1f1ec">
+  <div style="position:absolute;left:80px;top:74px;width:1440px">
+    <div class="brand"><img src="mark.png">Instant Wallet</div>
+    <h1 style="margin-top:44px;font-size:84px">A gateway to cypherpunk.</h1>
+    <h2 style="margin-top:20px;color:#a4a7a1">Start easy. Then run the whole thing on your own computer.</h2>
+  </div>
+  <style>
+    .box{position:absolute;border:1.5px solid #343634;background:#1d1e1d;border-radius:22px;padding:22px 26px;width:330px;height:130px}
+    .box b{display:block;font-size:30px;font-weight:700;letter-spacing:-.02em}
+    .box span{display:block;font-size:21px;color:#a4a7a1;margin-top:4px;line-height:1.25}
+    .term{position:absolute;left:80px;top:440px;width:640px;height:280px;background:#0b0c0b;border:1.5px solid #343634;border-radius:22px;padding:24px 28px;font-family:"DM Mono",monospace;font-size:23px;line-height:1.55;color:#d9dbd5;padding-top:20px}
+    .term em{color:var(--mint);font-style:normal}.term u{color:#7d807a;text-decoration:none}
+  </style>
+    <pre style="position:absolute;right:80px;top:62px;margin:0;font-family:'DM Mono',monospace;font-size:18.5px;line-height:20px;color:#12ff80;text-shadow:0 0 12px rgba(18,255,128,.55)">          ,-.               1 0 1 1 0 0 1 0 1 1
+         / \  `.  __..-,O  - - 0 1 0 0 1 1 0 1 0
+        :   \ --&#x27;&#x27;_..-&#x27;.&#x27;  1 1 0 1 0 1 1
+        |    . .-&#x27; `. &#x27;.     0 0 1 0 1
+        :     .     .`.&#x27;       1 1 0
+         \     `.  /  ..
+          \      `.   &#x27; .
+           `,       `.   \
+          ,|,`.        `-.\
+         &#x27;.||  ``-...__..-`
+          |  |
+          |__|
+          /||\
+         //||\\
+        // || \\
+     __//__||__\\__
+    &#x27;--------------&#x27;</pre>
+  <div style="position:absolute;left:400px;top:84px;font-family:'DM Mono',monospace;font-size:22px;letter-spacing:.08em;color:#0b100d;background:#12ff80;border-radius:999px;padding:5px 18px;box-shadow:0 0 24px rgba(18,255,128,.45)">CROPS AF</div>
+  <div class="term"><u>$</u> git clone …/instant-wallet<br><u>$</u> ./run-local.sh<br><em>✓</em> your node<br><em>✓</em> your indexer<br><em>✓</em> your simulator<br><em>✓</em> https://local.instantwallet.io</div>
+  <div class="box" style="left:760px;top:440px"><b>Your node</b><span>Reads and sends use it</span></div>
+  <div class="box" style="left:1110px;top:440px;width:410px"><b>Your indexer</b><span>Coins and prices from the chain</span></div>
+  <div class="box" style="left:760px;top:590px"><b>Your simulator</b><span>See what a tx does first</span></div>
+  <div class="box" style="left:1110px;top:590px;width:410px;border-color:var(--mint)"><b>Your own apps</b><span>Qwen4 writes them, on your machine</span></div>
+  <div class="foot" style="color:#a4a7a1">All open source, MIT. github.com/clawdbotatg/instant-wallet</div>
+  <div class="num" style="color:#555">4</div>
+</section>
+
+<!-- 5 GET IT -->
+<section class="card" id="c5">
+  <div style="position:absolute;left:80px;top:64px;width:1440px">
+    <div class="brand"><img src="mark.png">Instant Wallet</div>
+    <div style="margin-top:28px;background:#fdecc8;border-radius:20px;padding:16px 24px;display:flex;align-items:center;gap:18px;font-size:27px;font-weight:600;color:#5c3d00">
+      <span style="background:#8a5a00;color:#fff;font-size:18px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:6px 14px;border-radius:999px">Disclaimer</span>
+      The wallet is only Mythos audited. It's backed by audited contracts.</div>
+    <h1 style="margin-top:30px;font-size:76px">Get it today.</h1>
+  </div>
+  <style>
+    .get{position:absolute;left:80px;width:1090px;height:104px;background:#fff;border-radius:26px;box-shadow:0 2px 12px rgba(0,0,0,.07);display:flex;align-items:center;padding:0 30px;gap:20px}
+    .get .w{width:200px;font-size:31px;font-weight:700;letter-spacing:-.02em}
+    .get .h{flex:1;font-size:23px;color:var(--muted)}
+    .get .u{font-family:"DM Mono",monospace;font-size:24px;color:var(--mint-d)}
+  </style>
+  <div class="get" style="top:376px"><div class="w">Any browser</div><div class="h">Open it, tap once</div><div class="u">instantwallet.io</div></div>
+  <div class="get" style="top:494px"><div class="w">iPhone</div><div class="h">App Store: “Instant Wallet”</div><div class="u">instantwallet.io/install</div></div>
+  <div class="get" style="top:612px"><div class="w">Chrome</div><div class="h">Chrome Web Store</div><div class="u">instantwallet.io/install</div></div>
+  <div class="get" style="top:730px"><div class="w">Android</div><div class="h">Install file. Play soon</div><div class="u">instantwallet.io/android</div></div>
+  <div class="iphone" style="left:1215px;top:246px;width:300px">
+    <div class="scr"><div class="island" style="transform:translateX(-50%) scale(.74);top:7px"></div>
+      <div style="zoom:.7128"><div class="status"><span>9:41</span><span data-st></span></div><div data-ws data-h="780"></div></div>
+    </div>
+  </div>
+  <div class="num" style="bottom:20px;right:40px">5</div>
+</section>
+
+<script>
+const ws=document.getElementById('ws'), st=document.getElementById('sticons');
+document.querySelectorAll('[data-ws]').forEach(e=>{e.appendChild(ws.content.cloneNode(true)); if(e.dataset.h) e.firstElementChild.style.height=e.dataset.h+'px'});
+document.querySelectorAll('[data-st]').forEach(e=>e.appendChild(st.content.cloneNode(true)));
+</script>
+</body></html>

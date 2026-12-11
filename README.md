@@ -1,20 +1,60 @@
 # Instant Wallet
 
-A wallet you make in seconds with Face ID. No seed phrase. Live at https://instantwallet.io
+A wallet in seconds that will last forever. Simple and clean. Live at https://instantwallet.io
 (and at https://xdai.io, the old Burner Wallet's address).
+
+![Instant Wallet on an iPhone, an Android phone and in a browser with the extension](design/thread/card1.png)
 
 <a href="https://apps.apple.com/app/id6820719211"><img src="web/public/brand/app-store.svg" alt="Download on the App Store" height="40"></a>
 <a href="https://chromewebstore.google.com/detail/instant-wallet/pbdhealfpnimcjjipgfhdplmecogkhdg"><img src="web/public/brand/chrome-web-store.png" alt="Available in the Chrome Web Store" height="40"></a>
 
-Or [run it on your own computer](#run-it-fully-local-if-instantwalletio-is-gone). All three: https://instantwallet.io/install
+- **Any browser:** https://instantwallet.io
+- **iPhone:** [App Store](https://apps.apple.com/app/id6820719211)
+- **Chrome:** [Chrome Web Store](https://chromewebstore.google.com/detail/instant-wallet/pbdhealfpnimcjjipgfhdplmecogkhdg)
+- **Android:** https://instantwallet.io/android (an install file, until it is on Google Play)
+- **Your own computer:** [run it locally](#run-it-fully-local-if-instantwalletio-is-gone)
 
+All of them: https://instantwallet.io/install
+
+**Disclaimer:** the wallet is only Mythos audited (an AI model, not an audit firm). It is backed by audited
+contracts. It changes every day. Start with small amounts.
+
+## What it is
+
+- Ready in seconds with Face ID or your fingerprint. No seed phrase.
+- Spending limits: a daily limit on what your phone alone can send.
+- Social recovery: lost your keys, recovery swaps in new ones after a wait. You can cancel, and you can turn on
+  alerts for it.
 - Your wallet is a Gnosis Safe. Your phone's passkey is its first signer.
 - Same address on 14 networks. The list: `docs/NETWORKS.md`.
 - Our relay sends your transactions. The fee comes out of the wallet, in USDC or the network's coin.
-- Add a wedgie (a small hardware signer, wedgie.dev) or other signers, and pick how many must sign.
-- Lost your keys: recovery swaps in new ones after a wait. You can cancel, and you can turn on alerts for it.
 - Every transaction is shown in plain words before you sign.
 - No contracts of our own: Safe, Safe's passkey signer, Zodiac Roles, Candide recovery.
+
+## Backed by Safe, post-quantum next
+
+![One Face ID makes a passkey signature and a post-quantum signature, and the Safe needs both](design/thread/card2.png)
+
+A Safe's signers can change with one transaction. So once the post-quantum contracts are audited, the upgrade is
+one tap: one Face ID then signs with both your passkey and a post-quantum key, and the wallet needs both. The
+prototype is in `packages/foundry/contracts/pq`; how it works: `docs/PQ-HYBRID.md`. Not in the app yet.
+
+## Pairs with a wedgie
+
+![A wedgie plugged into a phone, both showing the same transaction](design/thread/card3.png)
+
+A [wedgie](https://wedgie.dev) is a small hardware signer you can plug right into your phone. Add one and anything
+past your spending limit needs the wedgie to sign too. It reads the transaction itself and shows it in plain words
+on its own screen. `docs/WEDGIE-SAFE.md`, `docs/WEDGIE-PHONE.md`.
+
+## A gateway to cypherpunk
+
+![One script runs the wallet on your own node, indexer and simulator](design/thread/card4.png)
+
+Start easy on our site. Then run the whole thing on your own computer: your own node, your own indexer, your own
+simulator, your own relay. Everything is MIT. One script starts it:
+[run it fully local](#run-it-fully-local-if-instantwalletio-is-gone). A local model can write apps for it too:
+[ephemeral-frontends](https://github.com/clawdbotatg/ephemeral-frontends).
 
 ## Run it
 

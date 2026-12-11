@@ -54,6 +54,14 @@ import { useFeatures } from "@/lib/features";
 /** JSON.stringify's replacer for a chain's state (it has bigints). */
 const big = (_: string, v: unknown) => (typeof v === "bigint" ? `${v}n` : v);
 
+// ?open=send|receive|swap, read as the page loads: the address bar turns into the wallet's own link soon after
+let openAt: string | null = null;
+if (typeof window !== "undefined") {
+  try {
+    openAt = new URLSearchParams(location.search).get("open");
+  } catch {}
+}
+
 type View = { kind: "home" } | { kind: "send"; asset?: Asset; amount?: string; to?: string; scanned?: string; chart?: boolean } | { kind: "swap"; fund?: number; asset?: Asset; amount?: string; to?: string; chart?: boolean } | { kind: "apps" } | { kind: "receive" } | { kind: "deposit" } | { kind: "keys" } | { kind: "share"; chainId: number } | { kind: "sendAll" } | { kind: "recover" } | { kind: "tx"; chainId: number; safe: Address; code: string };
 
 /** Instant Wallet on a Safe: a big balance, Deposit / Apps, the connected sites above the coins, the address pill opens Receive, settings bottom left (signatures needed / signers; the wedgie lives in there), a send button on each asset, a green send button that opens on the scanner (addresses, claim cards, WalletConnect QRs). */
@@ -548,6 +556,18 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     window.addEventListener("instantwallet:open", on);
     return () => window.removeEventListener("instantwallet:open", on);
   }, [account]);
+
+  // the Android app's widget has Send, Receive and Swap too: it opens the page with ?open=<screen>. Once, when the
+  // wallet is up (Send and Swap pick a coin, so they wait for the balance). Send and Swap only on its own wallet.
+  useEffect(() => {
+    if (!openAt || !account) return;
+    if (openAt === "receive") setView({ kind: "receive" });
+    else if ((openAt === "send" || openAt === "swap") && !account.watch) {
+      if (!portfolio) return;
+      setView({ kind: openAt });
+    }
+    openAt = null;
+  }, [account, portfolio]);
 
   // the iOS app's home screen widgets (balance, graph, the receive QR) need to know which wallet is this phone's.
   // Only its own wallet, never one opened by its address. null: no wallet here, the widgets go blank.

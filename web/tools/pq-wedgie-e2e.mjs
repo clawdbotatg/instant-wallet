@@ -21,8 +21,9 @@ import { FAKE_SERIAL, virtualPQWedgie } from "./wedgie/pqvirtual.mjs";
 
 const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "pq-wedgie-e2e-"));
 fs.mkdirSync(OUT, { recursive: true });
-const APP = "http://localhost:3103";
-const RPC = "http://127.0.0.1:8548";
+// APP=https://pq.instantwallet.io: the real site with real money, a few cents of ETH from FUNDER_KEY_FILE (no fork).
+const LIVE = process.env.APP || "";
+const APP = LIVE || "http://localhost:3103";
 const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 const RELAY_KEY = generatePrivateKey(); // a fresh relay each run, funded on the fork, never saved
 const relay = privateKeyToAccount(RELAY_KEY).address;
@@ -33,7 +34,11 @@ const env = Object.fromEntries(
   fs.readFileSync(".env.local", "utf8").split("\n").map(l => l.match(/^([A-Z0-9_]+)=(.*)$/)).filter(Boolean).map(m => [m[1], m[2]]),
 );
 if (!env.ALCHEMY_API_KEY) throw new Error("ALCHEMY_API_KEY missing in web/.env.local");
-if (!fs.existsSync(".next/BUILD_ID")) throw new Error("No build: NEXT_PUBLIC_PQ=1 npx next build");
+const RPC = LIVE ? `https://eth-mainnet.g.alchemy.com/v2/${env.ALCHEMY_API_KEY}` : "http://127.0.0.1:8548";
+if (!LIVE && !fs.existsSync(".next/BUILD_ID")) throw new Error("No build: NEXT_PUBLIC_PQ=1 npx next build");
+const FUNDER_KEY = LIVE ? fs.readFileSync((process.env.FUNDER_KEY_FILE || "~/.instant-wallet-funder.key").replace(/^~/, os.homedir()), "utf8").trim() : "";
+const funder = LIVE ? execSync("cast wallet address --private-key $K", { encoding: "utf8", env: { ...process.env, K: FUNDER_KEY } }).trim() : "";
+const COIN = LIVE ? "ETH" : "USDC";
 
 let fails = 0;
 const ok = (c, m) => {
@@ -42,7 +47,8 @@ const ok = (c, m) => {
 };
 const cast = a => execSync(`cast ${a} --rpc-url ${RPC}`, { encoding: "utf8" }).trim();
 const num = s => BigInt(s.split(" ")[0]);
-const usdcOf = a => num(cast(`call ${USDC} "balanceOf(address)(uint256)" ${a}`));
+const usdcOf = a => (LIVE ? 0n : num(cast(`call ${USDC} "balanceOf(address)(uint256)" ${a}`)));
+const nonce = a => Number(num(cast(`call ${a} "nonce()(uint256)"`)));
 const rand = () => "0x" + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, "0")).join("");
 const up = async (url, s = 90) => {
   for (let i = 0; i < s; i++) {
@@ -66,6 +72,7 @@ process.on("SIGINT", () => process.exit(1));
 const wedgie = await virtualPQWedgie({ dev: DEV, keep: process.env.WEDGIE_KEEP || path.join(os.tmpdir(), "pq-virtual-wedgie.json"), log: console.log });
 const WOWNER = wedgie.hello.pq_owner;
 
+if (!LIVE) {
 run("anvil", ["--fork-url", `https://eth-mainnet.g.alchemy.com/v2/${env.ALCHEMY_API_KEY}`, "--port", "8548", "--silent"]);
 await up(RPC);
 cast(`rpc anvil_setBalance ${relay} 0x8ac7230489e80000`); // 10 ETH
@@ -78,6 +85,7 @@ run("npx", ["next", "start", "-p", "3103"], {
   LOCAL_TOKENS: USDC,
 });
 await up(`${APP}/api/version`);
+}
 
 const browser = await chromium.launch({ channel: "chrome" });
 // a computer's window: a wedgie plugs into a computer
@@ -105,7 +113,7 @@ const orShot = n => async e => {
 };
 const home = async () => {
   await page.goto(`${APP}/`);
-  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: `Send ${COIN}` }).first().waitFor({ timeout: 60000 });
 };
 
 try {
@@ -114,9 +122,12 @@ try {
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
   const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
   console.log("wallet", acct.address, "wedgie", WOWNER);
-  cast(`rpc anvil_setStorageAt ${USDC} ${execSync(`cast index address ${acct.address} 9`, { encoding: "utf8" }).trim()} 0x${(500_000_000n).toString(16).padStart(64, "0")}`);
+  if (LIVE) {
+    const tx = JSON.parse(execSync(`cast send ${acct.address} --value ${process.env.FUND || "0.00036"}ether --private-key $K --rpc-url ${RPC} --json`, { encoding: "utf8", env: { ...process.env, K: FUNDER_KEY } }));
+    ok(tx.status === "0x1", `funded with ETH on Ethereum (${tx.transactionHash})`);
+  } else cast(`rpc anvil_setStorageAt ${USDC} ${execSync(`cast index address ${acct.address} 9`, { encoding: "utf8" }).trim()} 0x${(500_000_000n).toString(16).padStart(64, "0")}`);
   await page.reload();
-  await page.getByRole("button", { name: "Send USDC" }).first().waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: `Send ${COIN}` }).first().waitFor({ timeout: 90000 });
 
   // ---- 1. the upgrade (the wallet's first transaction here: it sets the wallet up too)
   await page.getByRole("button", { name: "Settings" }).click();
@@ -125,6 +136,7 @@ try {
   await upg.click();
   const sign = page.getByRole("button", { name: "Sign", exact: true });
   await sign.waitFor({ timeout: 60000 }).catch(orShot("1"));
+  console.log("  the upgrade's sheet:", (await page.locator(".sheet").last().innerText()).replace(/\s+/g, " ").slice(-160));
   await sign.click();
   await page.getByText("Post-quantum: On").waitFor({ timeout: 120000 }).catch(orShot("1"));
   const now = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
@@ -134,7 +146,8 @@ try {
   await shot("1-upgraded");
 
   // ---- 2. Settings → Edit signers → Add a wedgie: the one plugged in runs PQ Safe Signer
-  ok(cast(`code ${WOWNER}`) === "0x", "the wedgie's owner contract isn't on the chain yet");
+  const fresh = cast(`code ${WOWNER}`) === "0x"; // on the real chain a second run finds it there
+  ok(fresh || !!LIVE, "the wedgie's owner contract isn't on the chain yet");
   await home();
   await page.getByRole("button", { name: "Settings" }).click();
   const edit = page.getByRole("button", { name: "Edit signers" });
@@ -157,6 +170,7 @@ try {
   await sheet.getByRole("button", { name: "Add it as a signer" }).click();
   await sign.waitFor({ timeout: 60000 }).catch(orShot("2"));
   await shot("2-confirm");
+  console.log("  the add's sheet:", (await sheet.innerText()).replace(/\s+/g, " ").slice(-160));
   ok(((await sheet.textContent()) || "").toLowerCase().includes(WOWNER.slice(-4).toLowerCase()), "the confirm shows the address on the wedgie's screen");
   await sign.click();
   for (let i = 0; i < 120 && !owners(acct.address).includes(WOWNER.toLowerCase()); i++) await page.waitForTimeout(1000);
@@ -166,7 +180,7 @@ try {
   ok(cast(`code ${WOWNER}`) !== "0x" && cast(`call ${WOWNER} "slh()(address)"`).length === 42, "the relay put the wedgie's contracts out in the same transaction");
   const adds = JSON.parse(cast(`logs --from-block ${head0} --address ${acct.address} --json`));
   const rcA = JSON.parse(cast(`receipt ${adds.at(-1).transactionHash} --json`));
-  ok(usdcOf(relay) > r0, `adding it: ${Number(rcA.gasUsed)} gas, fee ${Number(usdcOf(relay) - r0) / 1e6} USDC`);
+  ok(LIVE || usdcOf(relay) > r0, `adding it (${adds.at(-1).transactionHash}): ${Number(rcA.gasUsed)} gas, fee ${Number(usdcOf(relay) - r0) / 1e6} USDC`);
   await page.waitForTimeout(6000);
   await home();
   await page.getByRole("button", { name: "Settings" }).click();
@@ -178,15 +192,17 @@ try {
 
   // ---- 3. a send: Face ID signs, then the wedgie on the transaction's page, then it executes
   await home();
-  const BOB = rand();
+  const BOB = LIVE ? funder : rand();
+  const n0 = nonce(acct.address);
   const r1 = usdcOf(relay);
-  await page.getByRole("button", { name: "Send USDC" }).first().click();
+  await page.getByRole("button", { name: `Send ${COIN}` }).first().click();
   await page.getByPlaceholder("0x… or name.eth").fill(BOB);
-  await page.locator("input.amount").fill("10");
+  await page.locator("input.amount").fill(LIVE ? "0.02" : "10");
   await page.getByText("Review").click();
   await page.locator(".confirm .btn-green:not([disabled])").waitFor({ timeout: 30000 }).catch(orShot("3"));
   await page.waitForTimeout(2000);
   await shot("3-review");
+  console.log("  the send's sheet:", (await page.locator(".confirm").innerText()).replace(/\s+/g, " ").slice(-160));
   await page.locator(".confirm .btn-green").click();
   // its page: two signer rows, Face ID's signed, the wedgie's with a Sign button
   const wsign = page.locator(".keyrow .btn-green", { hasText: "Sign" }).first();
@@ -205,14 +221,14 @@ try {
   const exec = page.getByRole("button", { name: "Execute", exact: true });
   await exec.waitFor({ timeout: 30000 }).catch(orShot("3"));
   await exec.click();
-  for (let i = 0; i < 120 && usdcOf(BOB) === 0n; i++) await page.waitForTimeout(1000);
+  for (let i = 0; i < 180 && nonce(acct.address) === n0; i++) await page.waitForTimeout(1000);
   await shot("3-executed");
-  ok(usdcOf(BOB) === 10_000_000n, "the send arrived: signed by the passkey's two keys and the wedgie's two keys");
+  ok(nonce(acct.address) === n0 + 1 && (LIVE || usdcOf(BOB) === 10_000_000n), "the send arrived: signed by the passkey's two keys and the wedgie's two keys");
   const head = Number(cast("block-number"));
-  const logs = JSON.parse(cast(`logs --from-block ${head - 5} --address ${USDC} "Transfer(address,address,uint256)" ${acct.address} ${BOB} --json`));
+  const logs = JSON.parse(cast(`logs --from-block ${head - 30} --address ${acct.address} 0x442e715f626346e8c54381002da614f62bee8d27386535b2521ec8540898556e --json`));
   const rc = JSON.parse(cast(`receipt ${logs.at(-1).transactionHash} --json`));
   const tx = JSON.parse(cast(`tx ${logs.at(-1).transactionHash} --json`));
-  ok((tx.input.length - 2) / 2 > 2 * 5646, `it carried two leanSPHINCS signatures: ${Number(rc.gasUsed)} gas, ${(tx.input.length - 2) / 2} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
+  ok((tx.input.length - 2) / 2 > 2 * 5646, `it carried two leanSPHINCS signatures (${logs.at(-1).transactionHash}): ${Number(rc.gasUsed)} gas, ${(tx.input.length - 2) / 2} bytes, fee ${Number(usdcOf(relay) - r1) / 1e6} USDC`);
 } catch (e) {
   console.log("stopped:", e?.message || e);
   console.log("virtual wedgie speed:", wedgie.speed.toFixed(2), "of a real one; it said last:", JSON.stringify(wedgie.text.slice(-300)));

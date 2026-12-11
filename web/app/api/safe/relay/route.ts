@@ -221,6 +221,9 @@ export async function POST(req: NextRequest) {
       sentKey = `tx:${chainId}:${keccak256(concat([safe, body.call, body.salt, getAddress(body.signer)]))}`;
       data = signedRolesCalldata(body.call, getAddress(body.signer), body.signature, body.salt);
       kind = "roles";
+      // an upgraded passkey signs a daily-limit send with both keys too: count it, or the gas is over a plain one's
+      // budget and the send is refused (Austin 12-11)
+      if (isPQ()) pq = pqModeOf(Math.floor((body.signature.length - 2) / 2 / 5646));
     } else if (body.kind === "claim") {
       // only USDC transfers from the card's key: everything to one wallet, the fee to the relay (lib/claim.ts)
       const [main, fee] = body.auths ?? [];

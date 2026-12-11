@@ -56,6 +56,18 @@ export function Badges() {
           <text x="37" y="30" fill="#fff" fontSize="14.5" fontWeight="600" letterSpacing="-.3">Run it locally</text>
         </svg>
       </a>
+      {/* not on Google Play yet: our own badge, to the install file */}
+      <a href="/android" style={{ lineHeight: 0 }} aria-label="Android: get the APK">
+        <svg height={h} viewBox="0 0 124 40" role="img">
+          <rect x=".5" y=".5" width="123" height="39" rx="6.5" fill="#000" stroke="#a6a6a6" />
+          <path d="M9 27a10 10 0 0 1 20 0z" fill="#3ddc84" />
+          <path d="M12.5 13.5l2.6 4.2M25.5 13.5l-2.6 4.2" fill="none" stroke="#3ddc84" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="14.6" cy="22.6" r="1.2" fill="#000" />
+          <circle cx="23.4" cy="22.6" r="1.2" fill="#000" />
+          <text x="37" y="15.5" fill="#fff" fontSize="8.5" fontWeight="500">Android</text>
+          <text x="37" y="30" fill="#fff" fontSize="14.5" fontWeight="600" letterSpacing="-.3">Get the APK</text>
+        </svg>
+      </a>
     </div>
   );
 }

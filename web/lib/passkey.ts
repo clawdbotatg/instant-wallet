@@ -181,17 +181,88 @@ async function makePasskey(label: string): Promise<NewPasskey> {
   if (!cred) throw new Error("No passkey was created");
   const res = cred.response as AuthenticatorAttestationResponse;
   const spki = res.getPublicKey?.();
-  if (!spki) throw new Error("This browser did not return the passkey's public key");
-  const key = await crypto.subtle.importKey("spki", spki, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
-  const jwk = await crypto.subtle.exportKey("jwk", key);
-  if (!jwk.x || !jwk.y) throw new Error("Could not read the passkey's public key");
+  let q: { x: Uint8Array; y: Uint8Array } | null = null;
+  if (spki) {
+    const key = await crypto.subtle.importKey("spki", spki, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+    const jwk = await crypto.subtle.exportKey("jwk", key);
+    if (jwk.x && jwk.y) q = { x: base64urlToBytes(jwk.x), y: base64urlToBytes(jwk.y) };
+  } else {
+    // getPublicKey() is missing or empty where another app made the passkey (a password manager on iOS, seen in
+    // the iPhone app 12-11) and in old web views. The key is in the attestation object all the same.
+    const authData = res.getAuthenticatorData?.();
+    q = keyFromAttestation(new Uint8Array(res.attestationObject), authData ? new Uint8Array(authData) : undefined);
+  }
+  if (!q) throw new Error("Could not read the passkey's public key");
   saveHandle(bytesToBase64url(new Uint8Array(cred.rawId)), userId);
   return {
     credentialId: bytesToBase64url(new Uint8Array(cred.rawId)),
-    qx: bytesToHex(base64urlToBytes(jwk.x)),
-    qy: bytesToHex(base64urlToBytes(jwk.y)),
+    qx: bytesToHex(q.x),
+    qy: bytesToHex(q.y),
     prf: prfOf(cred),
   };
+}
+
+/** One CBOR item at `at`: [value, next offset]. Only what an attestation object holds; anything else throws. */
+function cbor(b: Uint8Array, at: number): [unknown, number] {
+  const major = b[at] >> 5;
+  const info = b[at] & 31;
+  let n = info;
+  let p = at + 1;
+  if (info >= 24 && info <= 27) {
+    const len = 1 << (info - 24);
+    n = 0;
+    for (let i = 0; i < len; i++) n = n * 256 + b[p + i];
+    p += len;
+  } else if (info > 27) throw new Error("cbor");
+  if (major === 0) return [n, p];
+  if (major === 1) return [-1 - n, p];
+  if (major === 2) return [b.slice(p, p + n), p + n];
+  if (major === 3) return [new TextDecoder().decode(b.subarray(p, p + n)), p + n];
+  if (major === 4) {
+    const out: unknown[] = [];
+    for (let i = 0; i < n; i++) {
+      const [v, next] = cbor(b, p);
+      out.push(v);
+      p = next;
+    }
+    return [out, p];
+  }
+  if (major === 5) {
+    const out = new Map<unknown, unknown>();
+    for (let i = 0; i < n; i++) {
+      const [k, afterKey] = cbor(b, p);
+      const [v, next] = cbor(b, afterKey);
+      out.set(k, v);
+      p = next;
+    }
+    return [out, p];
+  }
+  if (major === 6) return cbor(b, p); // a tag: take what it wraps
+  return [null, p]; // simple values and floats (their bytes are already skipped)
+}
+
+/** The passkey's P-256 key, read from the attestation object (or the authenticator data, when the browser hands
+ *  it over). null when it isn't there or isn't P-256. */
+export function keyFromAttestation(attestation: Uint8Array, authData?: Uint8Array): { x: Uint8Array; y: Uint8Array } | null {
+  try {
+    let ad = authData;
+    if (!ad) {
+      const [obj] = cbor(attestation, 0);
+      ad = (obj as Map<unknown, unknown>).get("authData") as Uint8Array;
+    }
+    if (!(ad instanceof Uint8Array) || ad.length < 55 || !(ad[32] & 0x40)) return null; // 0x40: a key is attached
+    const idLen = (ad[53] << 8) | ad[54];
+    const [key] = cbor(ad, 55 + idLen);
+    const k = key as Map<unknown, unknown>;
+    const x = k.get(-2);
+    const y = k.get(-3);
+    if (k.get(1) !== 2 || k.get(-1) !== 1) return null; // an EC key on P-256
+    if (!(x instanceof Uint8Array) || !(y instanceof Uint8Array) || x.length !== 32 || y.length !== 32) return null;
+    p256.Point.fromAffine({ x: BigInt(bytesToHex(x)), y: BigInt(bytesToHex(y)) }).assertValidity();
+    return { x, y };
+  } catch {
+    return null;
+  }
 }
 
 type Assertion = {

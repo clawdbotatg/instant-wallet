@@ -172,7 +172,9 @@ const deleteRequest = (chainId: number, safe: Hex, hash: Hex, totp: bigint) => (
 export async function DELETE(req: NextRequest) {
   try {
     if (await tooMany(req, "queue-del", 120, 3600)) throw new Error("Too many. Try again later."); // RPC reads before the check (audit 11-13, IW-6)
-    const b = JSON.parse((await req.text()).slice(0, 8000));
+    const raw = await req.text();
+    if (raw.length > 200_000) throw new Error("too big"); // a post-quantum signature is ~13 KB of hex: a cut at 8000 broke the JSON (Austin 12-11)
+    const b = JSON.parse(raw);
     const chainId = Number(b.chainId);
     if (!isAddress(b.safe)) throw new Error("safe?");
     if (!isHex(b.hash) || b.hash.length !== 66 || !isHex(b.signature) || b.signature.length < 132) throw new Error("hash or signature?");

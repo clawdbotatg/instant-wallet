@@ -7,7 +7,7 @@ import { nodeTransport } from "@/lib/torServer";
 import { GAS_BUDGET, GAS_TYPICAL, type Quote, type SendKind } from "@/lib/safe/fee";
 import { RELAY } from "@/lib/safe/describe";
 import { indexerChains } from "@/lib/indexer";
-import { type PQMode, pqBytes, pqGas } from "@/lib/pq";
+import { type PQMode, pqBytes, pqGas, pqUp } from "@/lib/pq";
 import { l1FeeOf } from "@/lib/safe/l1fee";
 import { LEAN_VERIFIER } from "@/lib/safe/pq/lean";
 
@@ -140,7 +140,7 @@ export async function quote(chainId: number, kind: SendKind, extra = 0n, node?: 
   const { pc } = clients(chainId, node);
   const gasPrice = (await pc.getGasPrice()) + tipFloor(chainId); // what a tx pays now (base fee + tip), not the 2× max fee cap
   const usd = await nativeUsd(chainId);
-  const vOut = pq !== "up" || (await verifierOut(pc, chainId));
+  const vOut = !pqUp(pq) || (await verifierOut(pc, chainId));
   // typical gas × 1.5, + the L1 data fee on an L2 (~$0.0002 on Base today; this allows ~2.5×)
   const gas = GAS_TYPICAL[kind] + (extra > 0n ? (extra < GAS_BUDGET[kind] ? extra : GAS_BUDGET[kind]) : 0n) + pqGas(pq, vOut);
   // its signature is 6 KB that doesn't compress: on an OP-stack network that is far over the flat allowance
@@ -156,6 +156,7 @@ export async function quote(chainId: number, kind: SendKind, extra = 0n, node?: 
     feeEth: feeEth.toString(),
     feeUsdc: feeUsdc.toString(),
     until: Date.now() + 5 * 60_000,
+    ...(pq ? { pq } : {}),
   };
 }
 

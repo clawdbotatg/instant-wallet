@@ -15,7 +15,9 @@ import { type Waiting, allSignatures, checkSigs, deleteHash, dropTx, forgetLocal
 import { passkeySign } from "@/lib/safe/sign";
 import { startSending } from "@/lib/safe/sending";
 import { executeWaiting, sentOut } from "@/lib/safe/execute";
-import { type ChainState, keyFromCode, loadAccount, loadSigners, onChain, readChain, wedgieHome, wedgieSigners } from "@/lib/safe/state";
+import { type ChainState, keyFromCode, loadAccount, loadSigners, onChain, pqWedgieHere, readChain, wedgieHome, wedgieSigners } from "@/lib/safe/state";
+import { pqWedgieOwner } from "@/lib/safe/pq/lean";
+import { isPQ } from "@/lib/pq";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { Net, BioSigner, Blockie, CopyLink, Eject, ExecutedLine, RemoveX, Who, Words, useToast, FROM_MINE, stageLabel, useOfferMine } from "../bits";
 import { friendly } from "@/lib/friendly";
@@ -23,7 +25,8 @@ import { Progress, useSendProgress } from "./Progress";
 import { ErrorLine } from "./WedgieButton";
 import { WhatItDoes } from "./WhatItDoes";
 
-type Onchain = { owners: Address[]; threshold: number; nonce: bigint; passkeys: Address[]; contracts: Address[]; version: string; homes: Record<string, Address> };
+// pq: the owners that are post-quantum wedgies' (lowercase): they sign as a wedgie, in PQ Safe Signer
+type Onchain = { owners: Address[]; threshold: number; nonce: bigint; passkeys: Address[]; contracts: Address[]; version: string; homes: Record<string, Address>; pq: string[] };
 const PASSKEY_SIGNER_SIZE = 236; // a passkey signer proxy (lib/safe/state.ts): a phone's Face ID or a wedgie
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const SAFE_VERSION = parseAbi(["function VERSION() view returns (string)"]);
@@ -80,14 +83,18 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
     // an EIP-7702 account (0xef0100…: a MetaMask smart account) is a plain wallet that signs in MetaMask, not another
     // Safe (Austin 11-12: austingriffith.eth showed as "Another wallet", waiting, with no way to sign)
     const isCode = (i: number) => !!codes[i] && codes[i] !== "0x" && !codes[i]!.startsWith("0xef0100");
+    // a contract that isn't a passkey's signer may be a post-quantum wedgie's owner (state.ts pqWedgieHere)
+    const paired = loadAccount()?.pqWedgie;
+    const pq = isPQ() ? (await Promise.all(os.map((o, i) => (isCode(i) && size(codes[i]!) !== PASSKEY_SIGNER_SIZE ? pqWedgieHere(chainId, o, paired).catch(() => undefined) : undefined)))).flatMap((k, i) => (k ? [os[i].toLowerCase()] : [])) : [];
     setChain({
       owners: os,
       threshold: Number(threshold),
       nonce,
       passkeys: os.filter((_, i) => isCode(i) && size(codes[i]!) === PASSKEY_SIGNER_SIZE),
-      contracts: os.filter((_, i) => isCode(i) && size(codes[i]!) !== PASSKEY_SIGNER_SIZE),
+      contracts: os.filter((o, i) => isCode(i) && size(codes[i]!) !== PASSKEY_SIGNER_SIZE && !pq.includes(o.toLowerCase())),
       version,
       homes,
+      pq,
     });
     const code = inWallet ?? location.hash.slice(1);
     const linked = code ? fromLink(chainId, safe, code) : null;
@@ -220,9 +227,11 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
     if (!w || !chain) return;
     const wd = await Wedgie.connect();
     try {
-      const slots = wedgieSigners(await wd.key()).filter(x => chain.owners.some(o => eq(o, x)));
+      // what is plugged in: a wedgie in Safe Signer (its key's slots), or a post-quantum one (its one owner contract)
+      const k = await wd.keys();
+      const slots = (k.pq ? [pqWedgieOwner(k.pq)] : wedgieSigners(k.key)).filter(x => chain.owners.some(o => eq(o, x)));
       if (!slots.length) throw new Error("This wedgie isn't a signer on this wallet.");
-      const sigs = await wd.sign(chainId, safe, w.tx, w.hash, slots);
+      const sigs = await wd.sign(chainId, safe, w.tx, w.hash, slots, k.pq ? slots : []);
       await add(...sigs);
     } finally {
       await wd.close();
@@ -383,6 +392,7 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
   const kind = (o: Address): Kind => {
     if (me && (eq(o, me.burnerSigner) || eq(o, onChain(me, chainId).burnerSigner))) return "face";
     if (me && eq(o, me.address)) return "mine";
+    if (chain.pq.includes(o.toLowerCase())) return wedgieSupported() ? "wedgie" : "wedgieFar";
     if (chain.contracts.some(c => eq(c, o))) return "safe";
     if (!chain.passkeys.some(p => eq(p, o))) return hotAvailable() ? "wallet" : "other";
     if (mySlots.includes(o.toLowerCase())) return wedgieSupported() ? "wedgie" : "wedgieFar";
@@ -427,7 +437,8 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
           // a wedgie by the address on its own screen (same blockie as the device), never its signer contract
           const shown = (k === "wedgie" || k === "wedgieFar") && chain.homes[o.toLowerCase()] ? chain.homes[o.toLowerCase()] : o;
           // one wedgie press signs all its slots: the button sits on the first one waiting
-          const firstWedgie = chain.owners.find(x => kind(x) === "wedgie" && !valid.some(s => eq(s.owner, x)));
+          // (a post-quantum wedgie is another device or another app: its row has its own button)
+          const firstWedgie = chain.pq.includes(o.toLowerCase()) ? o : chain.owners.find(x => kind(x) === "wedgie" && !chain.pq.includes(x.toLowerCase()) && !valid.some(s => eq(s.owner, x)));
           const connect = k === "wallet" && !linked.includes(o.toLowerCase());
           const act = signed || done || enough ? null : k === "face" ? signFace : k === "mine" && mine ? signMine : k === "wedgie" && firstWedgie === o ? signWedgie : k === "wallet" ? (connect ? connectWallet(o) : signWallet(o)) : null;
           return (

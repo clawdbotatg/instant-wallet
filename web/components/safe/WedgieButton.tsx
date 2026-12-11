@@ -2,6 +2,9 @@
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { type ChainState, type SafeAccount, wedgieHome } from "@/lib/safe/state";
+import { pqWedgieOwner } from "@/lib/safe/pq/lean";
+import { isPQ } from "@/lib/pq";
+import { pqWedgieFrom, runsPQ } from "@/lib/safe/wedgie";
 import {
   type Latest,
   OldFirmware,
@@ -136,7 +139,8 @@ type Tone = "ok" | "warn" | "bad" | "off";
 // install: the main button puts the Safe signer on it (wrong app, not answering, or an older Safe signer)
 // update: it's behind wedgie.dev (firmware: update at wedgie.dev; app: the install button updates it here)
 // drive (iPhone app): find = pick the WEDGIE drive in the app's panel
-type Status = { tone: Tone; title: string; detail: string; key?: { x: `0x${string}`; y: `0x${string}` }; install?: boolean; get?: boolean; update?: "firmware" | "app"; drive?: "find" };
+// pq: a post-quantum wedgie (PQ Safe Signer), by its owner contract's address: the one on its own screen
+type Status = { tone: Tone; title: string; detail: string; key?: { x: `0x${string}`; y: `0x${string}` }; pq?: `0x${string}`; install?: boolean; get?: boolean; update?: "firmware" | "app"; drive?: "find" };
 
 const same = (a?: { x: string; y: string }, b?: { x: string; y: string }) =>
   !!a && !!b && a.x.toLowerCase() === b.x.toLowerCase() && a.y.toLowerCase() === b.y.toLowerCase();
@@ -184,6 +188,20 @@ function baseStatus(peek: Peek | null, account: SafeAccount, states: ChainState[
   if (peek.kind === "silent")
     return { tone: "bad", title: "Wedgie isn't answering", detail: "Unplug it, plug it back in, then install the Safe signer.", install: true };
   const h = peek.hello;
+  // a post-quantum wedgie (PQ Safe Signer): the post-quantum site takes it as a signer (docs/PQ.md)
+  if (runsPQ(h) && isPQ()) {
+    if (!h.pq) return { tone: "warn", title: "Wedgie has no key yet", detail: "Press the green button on it to make one. It takes 3 minutes." };
+    const k = pqWedgieFrom(h);
+    if (!h.pq_curve) return { tone: "warn", title: "Wedgie has one key of two", detail: "Add its chip key at wedgie.dev/pqsafe." };
+    if (!k) return { tone: "bad", title: "PQ Safe Signer is out of date", detail: "Update it at wedgie.dev/pqsafe." };
+    const owner = pqWedgieOwner(k);
+    if (states.some(s => s.owners.some(o => o.toLowerCase() === owner.toLowerCase()))) return { tone: "ok", title: "Wedgie connected", detail: "", pq: owner };
+    if (onWallet) return { tone: "bad", title: "A different wedgie", detail: "This wedgie isn't the signer on this wallet. Plug in the one you added.", pq: owner };
+    return { tone: "warn", title: "Wedgie ready", detail: "Post-quantum. It isn't a signer on this wallet yet.", pq: owner };
+  }
+  // the wallet's wedgie is a post-quantum one, and this one is in Safe Signer: it can't sign for it
+  if ("safe" in h && onWallet && states.every(s => s.wedgieSlots.every(x => !!s.pqWedgies[x.toLowerCase()])))
+    return { tone: "bad", title: "Wrong app on the wedgie", detail: "This wallet's wedgie signs with PQ Safe Signer. Put it on at wedgie.dev/pqsafe." };
   if (!("safe" in h))
     return {
       tone: "bad",
@@ -295,7 +313,7 @@ export function WedgiePanel({
   const onWallet = states.some(s => s.hasWedgie);
   // `add` is passed only where the wedgie isn't a signer on the network being edited. So the right wedgie, plugged in,
   // can be added there even when it's already on another network (onWallet says any network: the button never showed).
-  const canAdd = !!add && !!st.key && st.tone !== "bad";
+  const canAdd = !!add && (!!st.key || !!st.pq) && st.tone !== "bad";
 
   if (onStatus && (looking || st.tone === "ok")) return null;
   return (
@@ -323,9 +341,9 @@ export function WedgiePanel({
             )}
           </div>
 
-          {st.key && st.tone !== "ok" && (
+          {(st.key || st.pq) && st.tone !== "ok" && (
             <p className="fine">
-              On its screen: <Who plain inline size={18} address={wedgieHome(st.key)} />
+              On its screen: <Who plain inline size={18} address={st.pq ?? wedgieHome(st.key!)} />
             </p>
           )}
 

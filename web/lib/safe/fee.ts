@@ -56,6 +56,7 @@ export type Quote = {
   feeUsdc: string; // 6 decimals
   until: number; // ms
   self?: boolean; // no relay, no fee: your browser wallet executes it and pays the gas (send.ts selfFirst)
+  pq?: string; // the post-quantum signatures and contracts it was priced for (lib/pq.ts PQMode); none: a plain send
 };
 
 /** Unpack a MultiSendCallOnly payload into calls. */

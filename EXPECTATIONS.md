@@ -142,6 +142,8 @@ Button sizes (11-11):
 
 - Always the address on its own screen and that blockie (`shownAs`, `wedgieHome`), never its signer
   contract, never an ENS avatar.
+- A post-quantum wedgie (PQ Safe Signer, the staging site) shows its owner contract's address on its screen, so that
+  is the one shown. The wallet takes either app: it asks the wedgie which one it runs. `tools/pq-wedgie-e2e.mjs`.
 
 ## 4. One obvious green
 

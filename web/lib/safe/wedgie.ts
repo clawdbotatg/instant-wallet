@@ -1,6 +1,7 @@
 import { type Address, type Hex, getAddress } from "viem";
-import { clearFrom, wedgieSign } from "clear-signing-safe-kit";
+import { clearBundle, clearFrom, unbatch, wedgieSign } from "clear-signing-safe-kit";
 import { type SafeTx, type Sig, encodeWebAuthn } from "./core";
+import { type PQWedgie, encodeBoth, pqKeyFromHex, pqWedgieAt, pqWedgieOwner, slhHash } from "./pq/lean";
 import { wedgieSim } from "./sim";
 import { isLocal } from "../local";
 
@@ -23,6 +24,10 @@ if (isLocal()) clearFrom("/clear/");
  * Clear signing (safe-24+, hello's safe_clear = the data tag it trusts): the ERC-7730 bundle for the tx goes first, in
  * pieces, {"type":"safe_clear","at","hex"} -> {"type":"safe_clear","have":n}; the next safe_sign shows the calls it
  * names (lib/safe/clear.ts). Any error answer carries {"type":"error","error":".."}: we always show its text.
+ *
+ * A post-quantum wedgie runs PQ Safe Signer (clawdbotatg/wedgie-pqsafe) in place of Safe Signer: the same idea, its
+ * own messages (pq_clear, pq_data, pq_pre, pq_sign), and two signatures for one press: its chip's P-256 key and its
+ * leanSPHINCS key (signPQ below; docs/PQ.md). Which app is on is in its hello ("running").
  *
  * In the Instant Wallet iPhone app there's no serial port: the app gives the page window.wedgieDrive, and the same
  * requests go as files on the wedgie's WEDGIE drive (docs/WEDGIE-PHONE.md, the app's WebView.swift). The drive
@@ -199,11 +204,16 @@ function driveRequest(msg: Record<string, unknown>, ms: number): Promise<any> {
 type Pending = { res: (v: any) => void; rej: (e: Error) => void; t: number };
 
 const NOT_SAFE = "Your wedgie isn't in Safe Signer. Open Safe Signer on it.";
+// one wedgie runs one app: the wallet's wedgie signer is the other app's
+const NEEDS_SAFE = "This wallet's wedgie signs with Safe Signer. Put Safe Signer on it at wedgie.dev.";
+const NEEDS_PQ = "This wallet's wedgie signs with PQ Safe Signer. Put it on at wedgie.dev/pqsafe.";
+const PQ_OLD = "Update PQ Safe Signer at wedgie.dev/pqsafe.";
+const PQ_SIG = 5646; // a leanSPHINCS signature's bytes (lib/safe/pq/leansphincs.ts LEAN_SIG_BYTES)
 /** Any answer but a signature, as an error that says what the wedgie said. */
-function notSigned(g: any): Error {
+function notSigned(g: any, pq = false): Error {
   if (g?.type === "refused") return new Error("Rejected on the wedgie.");
   const e = String(g?.error || "");
-  if (g?.type === "error" && /unknown type|^locked/.test(e)) return new Error(NOT_SAFE); // another app has it
+  if (g?.type === "error" && /unknown type|^locked/.test(e)) return new Error(pq ? PQ_OLD : NOT_SAFE); // another app has it
   if (g?.type === "error" && e) return new Error(`The wedgie won't sign it: ${e}`);
   return new Error(`The wedgie said something unexpected (${g?.type || "nothing"}).`);
 }
@@ -231,7 +241,25 @@ const arm = () => {
 };
 
 /** What a plugged-in wedgie said when asked hello (nothing signs, nothing shows on its screen). */
-export type WedgieHello = { version?: string; short?: string; running?: string | null; carts?: { mod: string; v?: string | null }[]; safe?: { x: Hex; y: Hex } | null; safe_chunk?: number; safe_clear?: string | null; safe_sim?: string; safe_review?: number; safe_raw?: number };
+export type WedgieHello = { version?: string; short?: string; running?: string | null; carts?: { mod: string; v?: string | null }[]; safe?: { x: Hex; y: Hex } | null; safe_chunk?: number; safe_clear?: string | null; safe_sim?: string; safe_review?: number; safe_raw?: number } & PQHello;
+/** What PQ Safe Signer adds to its hello: pq, its leanSPHINCS public key (72 hex: P, the root; null: none made yet);
+ * pq_curve, its chip's P-256 key (null: none yet); pq_owner, the owner contract those two make (on its screen);
+ * pq_chunk, hex chars per piece; pq_clear, the clear-signing data it trusts; pq_review, the review round it saved;
+ * pq_pre: it reads a batch call by call (version 20). */
+type PQHello = { app?: string; pq?: string | null; pq_scheme?: string; pq_curve?: { x: Hex; y: Hex } | null; pq_owner?: string | null; pq_chunk?: number; pq_clear?: string | null; pq_review?: number; pq_pre?: number };
+/** PQ Safe Signer is the app on it. */
+export const runsPQ = (h: WedgieHello) => h.running === "pqsafe";
+/** A post-quantum wedgie's two keys from its hello, on the build of the verifier its own owner address names.
+ * undefined: it has no key yet, or its owner isn't one this wallet can work out (then nothing is added or signed). */
+export function pqWedgieFrom(h: WedgieHello): PQWedgie | undefined {
+  const pq = pqKeyFromHex(h.pq);
+  const c = h.pq_curve;
+  if (!pq || !c || !/^0x[0-9a-fA-F]{64}$/.test(c.x || "") || !/^0x[0-9a-fA-F]{64}$/.test(c.y || "") || typeof h.pq_owner !== "string") return undefined;
+  return pqWedgieAt({ x: c.x.toLowerCase() as Hex, y: c.y.toLowerCase() as Hex, pq }, h.pq_owner);
+}
+const PQ_SCHEME = "leansphincs";
+const PQ_LINE_DATA = 200; // bytes of data a pq_sign line carries itself (wedgie-dev src/safe/pq.ts: a long line needs one piece of heap that size)
+const PQ_DATA_MAX = 8000; // bytes of tx data PQ Safe Signer takes
 const LINE_MAX = 5800; // the wedgie's USB line is 6 KB
 export type Peek =
   | { kind: "none" } // no wedgie this browser was allowed to see is plugged in
@@ -255,6 +283,8 @@ export class Wedgie {
   private drive = false; // through the iPhone app's WEDGIE drive, not a serial port
   private next = 100;
   private pending = new Map<number, Pending>();
+  /** A line that starts with "@" (PQ Safe Signer's signature comes as `@sig "<hex>"` lines before its answer). */
+  private onTag: ((tag: string, v: any) => void) | null = null;
 
   static async connect(): Promise<Wedgie> {
     if (wedgieDrive()) return Wedgie.viaDrive();
@@ -455,6 +485,13 @@ export class Wedgie {
         while ((i = this.line.indexOf("\n")) >= 0) {
           const l = this.line.slice(0, i).replace(/\r$/, "").replace(/^[\x04>]*(OK)?/, "");
           this.line = this.line.slice(i + 1);
+          if (l.startsWith("@") && this.onTag) {
+            const sp = l.indexOf(" ");
+            try {
+              this.onTag(l.slice(1, sp), JSON.parse(l.slice(sp + 1)));
+            } catch {}
+            continue;
+          }
           if (!l.startsWith("{")) continue;
           try {
             const v = JSON.parse(l);
@@ -574,15 +611,18 @@ export class Wedgie {
     });
   }
 
-  /** Its hello, once per connection: it must be running Safe Signer (after a firmware update it can be in another app). */
+  /** Its hello, once per connection. */
   private hi?: Promise<WedgieHello>;
-  private safeHello(): Promise<WedgieHello> {
-    this.hi ??= this.request({ type: "hello" }, 5000).then(h => {
-      if (h?.running !== undefined && h.running !== "safe") throw new Error(NOT_SAFE);
-      return h;
-    });
+  private hello(): Promise<WedgieHello> {
+    this.hi ??= this.request({ type: "hello" }, 5000);
     this.hi.catch(() => (this.hi = undefined));
     return this.hi;
+  }
+  /** It must be running Safe Signer (after a firmware update it can be in another app). */
+  private async safeHello(): Promise<WedgieHello> {
+    const h = await this.hello();
+    if (h?.running !== undefined && h.running !== "safe") throw new Error(runsPQ(h) ? NEEDS_SAFE : NOT_SAFE);
+    return h;
   }
 
   async key(): Promise<{ x: Hex; y: Hex }> {
@@ -592,8 +632,30 @@ export class Wedgie {
     return { x: h.safe.x, y: h.safe.y };
   }
 
-  /** One A press signs `t`; returns its signature for each of the wedgie's owner slots given (1 or 2). */
-  async sign(chainId: number, safe: Address, t: SafeTx, expectHash: Hex, slots: Address[]): Promise<Sig[]> {
+  /** What is plugged in: a wedgie in Safe Signer (its key), or a post-quantum one in PQ Safe Signer (its two keys). */
+  async keys(): Promise<{ key: { x: Hex; y: Hex }; pq?: undefined } | { pq: PQWedgie; key?: undefined }> {
+    activity({ what: "Talking to your wedgie", p: 0.1 });
+    try {
+      const h: WedgieHello = await this.request({ type: "hello" }, 5000);
+      if (!runsPQ(h)) {
+        if (!h?.safe) throw new Error("The wedgie has no signer yet. Press the green button on it to make one.");
+        return { key: { x: h.safe.x, y: h.safe.y } };
+      }
+      if (h.pq_scheme !== PQ_SCHEME) throw new Error(PQ_OLD);
+      if (!h.pq) throw new Error("The wedgie has no key yet. Press the green button on it to make one.");
+      if (!h.pq_curve) throw new Error("The wedgie has one key. Add its chip key at wedgie.dev/pqsafe.");
+      const pq = pqWedgieFrom(h);
+      if (!pq) throw new Error(PQ_OLD);
+      return { pq };
+    } finally {
+      activity(null);
+    }
+  }
+
+  /** One A press signs `t`; returns its signature for each of the wedgie's owner slots given (1 or 2). `pqSlots`:
+   * the slots among them that are post-quantum wedgies' (ChainState.pqWedgies). The wedgie plugged in signs for its
+   * own kind: in PQ Safe Signer for the one slot that is its own owner contract, in Safe Signer for the rest. */
+  async sign(chainId: number, safe: Address, t: SafeTx, expectHash: Hex, slots: Address[], pqSlots: Address[] = []): Promise<Sig[]> {
     const tx = {
       chainId,
       safe: getAddress(safe),
@@ -608,11 +670,108 @@ export class Wedgie {
       refundReceiver: "0x0000000000000000000000000000000000000000",
       nonce: Number(t.nonce),
     };
+    const isPQ = (s: Address) => pqSlots.some(p => p.toLowerCase() === s.toLowerCase());
     try {
-      return await this.signing(tx, expectHash, slots);
+      activity({ what: "Sending it to your wedgie", p: 0.05 });
+      const hello = await this.hello();
+      if (runsPQ(hello)) {
+        if (!slots.some(isPQ)) throw new Error(NEEDS_SAFE);
+        return [await this.signingPQ(hello, tx, expectHash, slots.filter(isPQ))];
+      }
+      const plain = slots.filter(s => !isPQ(s));
+      if (!plain.length) throw new Error(NEEDS_PQ);
+      return await this.signing(tx, expectHash, plain);
     } finally {
       activity(null);
     }
+  }
+
+  /**
+   * PQ Safe Signer: one press, two signatures (wedgie-dev src/safe/pq.ts sign, the same order). The data goes ahead
+   * in pieces, then each call's own clear-signing bundle, which the wedgie reads at once and lets go (pq_pre), then
+   * pq_sign. Its chip's P-256 key signs the Safe tx hash as Safe Signer does; its leanSPHINCS key signs that hash tied
+   * to the network and to its owner contract. It checks both itself before a byte leaves; the hash, what the second
+   * key signed and its size are checked here, and the chain checks the rest before anything is executed.
+   */
+  private async signingPQ(hello: WedgieHello, tx: Parameters<typeof wedgieSign>[0]["tx"], expectHash: Hex, slots: Address[]): Promise<Sig> {
+    if (this.drive) throw new Error("A post-quantum wedgie signs on a computer for now.");
+    if (hello.pq_scheme !== PQ_SCHEME) throw new Error(PQ_OLD);
+    const me = pqWedgieFrom(hello);
+    if (!me) throw new Error(hello.pq ? PQ_OLD : "The wedgie has no key yet. Press the green button on it to make one.");
+    const owner = slots.find(s => s.toLowerCase() === pqWedgieOwner(me).toLowerCase());
+    if (!owner) throw new Error("This wedgie isn't a signer on this wallet.");
+    const data = tx.data || "0x";
+    const n = (data.length - 2) / 2;
+    if (n > PQ_DATA_MAX) throw new Error(`This transaction is too big for a wedgie (${n} bytes; it takes up to ${PQ_DATA_MAX}).`);
+    const step = Math.min(+(hello.pq_chunk || 0), 2000); // hex chars per piece
+    if (!step) throw new Error(PQ_OLD);
+    const pieces = async (type: string, hex: string, first: object) => {
+      for (let at = 0; at < hex.length; at += step) {
+        const a = await this.request({ type, at: at / 2, ...(at ? {} : first), hex: hex.slice(at, at + step) }, 20_000);
+        if (a?.type !== type) throw new Error(`Your wedgie didn't take the transaction: ${a?.error || a?.type || "no answer"}`);
+      }
+    };
+    const bundle = (t: { to: string; data: string; operation: number }) =>
+      typeof hello.pq_clear === "string" ? clearBundle(hello.pq_clear, tx.chainId, { ...t, safe: tx.safe }, +(hello.pq_review || 0)).catch(() => null) : Promise.resolve(null);
+    let ahead = false; // the data is on the wedgie already
+    let calls: { operation: number; to: string; data: string }[] = [];
+    if (hello.pq_pre && tx.operation === 1)
+      try {
+        calls = unbatch(data);
+      } catch {
+        calls = [];
+      }
+    if (calls.length > 1) {
+      // a batch, call by call: one bundle for all of it can be more than a wedgie holds, and what didn't fit came up
+      // "Unknown" (a Uniswap sell, 12-10)
+      try {
+        await pieces("pq_data", data.slice(2), {});
+        for (let i = 0; i < calls.length; i++) {
+          activity({ what: "Sending it to your wedgie", p: 0.05 + (0.85 * (i + 1)) / (calls.length + 1) });
+          const c = calls[i];
+          if (c.operation !== 0 || c.data.length < 10) continue;
+          const cb = await bundle({ to: c.to, data: c.data, operation: 0 });
+          if (!cb) continue;
+          await pieces("pq_clear", cb, { n: cb.length / 2 });
+          const a = await this.request({ type: "pq_pre", call: i, chainId: tx.chainId, safe: tx.safe }, 60_000);
+          if (a?.type !== "pq_pre") throw new Error(a?.error || "no answer");
+        }
+      } catch {
+        // it lost its place: the data again, and it reads what it can by itself
+        await pieces("pq_data", data.slice(2), {});
+      }
+      ahead = true;
+    } else {
+      const cb = await bundle({ to: tx.to, data, operation: tx.operation });
+      // a bundle it won't take is no reason not to sign: it then shows its own red "can't read this" page
+      if (cb) await pieces("pq_clear", cb, { n: cb.length / 2 }).catch(() => {});
+      if (n > PQ_LINE_DATA) {
+        await pieces("pq_data", data.slice(2), {});
+        ahead = true;
+      }
+    }
+    let sigHex = "";
+    this.onTag = (tag, v) => {
+      if (tag !== "sig" || typeof v !== "string") return;
+      sigHex += v;
+      activity({ what: "Signing on your wedgie", p: 0.92 + (0.08 * sigHex.length) / 2 / PQ_SIG });
+    };
+    let g: any;
+    try {
+      // (it signs twice and compares before it answers: about 40 seconds after the press)
+      activity({ what: "Press the green button on your wedgie. Signing takes 40 seconds.", p: 0.92, press: true });
+      g = await this.request({ type: "pq_sign", tx: { ...tx, ...(ahead ? { data: "@" } : {}), both: true } }, 300_000);
+    } finally {
+      this.onTag = null;
+    }
+    if (g?.type !== "pq_sig") throw notSigned(g, true);
+    if (String(g.safeTxHash).toLowerCase() !== expectHash.toLowerCase()) throw new Error("The wedgie signed a different transaction. Not executing.");
+    if (String(g.slhHash).toLowerCase() !== slhHash(tx.chainId, owner, expectHash).toLowerCase()) throw new Error("The wedgie's second signature is for something else. Not executing.");
+    if (!/^[0-9a-f]*$/i.test(sigHex) || sigHex.length !== PQ_SIG * 2) throw new Error("The wedgie's signature came through broken. Try again.");
+    const c = g.curve;
+    if (!c?.authenticatorData || typeof c.clientDataFields !== "string") throw new Error("The wedgie gave one signature, not two. Update PQ Safe Signer at wedgie.dev.");
+    const curve = encodeWebAuthn({ authenticatorData: c.authenticatorData, clientDataFields: c.clientDataFields, r: BigInt(c.r), s: BigInt(c.s) });
+    return { signer: owner, data: encodeBoth(curve, `0x${sigHex}`), kind: "contract" };
   }
 
   /** One A press signs a site's text message (personal_sign) for the Safe; `raw` = the message's bytes. The wedgie
@@ -622,6 +781,7 @@ export class Wedgie {
     if (JSON.stringify({ id: 0, ...msg }).length > (this.drive ? DRIVE_LINE_MAX : LINE_MAX)) throw new Error("This message is too long for the wedgie.");
     try {
       activity({ what: "Talking to your wedgie", p: 0.05 });
+      if (runsPQ(await this.hello())) throw new Error("PQ Safe Signer can't sign a message yet.");
       await this.safeHello();
       activity({ what: "Press the green button on your wedgie", p: 0.92, press: true });
       const g = await this.request(msg, 300_000);
@@ -636,7 +796,6 @@ export class Wedgie {
   }
 
   private async signing(tx: Parameters<typeof wedgieSign>[0]["tx"], expectHash: Hex, slots: Address[]): Promise<Sig[]> {
-    activity({ what: "Sending it to your wedgie", p: 0.05 });
     const hello = await this.safeHello();
     // the one way both sites send it (clear-signing-safe-kit): bundle, simulation, data in pieces, safe_sign
     const g = await wedgieSign({

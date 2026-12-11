@@ -7,6 +7,7 @@ import { CHAINS, chainById, moneyChain } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
 import { coinKey, dayAgo, dayAgoKept } from "@/lib/price";
 import { canUpdate } from "@/lib/safe/pq/upgrade";
+import { pqWedgieOwner } from "@/lib/safe/pq/lean";
 import { type ChainState, type SafeAccount, onChain, plainAccount, withPQ, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
 import { type Asset, type Portfolio, keepLate } from "@/lib/types";
 import { loadHidden, loadPortfolio, loadShown, saveHidden, savePortfolio, saveShown } from "@/lib/store";
@@ -206,10 +207,11 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       } else {
         const wd = await Wedgie.connect();
         try {
-          const key = await wd.key();
-          const slots = wedgieSigners(key).map(x => x.toLowerCase());
+          // a wedgie in Safe Signer (its key's slots), or a post-quantum one (its one owner contract)
+          const { key, pq } = await wd.keys();
+          const slots = (pq ? [pqWedgieOwner(pq)] : wedgieSigners(key)).map(x => x.toLowerCase());
           if (!on.some(s => s.owners.some(o => slots.includes(o.toLowerCase())))) throw new Error("This wedgie isn't a signer on this wallet.");
-          setAccountState({ ...account, wedgie: key });
+          setAccountState(pq ? { ...account, pqWedgie: pq } : { ...account, wedgie: key });
         } finally {
           await wd.close();
         }

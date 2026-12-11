@@ -48,8 +48,46 @@ works the owner's address out again from them, and only then takes it as this pa
 
 **Other signers: yellow** (Austin, 12-10). A wallet with a browser wallet, a wedgie or invited signers can upgrade
 too. Only the passkey's signer is swapped; the others stay and still sign alone on plain keys. So the card says
-"Post-quantum: **Partly**" with a yellow light, not green. A post-quantum wedgie as the other signer will make it
-green; not built (`partly` in `upgrade.ts`).
+"Post-quantum: **Partly**" with a yellow light, not green. A post-quantum wedgie as the other signer keeps it
+green (`partly` in `upgrade.ts`).
+
+## A post-quantum wedgie as a signer (12-10)
+
+A wedgie running **PQ Safe Signer** ([wedgie-pqsafe](https://github.com/clawdbotatg/wedgie-pqsafe), from
+wedgie.dev/pqsafe) can be added to a wallet here: Settings → Edit signers → the wedgie button → **Add it as a
+signer**. A wedgie running Safe Signer is added the same way, as before: the wallet asks the wedgie which app it
+runs and takes either.
+
+- **Its owner is the address on its own screen.** The same `BothSigner` over the same `LeanKey` and verifier as the
+  passkey's, with the wedgie's chip P-256 key and its leanSPHINCS key. The P-256 half is Safe's passkey signer made
+  the wedgie's way (the precompile alone, no fallback). The wallet works the address out from the two keys
+  (`pqWedgieOwner` in `lean.ts`) and takes the wedgie only if its own `pq_owner` is that address.
+  `tools/pq-wedgie-check.mts` holds it against wedgie.dev's `pqaddr.ts`.
+- **Adding it** is one `addOwnerWithThreshold`. The relay puts its three contracts out in the same transaction
+  (`pqWedgie` in the relay's body). No daily limit comes with it, and recovery stays as it is.
+- **"Needs 2 of 2"** is picked in the same sheet, or later in Edit signers. Then every transaction takes the
+  passkey's two keys and the wedgie's two keys: four signatures, two of them post-quantum.
+- **Signing.** Face ID signs, the transaction's page opens, and the wedgie signs there (`signingPQ` in `wedgie.ts`,
+  the same messages wedgie.dev/pqsafe sends: the data, each call's clear-signing bundle, `pq_sign`). One green
+  press, about 40 seconds: it signs twice and compares.
+- **Found on chain.** A browser that never saw the wedgie reads the owner's two halves from the contracts and takes
+  it as a post-quantum wedgie only if those keys make that address (`pqWedgieHere` in `state.ts`). Asked once.
+- **The fee** counts post-quantum signatures: each is 5,646 bytes and about 0.3M gas (`PQMode` in `lib/pq.ts`).
+- **Not yet:** signing a site's message with it (PQ Safe Signer has no message signing), the iPhone app (a
+  computer only), a wallet with both a Safe Signer wedgie and a PQ one plugged in at once (one wedgie, one app).
+  At 2 of 2, Upgrade and Update of the passkey's own signer are not offered (they are built for 1 signature):
+  upgrade first, then add the wedgie.
+- **Adding it at 2 of 2 is a risk:** nothing has made the wedgie sign before the wallet needs it. If it can't,
+  the wallet waits for recovery (7 days). Safer: add it at 1 of 2, send once with it, then raise to 2.
+
+```sh
+cd web && npx tsx tools/pq-wedgie-check.mts <wedgie-dev>/src/safe
+cd web && NEXT_PUBLIC_PQ=1 npx next build && WEDGIE_DEV=<wedgie-dev> node tools/pq-wedgie-e2e.mjs
+```
+
+The second is the real page in headless Chrome on an Ethereum fork with a virtual wedgie: wedgie-dev's RP2040 in
+software running PQ Safe Signer with its software secure chip, over a serial port. Upgrade, add the wedgie at 2 of 2,
+a send signed by both.
 
 ## Staying up to date
 
@@ -240,7 +278,6 @@ the pq.instantwallet.io passkeys.
 
 - Wallets with more than the passkey: a wedgie, other signers, a daily limit (its Roles member must move too).
 - Changing signers or turning on a daily limit after an upgrade: not tried.
-- The PQ wedgie as a signer.
 - The signer is slow (about 200,000 hashes a second, plain TypeScript). A faster Keccak, or keeping the key's tree
   for the session, would cut the 3 s to well under one.
 - The signer signing twice and comparing, as the wedgie does.

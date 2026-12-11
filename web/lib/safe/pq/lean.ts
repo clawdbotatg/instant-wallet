@@ -61,7 +61,32 @@ export function leanKeyAddress(pq: PQKey): Address {
 }
 
 /** The wallet's signer on the post-quantum site: both the passkey and the leanSPHINCS key. */
-export const pqSignerAddress = (x: Hex | bigint, y: Hex | bigint, pq: PQKey): Address => at(bothInit(signerAddress(x, y), leanKeyAddress(pq)));
+export const pqSignerAddress = (x: Hex | bigint, y: Hex | bigint, pq: PQKey, verifiers?: bigint): Address => at(bothInit(signerAddress(x, y, verifiers), leanKeyAddress(pq)));
+
+/**
+ * A post-quantum wedgie (PQ Safe Signer, clawdbotatg/wedgie-pqsafe): its chip's P-256 key and its leanSPHINCS key.
+ * Its owner contract is the same BothSigner over the same LeanKey as a passkey's, with one difference: the P-256
+ * half is Safe's passkey signer made the wedgie's way, the precompile alone and no fallback (wedgie-dev
+ * src/safe/pqaddr.ts bothAt, the wedgie's own pqsafe_addr.py). That address is on the wedgie's screen, and its
+ * leanSPHINCS key signs hashes tied to it, so no other address will do.
+ */
+export type PQWedgie = { x: Hex; y: Hex; pq: PQKey };
+export const WEDGIE_VERIFIERS = 0x100n << 160n;
+export const pqWedgieOwner = (w: PQWedgie): Address => pqSignerAddress(w.x, w.y, w.pq, WEDGIE_VERIFIERS);
+const isCoord = (v: unknown): v is Hex => typeof v === "string" && /^0x[0-9a-fA-F]{64}$/.test(v);
+/** A PQWedgie from anywhere outside (storage, a request, a wedgie's hello), or undefined. */
+export const pqWedgieOf = (v: any): PQWedgie | undefined => {
+  const pq = pqKeyOf(v?.pq);
+  return pq && isCoord(v.x) && isCoord(v.y) ? { x: v.x.toLowerCase() as Hex, y: v.y.toLowerCase() as Hex, pq } : undefined;
+};
+/** The wedgie's public key as it says it (72 hex: P, then the root) on build `v` of the verifier. */
+export const pqKeyFromHex = (pk: unknown, v = LATEST): PQKey | undefined =>
+  typeof pk === "string" && /^[0-9a-fA-F]{72}$/.test(pk) ? onVer({ seed: `0x${pk.slice(0, 36).toLowerCase()}`, root: `0x${pk.slice(36).toLowerCase()}` }, v) : undefined;
+/** The same wedgie on the build of the verifier whose owner contract is `owner`, or undefined: none is. */
+export const pqWedgieAt = (w: { x: Hex; y: Hex; pq: PQKey }, owner: string): PQWedgie | undefined =>
+  LEAN_CODES.map((_, v) => ({ x: w.x, y: w.y, pq: onVer(w.pq, v) }))
+    .reverse()
+    .find(k => pqWedgieOwner(k).toLowerCase() === owner.toLowerCase());
 
 /** A passkey's signers: the plain one, and with its leanSPHINCS key the ones that need both, one per build of the
  * verifier. A server that asks "is this passkey this wallet's owner?" takes any: which one it is depends on the
@@ -84,16 +109,17 @@ export const leanKeyAbi = [
 ] as const;
 
 /** The deploys behind pqSignerAddress, in order: the passkey's signer, the helper, then through the helper the
- * shared verifier, the key's LeanKey and BothSigner.
+ * shared verifier, the key's LeanKey and BothSigner. `verifiers`: how the P-256 signer checks (a wedgie's:
+ * WEDGIE_VERIFIERS); left out, the wallet's own setting.
  * The caller leaves out the ones already there. Through the helper, one that someone else deploys just before this
  * lands is skipped; sent straight to the deployer it burned the whole send. */
-export function pqDeployCalls(x: Hex | bigint, y: Hex | bigint, pq: PQKey): { address: Address; call: Call }[] {
-  const passkey = signerAddress(x, y);
+export function pqDeployCalls(x: Hex | bigint, y: Hex | bigint, pq: PQKey, verifiers?: bigint): { address: Address; call: Call }[] {
+  const passkey = signerAddress(x, y, verifiers);
   const owner = leanKeyAddress(pq);
   const viaDeployer = (init: Hex): Call => ({ to: DEPLOYER, value: 0n, data: concat([SALT, init]) });
   const viaEnsure = (init: Hex): Call => ({ to: ENSURE, value: 0n, data: encodeFunctionData({ abi: ensureAbi, functionName: "ensure", args: [init] }) });
   return [
-    { address: passkey, call: deploySignerCall(x, y) },
+    { address: passkey, call: deploySignerCall(x, y, verifiers) },
     { address: ENSURE, call: viaDeployer(ENSURE_CODE) },
     { address: leanVerifier(verOf(pq)), call: viaEnsure(LEAN_CODES[verOf(pq)]) },
     { address: owner, call: viaEnsure(keyInit(pq)) },

@@ -4,7 +4,8 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
-import { type PQKey, LEAN_CODES, bothAbi, leanKeyAbi, onVer, pqKeyOf, pqSignerAddress, verOf } from "./pq/lean";
+import { type PQKey, type PQWedgie, LEAN_CODES, bothAbi, leanKeyAbi, onVer, pqKeyOf, pqSignerAddress, pqWedgieAt, verOf } from "./pq/lean";
+import { isPQ, notePQSigs } from "../pq";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
 export type SafeAccount = {
@@ -17,6 +18,7 @@ export type SafeAccount = {
   pqOn?: number[]; // the networks where the wallet's owner is the both-keys signer, as last read (readChain)
   hot?: Address; // MetaMask etc., once added
   wedgie?: { x: Hex; y: Hex }; // the wedgie's key, once paired
+  pqWedgie?: PQWedgie; // a post-quantum wedgie's two keys, once paired (PQ Safe Signer; lib/safe/pq/lean.ts)
   paper?: Address; // the paper seed's address, once it's the recovery address
   recovered?: boolean; // a new phone taking over an existing wallet: `address` is that wallet, not this key's own
   watch?: boolean; // a Safe opened by its address (/0x…, /name.eth), not this browser's own wallet: never saved
@@ -29,7 +31,7 @@ export const hasPasskey = (a: SafeAccount) => a.credentialId !== WATCH;
 /** Any Safe by its address. It signs with whatever this browser turns out to hold (lib/safe/send.ts `own`). */
 export const watchAccount = (address: Address): SafeAccount => ({ credentialId: WATCH, qx: "0x", qy: "0x", burnerSigner: zeroAddress, address: getAddress(address), watch: true });
 /** A Safe opened by its address that one of this browser's passkeys is a signer on: that passkey signs for it. */
-export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address, k.pq, k.pqOn), wedgie: k.wedgie, watch: true });
+export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address, k.pq, k.pqOn), wedgie: k.wedgie, pqWedgie: k.pqWedgie, watch: true });
 
 /** `burnerSigner` is the passkey's own signer: the wallet's first owner, and what its address is worked out from. On a
  * network where the wallet was upgraded the owner is another contract: every network's code asks onChain(). */
@@ -232,6 +234,7 @@ export type ChainState = {
   wedgie?: Address; // the wedgie's first owner slot, when it's on
   wedgieSlots: Address[]; // every owner the wedgie signs for (older wallets: 2 slots, newer: 1)
   wedgieHomes: Record<string, Address>; // each wedgie slot (lowercase) → the address on that wedgie's own screen
+  pqWedgies: Record<string, PQWedgie>; // each wedgie slot (lowercase) that is a post-quantum wedgie's → its two keys
   wallets: Address[]; // every owner that signs through a browser wallet (MetaMask, a Ledger, a paper seed in a wallet)
   friends: Address[]; // other people's passkeys (invited: loadSigners), who sign from a transaction's link
   level: 1 | 2 | 3; // how many signing devices: this phone, + a browser wallet, + the wedgie
@@ -258,6 +261,38 @@ async function findPQ(chainId: number, a: SafeAccount, owners: Address[]): Promi
     for (let v = LEAN_CODES.length - 1; pq && v >= 0; v--) if (pqSignerAddress(a.qx, a.qy, onVer(pq, v)).toLowerCase() === owners[i].toLowerCase()) return onVer(pq, v);
   }
   return undefined;
+}
+
+/**
+ * Is `owner` a post-quantum wedgie's owner contract? Its two keys, or undefined. The one this browser paired is
+ * worked out with no call. Any other is asked once: the contract names its two halves (BothSigner.curve and .slh),
+ * they give the keys (the P-256 signer's code, LeanKey.P and .root), and only an owner at the address those keys make
+ * the wedgie's way counts. The contracts can't change, so an answer is kept for the page's life.
+ */
+const pqWedgieSeen = new Map<string, Promise<PQWedgie | undefined>>();
+export function pqWedgieHere(chainId: number, owner: Address, paired?: PQWedgie): Promise<PQWedgie | undefined> {
+  const mine = paired && pqWedgieAt(paired, owner);
+  if (mine) return Promise.resolve(mine);
+  const key = `${chainId}:${owner.toLowerCase()}`;
+  let p = pqWedgieSeen.get(key);
+  if (!p) {
+    p = (async () => {
+      const pc = publicClient(chainId);
+      const call = (address: Address, ab: any, functionName: string) => ({ address, abi: ab, functionName }) as any;
+      const r1 = (await pc.multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: [call(owner, bothAbi, "curve"), call(owner, bothAbi, "slh")] })) as { status: string; result?: any }[];
+      if (r1[0].status !== "success" || r1[1].status !== "success") return undefined;
+      const [r2, code] = await Promise.all([
+        pc.multicall({ multicallAddress: MULTICALL3, allowFailure: true, batchSize: 0, contracts: [call(r1[1].result, leanKeyAbi, "P"), call(r1[1].result, leanKeyAbi, "root")] }) as Promise<{ status: string; result?: any }[]>,
+        codeOnce(chainId, r1[0].result),
+      ]);
+      const pq = r2[0].status === "success" && r2[1].status === "success" ? pqKeyOf({ seed: r2[0].result, root: r2[1].result }) : undefined;
+      const k = keyFromCode(code);
+      return pq && k ? pqWedgieAt({ ...k, pq }, owner) : undefined;
+    })();
+    pqWedgieSeen.set(key, p);
+    p.catch(() => pqWedgieSeen.delete(key)); // a failed read is asked again
+  }
+  return p;
 }
 
 export async function readChain(chainId: number, a0: SafeAccount): Promise<ChainState> {
@@ -298,6 +333,7 @@ export async function readChain(chainId: number, a0: SafeAccount): Promise<Chain
       hasWedgie: false,
       wedgieSlots: [],
       wedgieHomes: {},
+      pqWedgies: {},
       wallets: [],
       friends: [],
       level: 1,
@@ -389,8 +425,19 @@ export async function readChain(chainId: number, a0: SafeAccount): Promise<Chain
   const known = mine();
   const friend = (x: Address) => !!known[x.toLowerCase()]?.passkey && !slots.includes(x.toLowerCase());
   const friends = others.filter((x, i) => isPasskey(i) && friend(x));
-  const wedgieSlots = others.filter((x, i) => isPasskey(i) && !friend(x));
-  const wallets = others.filter((_, i) => !isPasskey(i));
+  // a contract that isn't a passkey's signer may be a post-quantum wedgie's owner (both of its keys): it signs as a
+  // wedgie does. Its address is on its own screen, so it is shown as it is
+  const pqWedgies: Record<string, PQWedgie> = {};
+  if (isPQ())
+    await Promise.all(
+      others.map(async (x, i) => {
+        if (isPasskey(i) || !codes[i] || codes[i] === "0x") return;
+        const k = await pqWedgieHere(chainId, x, a.pqWedgie);
+        if (k) pqWedgies[x.toLowerCase()] = k;
+      }),
+    );
+  const wedgieSlots = others.filter((x, i) => (isPasskey(i) && !friend(x)) || !!pqWedgies[x.toLowerCase()]);
+  const wallets = others.filter((x, i) => !isPasskey(i) && !pqWedgies[x.toLowerCase()]);
   // the address the person sees on the wedgie: from the paired key, or read out of its signer contract's code
   const wedgieHomes: Record<string, Address> = {};
   wedgieSlots.forEach(x => {
@@ -398,6 +445,13 @@ export async function readChain(chainId: number, a0: SafeAccount): Promise<Chain
     const k = slots.includes(x.toLowerCase()) ? a.wedgie : keyFromCode(codes[i]);
     if (k) wedgieHomes[x.toLowerCase()] = wedgieHome(k);
   });
+  // what a send of this wallet carries here, for a fee shown before anything is prepared (lib/pq.ts): this
+  // browser's own signer first, then the others up to the threshold, post-quantum ones counted
+  if (isPQ()) {
+    const mine = o.some(x => x.toLowerCase() === a.burnerSigner.toLowerCase());
+    const more = Object.keys(pqWedgies).length;
+    notePQSigs(chainId, safe, mine ? (pq ? 1 : 0) + Math.min(Math.max(Number(threshold) - 1, 0), more) : Math.min(Number(threshold), more));
+  }
   const hasWedgie = wedgieSlots.length > 0;
   const hot = wallets[0];
   const hasHot = !!hot;
@@ -430,6 +484,7 @@ export async function readChain(chainId: number, a0: SafeAccount): Promise<Chain
     wedgie,
     wedgieSlots,
     wedgieHomes,
+    pqWedgies,
     wallets,
     friends,
     level,

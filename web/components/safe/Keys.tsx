@@ -10,6 +10,7 @@ import { LocalOff } from "./LocalOff";
 import { isLocal } from "@/lib/local";
 import { isPQ } from "@/lib/pq";
 import { UPGRADE_CHAINS, outdated, partly, upgraded } from "@/lib/safe/pq/upgrade";
+import { pqWedgieOwner } from "@/lib/safe/pq/lean";
 import { PQUpgrade } from "./PQUpgrade";
 import { useFeatures } from "@/lib/features";
 import { SimSetting } from "./SimSetting";
@@ -476,7 +477,22 @@ export function Keys({
       try {
         const st = await fresh();
         if (st.hasWedgie) throw new Error("The wedgie is already on this wallet here.");
-        const key = await w.key();
+        const { key, pq } = await w.keys();
+        if (pq) {
+          // a post-quantum wedgie (PQ Safe Signer): its owner needs both of its keys, and is the address on its own
+          // screen. One more signer and nothing else: no daily limit comes with it (the passkey alone would spend past
+          // both keys), and recovery stays as it is. The relay puts its contracts out in the same transaction
+          if (!pqSite) throw new Error("Your wedgie is in PQ Safe Signer. This wallet needs Safe Signer.");
+          const owner = pqWedgieOwner(pq);
+          const need = Math.min(Math.max(wedgieNeed ?? st.threshold, 1), st.owners.length + 1);
+          const p = await prepareOwners({ account, state: st, calls: [safeCall("addOwnerWithThreshold", [owner, BigInt(need)])], signers: ownerSigners(st, account), feeToken, setup: true, wedgie: w, pqWedgie: pq });
+          const note = (
+            <>
+              Its address is <Who address={owner} chain={st.chainId} size={18} inline />. It must match the wedgie&apos;s screen. If it doesn&apos;t, cancel.
+            </>
+          );
+          return { label: "Add your post-quantum wedgie as a signer", note, p, after: () => onAccount({ ...account, pqWedgie: pq }), settled: s => s.owners.some(o => same(o, owner)), close: () => w.close() };
+        }
         const [w1] = wedgieSigners(key);
         // one more signer; how many are needed after is your pick (Austin 11-06: start at 1 of 2, 2 of 2 is an option).
         // Face ID's daily limit and the DAO's 60 days come in the same batch either way (first: see recoveryLayoutCalls)

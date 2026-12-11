@@ -7,11 +7,26 @@
 export const isPQHost = (host: string) => /^(local\.)?pq\./.test(host.split(":")[0]);
 export const isPQ = () => process.env.NEXT_PUBLIC_PQ === "1" || (typeof window !== "undefined" && isPQHost(window.location.hostname));
 
-/** What a relayed send has to do with the post-quantum key: "1" a send from a network where the wallet was upgraded
- * (a 5,646-byte second signature, ~0.5M more gas), "up" the upgrade itself (the key's contracts go out, and the new
- * signer is checked once). "" none. Only the post-quantum site's relay takes them. */
-export type PQMode = "" | "1" | "up";
-export const pqMode = (v: unknown): PQMode => (isPQ() && (v === "1" || v === "up") ? v : "");
+/** What a relayed send has to do with post-quantum keys: "1" to "4", how many post-quantum signatures it carries (each
+ * 5,646 bytes and ~0.3M more gas: the passkey's on a network where the wallet was upgraded, a post-quantum wedgie's);
+ * "up", a key's contracts go out too (the upgrade, a post-quantum wedgie added) with one such signature; "up2"…:
+ * with more. "" none. Only the post-quantum site's relay takes them. */
+export type PQMode = "" | "1" | "2" | "3" | "4" | "up" | "up2" | "up3" | "up4";
+const MODE = /^(up)?([1-4])?$/;
+export const pqMode = (v: unknown): PQMode => (isPQ() && typeof v === "string" && v !== "up1" && MODE.test(v) ? (v as PQMode) : "");
+/** The mode for `sigs` post-quantum signatures, `up`: with a key's contracts going out. */
+export const pqModeOf = (sigs: number, up = false): PQMode => {
+  const n = Math.min(Math.max(Math.floor(sigs), 0), 4);
+  return (up ? (n > 1 ? `up${n}` : "up") : n ? `${n}` : "") as PQMode;
+};
+const modeUp = (m: PQMode) => m.startsWith("up");
+const modeSigs = (m: PQMode) => (!m ? 0 : Number(m.replace("up", "")) || 1);
+
+/** How many post-quantum signatures the open wallet's sends carry on each network, as last read (state.ts readChain
+ * says; send.ts getQuote asks): a fee shown before anything is prepared is then the fee that is signed. */
+const noted = new Map<string, number>();
+export const notePQSigs = (chainId: number, safe: string, n: number) => void noted.set(`${chainId}:${safe.toLowerCase()}`, n);
+export const pqSigsNoted = (chainId: number, safe?: string): number | undefined => (safe ? noted.get(`${chainId}:${safe.toLowerCase()}`) : undefined);
 
 /** One way to say it everywhere. */
 export const NO_PRF = "This passkey can't make a post-quantum key. Try another browser or password manager.";
@@ -28,6 +43,8 @@ export const PQ_DEPLOY_GAS = 200_000n;
 export const PQ_VERIFIER_GAS = 2_900_000n;
 /** The gas a post-quantum send adds, for the fee and the relay's limit. `verifierOut`: the newest verifier is
  * already on that network. */
-export const pqGas = (mode: PQMode, verifierOut = true) => (!mode ? 0n : PQ_GAS + (mode === "up" ? PQ_DEPLOY_GAS + (verifierOut ? 0n : PQ_VERIFIER_GAS) : 0n));
+export const pqGas = (mode: PQMode, verifierOut = true) => (!mode ? 0n : PQ_GAS * BigInt(modeSigs(mode)) + (modeUp(mode) ? PQ_DEPLOY_GAS + (verifierOut ? 0n : PQ_VERIFIER_GAS) : 0n));
 /** The bytes it adds (an OP-stack network charges Ethereum's price for each). */
-export const pqBytes = (mode: PQMode, verifierOut = true) => (!mode ? 0 : 6_300 + (mode === "up" ? 4_700 + (verifierOut ? 0 : 11_700) : 0));
+export const pqBytes = (mode: PQMode, verifierOut = true) => (!mode ? 0 : 6_300 * modeSigs(mode) + (modeUp(mode) ? 4_700 + (verifierOut ? 0 : 11_700) : 0));
+/** An upgrade or a new key's contracts: the relay may have to put the verifier out too. */
+export const pqUp = modeUp;

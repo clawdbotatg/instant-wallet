@@ -32,8 +32,8 @@ import { MAX_DATA, l1Fee, l1Owed } from "@/lib/safe/l1fee";
 import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor, verifierOut } from "@/lib/safe/relayCore";
 import { tooMany } from "@/lib/limit";
 import { fromLocalCopy, nodeOf } from "@/lib/local";
-import { type PQMode, isPQ, pqGas, pqMode } from "@/lib/pq";
-import { pqDeployCalls, pqKeyOf } from "@/lib/safe/pq/lean";
+import { type PQMode, isPQ, pqGas, pqMode, pqModeOf, pqUp } from "@/lib/pq";
+import { WEDGIE_VERIFIERS, pqDeployCalls, pqKeyOf, pqWedgieOf } from "@/lib/safe/pq/lean";
 import {
   RelayRefused,
   admit,
@@ -60,7 +60,7 @@ export const maxDuration = 60; // after the answer, waits for the receipt (Ether
  *
  *   GET  /api/safe/relay?chainId=8453&kind=first      → a Quote (fee in USDC and in ETH)
  *        &extra=<gas>  a swap's own gas on top of the kind's (its route's estimate; capped by the kind's budget)
- *   POST /api/safe/relay  { chainId, kind: "exec", safe, tx, signatures, burner?: { x, y, pq? } }  (deploys the Safe / signer if missing;
+ *   POST /api/safe/relay  { chainId, kind: "exec", safe, tx, signatures, burner?: { x, y, pq? } }  (deploys the Safe / signer if missing; `pqWedgie`: { x, y, pq }, a post-quantum wedgie's keys: its contracts too;
  *        `pq`: the post-quantum site's leanSPHINCS key, lib/safe/pq/lean.ts)
  *   POST /api/safe/relay  { chainId, kind: "roles", safe, call, signer, signature, salt }
  *   POST /api/safe/relay  { chainId, kind: "claim", auths: [toWallet, fee] }  a claim card's two USDC EIP-3009 transfers
@@ -150,15 +150,30 @@ export async function POST(req: NextRequest) {
       // with a post-quantum key (the post-quantum site only): the wallet's signer here is, or with this send becomes,
       // BothSigner, behind it the passkey's signer and the leanSPHINCS key's LeanKey. Any of them missing: the upgrade
       const pqKey = key && isPQ() ? pqKeyOf(k.pq) : undefined;
+      let up = false; // a post-quantum key's contracts go out with this send
       if (key && pqKey) {
         const parts = pqDeployCalls(k.x, k.y, pqKey);
         const codes = await Promise.all(parts.map(d => pc.getCode({ address: d.address })));
         parts.forEach((d, i) => (!codes[i] || codes[i] === "0x") && pre.push(d.call));
-        pq = pre.length ? "up" : "1";
+        up = pre.length > 0;
       } else if (key) {
         const sc = await pc.getCode({ address: signerAddress(k.x, k.y) });
         if (!sc || sc === "0x") pre.push(deploySignerCall(k.x, k.y));
       }
+      // a post-quantum wedgie (the post-quantum site only): its owner contract and the two behind it must be there
+      // before the Safe asks them about a signature. Missing ones go out first; the same contracts, made the wedgie's
+      // way (lib/safe/pq/lean.ts pqWedgieOwner), at addresses that come from its keys alone
+      const wq = isPQ() ? pqWedgieOf(body.pqWedgie) : undefined;
+      if (wq) {
+        const parts = pqDeployCalls(wq.x, wq.y, wq.pq, WEDGIE_VERIFIERS).filter(d => !pre.some(c => c.to === d.call.to && c.data === d.call.data));
+        const codes = await Promise.all(parts.map(d => pc.getCode({ address: d.address })));
+        const missing = parts.filter((_, i) => !codes[i] || codes[i] === "0x");
+        missing.forEach(d => pre.push(d.call));
+        up ||= missing.length > 0;
+      }
+      // how many post-quantum signatures it carries: each is 5,646 bytes, and nothing else in a Safe's signatures is
+      // near that size (a passkey's is ~0.6 KB). The fee still has to cover what the send really costs (below)
+      if (isPQ()) pq = pqModeOf(Math.floor((body.signatures.length - 2) / 2 / 5646) || (pqKey ? 1 : 0), up);
       const code = await pc.getCode({ address: safe });
       if (!code || code === "0x") {
         // first send on this chain: deploy the Safe from the first setup (the burner's own address), then run the tx
@@ -257,7 +272,7 @@ export async function POST(req: NextRequest) {
       });
     // a load-balanced RPC can be a block behind the client's last read (a deposit, the previous send): retry once
     // estimate at the real fee (a contract can behave differently when tx.gasprice is 0), and never above the budget
-    const vOut = pq !== "up" || (await verifierOut(pc, chainId)); // an upgrade may have to put the verifier out too
+    const vOut = !pqUp(pq) || (await verifierOut(pc, chainId)); // an upgrade may have to put the verifier out too
     const estimate = () => pc.estimateGas({ account: me, to, data, ...(fees ?? { maxFeePerGas: BigInt(q.gasPrice), maxPriorityFeePerGas: 1n }) });
     const gas = await estimate()
       .catch(() => new Promise(r => setTimeout(r, 3000)).then(estimate))

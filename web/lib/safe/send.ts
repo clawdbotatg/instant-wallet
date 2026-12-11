@@ -21,7 +21,8 @@ import { type Quote, type SendKind } from "./fee";
 import { connectHot, hotAvailable, hotBatch, hotCall, hotSend, hotSign } from "./hot";
 import { passkeySign, passkeySignRaw } from "./sign";
 import { type ChainState, type SafeAccount, hasPasskey, loadAccount, loadSigners, onChain, salt, wedgieSigners } from "./state";
-import type { PQKey } from "./pq/lean";
+import { type PQKey, type PQWedgie, pqWedgieAt } from "./pq/lean";
+import { type PQMode, pqMode, pqModeOf, pqSigsNoted } from "../pq";
 import { Wedgie, wedgieSupported } from "./wedgie";
 import { type Waiting, openTx, readWaiting, shareTx, sigHex } from "./share";
 import { bio } from "@/lib/passkey";
@@ -91,7 +92,13 @@ export function own(a: SafeAccount, st: ChainState): Signer | null {
 /** Can this browser sign for the wallet on screen? Its own wallet: yes. A Safe opened by its address: once one of
  * its signers is found here (a passkey, a connected browser wallet, a wedgie plugged in). */
 export const canSign = (a: SafeAccount, states: ChainState[]) =>
-  !a.watch || states.some(st => st.deployed && (!!own(a, st) || (!!a.wedgie && st.wedgieSlots.some(s => wedgieSigners(a.wedgie!).some(w => eq(w, s))))));
+  !a.watch ||
+  states.some(
+    st => st.deployed && (!!own(a, st) || (!!a.wedgie && st.wedgieSlots.some(s => wedgieSigners(a.wedgie!).some(w => eq(w, s)))) || (!!a.pqWedgie && st.owners.some(o => !!pqWedgieAt(a.pqWedgie!, o)))),
+  );
+/** The wedgie slots that are post-quantum wedgies' (they sign in PQ Safe Signer; the rest in Safe Signer). */
+export const pqSlotsOf = (st: Pick<ChainState, "pqWedgies" | "wedgieSlots">): Address[] => st.wedgieSlots.filter(s => !!st.pqWedgies[s.toLowerCase()]);
+const pqWedgieIn = (st: ChainState, sigs: Sig[]): PQWedgie | undefined => sigs.map(s => st.pqWedgies[s.signer.toLowerCase()]).find(Boolean);
 export const usesWedgie = (a: SafeAccount, st: ChainState, signers: Signer[]) => signers.some(s => howSigns(a, st, s) === "wedgie");
 /** The fee is for the signatures it's executed with: one that others finish (signers short of the threshold) may be
  * finished by the wedgie, whose second key verifies P-256 in Solidity (10-31: quoted for Face ID alone, then the
@@ -131,11 +138,24 @@ export function selfFirst(chainId: number): Promise<boolean> {
 // the relay sets a wallet up on a new network, and pays out a claim: those can't go without one
 const needsRelay = (kind: SendKind) => kind.startsWith("first") || kind === "claim";
 
-/** `pq`: "up" for the upgrade itself. Left out, the open wallet decides: upgraded on this network, its sends carry the
- * second signature and cost more gas (lib/pq.ts). */
-export async function getQuote(chainId: number, kind: SendKind, extraGas?: bigint, pq?: "up"): Promise<Quote> {
+/** How many post-quantum signatures a send signed by `signers` is executed with: this passkey's where the wallet was
+ * upgraded, a post-quantum wedgie's. Short of the threshold, the rest sign later: counted as post-quantum while such
+ * signers are left (the fee is in the batch, so it must cover whoever finishes it). */
+export function pqSigs(a: SafeAccount, st: ChainState, signers: Signer[]): number {
+  const isPQ = (s: Signer) => (!!st.pq && eq(s, signerHere(a, st))) || !!st.pqWedgies[s.toLowerCase()];
+  const here = signers.filter(isPQ).length;
+  const rest = st.owners.filter(o => !signers.some(s => eq(s, o)) && isPQ(o)).length;
+  return here + Math.min(Math.max(st.threshold - signers.length, 0), rest);
+}
+/** What the relay is told about a send's post-quantum keys (lib/pq.ts PQMode). `up`: a key's contracts go out too. */
+const pqModeFor = (o: Pick<OwnersOpts, "account" | "state" | "signers" | "pq" | "pqWedgie">): PQMode => pqMode(pqModeOf(pqSigs(o.account, o.state, o.signers), !!o.pq || !!o.pqWedgie));
+
+/** `pq`: what the send has to do with post-quantum keys (lib/pq.ts PQMode). Left out, the open wallet decides: what
+ * its sends carry on this network, as last read (state.ts readChain). */
+export async function getQuote(chainId: number, kind: SendKind, extraGas?: bigint, pq?: PQMode): Promise<Quote> {
   if (!needsRelay(kind) && (await selfFirst(chainId))) return selfQuote(chainId, kind);
-  const mode = pq ?? (kind !== "claim" && loadAccount()?.pqOn?.includes(chainId) ? "1" : "");
+  const me = kind === "claim" ? null : loadAccount();
+  const mode = pq ?? pqMode(pqModeOf(pqSigsNoted(chainId, me?.address) ?? (me?.pqOn?.includes(chainId) ? 1 : 0)));
   const { ok, j } = await relayJson(chainId, `/api/safe/relay?chainId=${chainId}&kind=${kind}${extraGas ? `&extra=${extraGas}` : ""}${mode ? `&pq=${mode}` : ""}`);
   if (!ok) throw new Error(j.error || "no quote");
   return j;
@@ -193,6 +213,7 @@ type OwnersOpts = {
   quote?: Quote; // the one the user saw, if still fresh and for the same kind of send
   label?: string; // what it does, in words: shown on the computer that finishes it with the wedgie
   pq?: PQKey; // the upgrade to this post-quantum key (pq/upgrade.ts): the relay puts its contracts out, bigger budget
+  pqWedgie?: PQWedgie; // this post-quantum wedgie becomes a signer: the relay puts its contracts out
   self?: boolean; // your own browser wallet sends it and pays the gas: no relay, no fee
   nonce?: bigint; // this number, not the next free one (Reject: takes a waiting tx's number so it can never run)
   onStage?: (s: Stage, hash?: Hash) => void;
@@ -220,7 +241,9 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
     return { opts, t, h: safeTxHash(chainId, a.address, t), fee: selfQuote(chainId, kind) };
   }
   const have = feeCoins(chainId, a.address);
-  const q = opts.quote && opts.quote.kind === kind && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(chainId, kind, opts.swapGas ?? opts.dappGas, opts.pq ? "up" : undefined);
+  // the quote on screen stands only if it was priced for the same post-quantum signatures (two cost twice one's gas)
+  const mode = pqModeFor(opts);
+  const q = opts.quote && opts.quote.kind === kind && (opts.quote.pq ?? "") === mode && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(chainId, kind, opts.swapGas ?? opts.dappGas, mode);
   const h = await have;
   // neither coin covers the fee: say so now, not as a failed send (Austin 11-16: "any time the wallet detects that
   // we don't have gas, show that clearly")
@@ -266,7 +289,7 @@ export function feeMoved(old: Quote, q: Quote): boolean {
 export async function requote(p: Prepared): Promise<Prepared> {
   if (p.opts.self) return p;
   const chainId = p.opts.state.chainId;
-  const q = await getQuote(chainId, p.fee.kind, p.opts.swapGas ?? p.opts.dappGas, p.opts.pq ? "up" : undefined);
+  const q = await getQuote(chainId, p.fee.kind, p.opts.swapGas ?? p.opts.dappGas, pqModeFor(p.opts));
   if (!feeMoved(p.fee, q)) return p;
   const t: SafeTx = batch([...p.opts.calls, feeCall(q, p.opts.feeToken)], p.t.nonce);
   return { opts: p.opts, t, h: safeTxHash(chainId, p.opts.account.address, t), fee: q };
@@ -329,7 +352,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
     if (slots.length && !later) {
       const w = p.opts.wedgie ?? (ownWedgie = await Wedgie.connect());
       stage("signing-wedgie");
-      sigs.push(...(await w.sign(chainId, a.address, t, h, slots)));
+      sigs.push(...(await w.sign(chainId, a.address, t, h, slots, pqSlotsOf(st))));
     }
   } finally {
     await ownWedgie?.close();
@@ -356,7 +379,9 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
     const hash = p.opts.self
       ? await hotSend(chainId, a.address, execData(t, signatures))
       : // no passkey here (a wallet opened to watch, signed by its wedgie): no burner key to send
-        await post({ chainId, kind: "exec", safe: a.address, tx: t, signatures, ...(hasPasskey(a) ? { burner: { x: a.qx, y: a.qy, pq: p.opts.pq ?? st.pq } } : {}), wedgie: slots.length > 0 });
+        await post({ chainId, kind: "exec", safe: a.address, tx: t, signatures, ...(hasPasskey(a) ? { burner: { x: a.qx, y: a.qy, pq: p.opts.pq ?? st.pq } } : {}), wedgie: slots.length > 0,
+          // a post-quantum wedgie being added, or signing: the relay makes sure its contracts are there
+          ...(p.opts.pqWedgie ?? pqWedgieIn(st, sigs) ? { pqWedgie: p.opts.pqWedgie ?? pqWedgieIn(st, sigs) } : {}) });
     out.hash(hash);
     stage("confirming", hash);
     await waitFor(chainId, hash);
@@ -542,7 +567,10 @@ export function signerOptions(st: ChainState, a: SafeAccount): SignerOption[] {
   const t = st.threshold;
   const groups: Signer[][] = [];
   if (st.owners.some(o => eq(o, signerHere(a, st))) || !st.deployed) groups.push([signerHere(a, st)]);
-  if (st.wedgieSlots.length) groups.push(st.wedgieSlots);
+  // one press signs every slot of a wedgie in Safe Signer; a post-quantum wedgie is its own one slot, another app
+  const plain = st.wedgieSlots.filter(s => !st.pqWedgies[s.toLowerCase()]);
+  if (plain.length) groups.push(plain);
+  for (const w of pqSlotsOf(st)) groups.push([w]);
   for (const w of st.wallets) groups.push([w]);
   const out: SignerOption[] = [];
   for (let m = 1; m < 1 << groups.length && groups.length <= 12; m++) {

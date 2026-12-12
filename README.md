@@ -37,7 +37,7 @@ contracts. It changes every day. Start with small amounts.
 
 A Safe's signers can change with one transaction. So once the post-quantum contracts are audited, the upgrade is
 one tap: one Face ID then signs with both your passkey and a post-quantum key, and the wallet needs both. The
-prototype is in `packages/foundry/contracts/pq`; how it works: `docs/PQ-HYBRID.md`. Not in the app yet.
+first prototype (October) was taken out 12-11; `docs/PQ-HYBRID.md` says why. Not in the app yet.
 
 ## Pairs with a wedgie
 

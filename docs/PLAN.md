@@ -550,6 +550,7 @@ A thief holding hot or the wedgie alone can switch off your burner's budget. Tha
 One Face ID makes two signatures the wallet needs together: the passkey's own (P-256) and a hash-only one from a
 key derived from the passkey's PRF secret. The hash key rolls every transaction, so each public key is seen once.
 Off by default; prototype + tests in `PQ-HYBRID.md`.
+**Taken out 12-11:** the rolling design was broken (anyone could roll the key). `PQ-HYBRID.md` says why.
 
 ## Open decisions
 

@@ -62,3 +62,13 @@ when it no longer controls anything.
 - Wedgie firmware: deterministic key derivation, a "next commit" command, and finding `n` from the chain commit.
 - Migration: an existing wallet swaps its two passkey proxy owners for the two rolling signers once (signed by
   the wedgie and another key).
+
+## Rules for any rolling signer (12-11, from the October prototype's failure, `docs/PQ-HYBRID.md`)
+
+1. A roll and the send it comes with are one call that undoes itself. Never a roll anyone can send alone.
+2. The signer never trusts a Safe or a hash it is handed.
+3. A signer that calls the Safe itself checks every key itself, and is for a Safe at threshold 1 only: Safe
+   takes an owner who is the caller with no signature check.
+4. The next key is named by every key, or the write-up says plainly which key alone can name it.
+5. A key's secret is made from the chain and the signer too, never from a counter alone.
+6. A Safe made with no setup is made and set up by one factory, in one transaction.

@@ -77,11 +77,13 @@ You need a Mac with Homebrew (brew.sh). In the Terminal app:
     cd instant-wallet && ./run-local.sh
 
 The first time it asks for your Mac password twice (to trust its own certificate, and to point
-local.instantwallet.io at this computer) and for a free Alchemy key (dashboard.alchemy.com: sign in, create an app,
-copy its API key). If you run your own Ethereum node on port 8545, your own indexer
-(github.com/clawdbotatg/iw-indexer) reads your coins and their prices from it, with no setup (Alchemy only searches
-your history); Settings → **Balances and prices** shows it and turns it off. Paste the node's URL when it asks, and the
-app reads and sends through it too. It copies the transaction words (the EF
+local.instantwallet.io at this computer), then for your own node and for a free Alchemy key (dashboard.alchemy.com:
+sign in, create an app, copy its API key). With a node the key is not needed: press Enter, and the wallet works on
+that node's network only, asking Alchemy nothing. Paste the node's URL when it asks (one on port 8545 is found by
+itself): the app reads and sends through it, and your own indexer (github.com/clawdbotatg/iw-indexer) reads your
+coins, their prices and your history from it. An archive node does all of it. A node that can't search its own
+history (a light client, or one that threw old logs away) has that one search done by Alchemy, if you gave a key;
+the script says which. Settings → **Balances and prices** shows the indexer and turns it off. It copies the transaction words (the EF
 clear-signing registry, ours, and what a wedgie shows: about 300 MB) to your computer, and updates them each run. Then it builds and opens
 https://local.instantwallet.io. Leave the Terminal window open; Ctrl+C stops it. Next time: `./run-local.sh` again.
 To update: stop it (Ctrl+C), `git pull`, `./run-local.sh` (it installs and builds what changed). Kept running with

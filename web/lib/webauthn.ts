@@ -12,10 +12,11 @@ import { type Hex, encodeAbiParameters } from "viem";
 
 /**
  * The passkey's domain for a page's host. local.instantwallet.io (your own copy, docs/LOCAL-MODE.md) signs with the
- * instantwallet.io passkey: a page may use its parent domain as the passkey's domain. Same for local.xdai.io.
+ * instantwallet.io passkey: a page may use its parent domain as the passkey's domain. Same for local.xdai.io, and
+ * for stage.instantwallet.io (docs/STAGE.md), so a change is tried there on your real wallet.
  * The page (lib/passkey.ts) and the server's checks (lib/passkeyAuth.ts, lib/alerts.ts) must agree on this.
  */
-export const passkeyDomain = (host: string) => host.split(":")[0].replace(/^local\./, "");
+export const passkeyDomain = (host: string) => host.split(":")[0].replace(/^(local|stage)\./, "");
 
 export const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 

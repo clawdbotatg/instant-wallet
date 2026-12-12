@@ -49,13 +49,23 @@ export function ownBeacon(chainId: number): string | undefined {
     return undefined;
   }
 }
-/** Ask this copy whether it's on (each page load; Settings flips it): a change reloads the page into the new mode. */
-export async function syncNoExt(set?: boolean): Promise<string | undefined> {
+/** Ask this copy whether it's on (each page load; Settings flips it): a change reloads the page into the new mode.
+ * byDefault (the page load passes lib/mode.ts mountain()): what it is when no one set it by hand. Mountain man mode
+ * turns it on wherever you have a node of your own; finance bro leaves it off. */
+export async function syncNoExt(set?: boolean, byDefault?: boolean): Promise<string | undefined> {
   if (!isLocal()) return;
-  const r = await fetch("/api/local/noext", set === undefined ? { cache: "no-store" } : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: set }) })
+  const post = (body: object) => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let r = await fetch("/api/local/noext", set === undefined ? { cache: "no-store" } : post({ on: set }))
     .then(r => r.json())
     .catch(() => null);
   if (!r || r.error) return r?.error ?? "No answer.";
+  const want = !!byDefault && Array.isArray(r.chains) && r.chains.length > 0;
+  if (set === undefined && byDefault !== undefined && !r.hand && !!r.on !== want) {
+    const d = await fetch("/api/local/noext", post({ on: want, auto: true }))
+      .then(r => r.json())
+      .catch(() => null);
+    if (d && !d.error) r = d;
+  }
   try {
     localStorage.setItem(BEACON, JSON.stringify(Array.isArray(r.beacon) ? r.beacon : []));
   } catch {}

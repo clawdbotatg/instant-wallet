@@ -1,5 +1,6 @@
 import { type Address, type Chain, type Transport, createPublicClient, http } from "viem";
 import { NODE_HEADER, isLocal, noExt, syncNoExt } from "./local";
+import { mountain } from "./mode";
 import { isOnion, torFetch } from "./tor";
 import { arbitrum, arc, avalanche, base, bsc, celo, foundry, gnosis, hyperEvm, mainnet, optimism, plasma, polygon, robinhood, sonic } from "viem/chains";
 
@@ -84,7 +85,7 @@ const every: ChainInfo[] = xdai ? [...enabled.filter(c => c.id === 100), ...enab
 // Settings → No external traffic (a copy on your own computer): only the networks you have a node for
 const shut = typeof window !== "undefined" ? noExt() : null;
 export const CHAINS: ChainInfo[] = shut && every.some(c => shut.chains.includes(c.id)) ? every.filter(c => shut.chains.includes(c.id)) : every;
-if (typeof window !== "undefined") void syncNoExt();
+if (typeof window !== "undefined") void syncNoExt(undefined, mountain());
 export const DEFAULT_CHAIN = CHAINS[0];
 
 /** Where Settings opens with no money anywhere, and who wins a tie: Ethereum (Gnosis on xdai.io). */

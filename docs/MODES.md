@@ -41,6 +41,7 @@ CROPS = Censorship Resistance, Open source, Privacy, Security. The plan against 
 |---|---|---|---|
 | Prove balances (Settings → Your node; Ethereum, Gnosis) | on | off | about a node call per coin per round, ≈600 an hour on our Alchemy key |
 | Run a light client for the signing preview (same place) | on, strict: red when it can't prove | on, soft (11-25): the simulator is asked too and is the answer when the proof is late or the prover is down | strict would turn every signing red when the prover is down |
+| No external traffic (Settings; a local copy only) | on, wherever you have a node of your own (12-11) | off | it can't work on the site: there is no node of yours to ask |
 
 **Soft (11-25, `lightSoft` in `web/lib/safe/sim.ts`):** at most 0.8 s more wait, 20 proven previews an hour a page
 (a preview is 10 to 13 proof calls on our key, about a third of a Home load against `/api/rpc`'s limits). Colibri's
@@ -51,7 +52,13 @@ Not timed on a phone.
 found by `run-local.sh` beside your node) builds the proofs in the browser from your node alone. No prover, no
 checkpoint server. Lighthouse must run with its light client server on.
 
-With **No external traffic** on, both stay on only on those networks. Elsewhere they stay off unless turned on by
+**No external traffic by default (Austin 12-11: mountain man "runs all his own infrastructure", "don't leak
+anything"):** on a local copy in mountain man mode it turns itself on at the first page load, once the copy has a
+node that isn't Alchemy. The networks you run no node for are then not shown. With no node of your own it stays off.
+The Settings switch, once flipped by hand, stays whatever the mode is (`lib/noext.ts`: who set it is kept beside the
+file). `npx tsx web/tools/noext-default-check.mts`. On the site the Mode switch still only turns on proving.
+
+With **No external traffic** on, the two proving rows stay on only on those networks. Elsewhere they stay off unless turned on by
 hand: a proof needs a prover and Colibri's is outside. Set your own prover and turn them on.
 
 ## What only a local copy can do (needs its own server, not a mode switch)
@@ -62,7 +69,7 @@ hand: a proof needs a prover and Colibri's is outside. Set your own prover and t
 | Coins, prices, a coin's price over time (its chart, the 24-hour move), Activity, NFTs | your own indexer on your node. The chart starts the day the indexer did: it writes each held coin's price down every 5 minutes (12-07) | Alchemy through our server |
 | Simulator | the one on your computer first | sim.instantwallet.io |
 | Swaps | Uniswap from your node; LI.FI only when it must, marked "sees your wallet" | Uniswap + LI.FI |
-| No external traffic | a setting | not there |
+| No external traffic | a setting, on by default in mountain man mode (first table) | not there |
 | Your node over Tor | from your computer, no gateway | from the browser, through a gateway |
 | Page-visit counts (Plausible) | never loaded | on for now (to be removed) |
 | Drops, new names, alerts, Deposit | off | on |

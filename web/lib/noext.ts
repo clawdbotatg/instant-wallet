@@ -1,16 +1,22 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /**
  * Settings → No external traffic, on a copy running on your own computer (server side). On: nothing leaves your
  * computer but calls to your own nodes. Kept as a file beside the store (KV_FILE), so your indexer (same folder) sees
  * it too: { nodes: { chainId: url } }, the networks you have a node for. Never on our site.
+ * Who set it (docs/MODES.md: a mode only picks defaults, a switch flipped by hand stays):
+ *   the file with auto: true     on because mountain man mode is (the default)
+ *   the file without             on by hand
+ *   no file, no-external.off     off by hand
+ *   neither                      never set: it follows the mode
  *   upstreamRpc   your node, or none (no Alchemy)
  *   guard()       every server fetch to anywhere else is refused (instrumentation.ts)
  * The page: a strict Content-Security-Policy (middleware.ts), networks without your node hidden (lib/chains.ts).
  */
-export type NoExt = { nodes: Record<string, string> };
+export type NoExt = { nodes: Record<string, string>; auto?: boolean };
 const file = () => (process.env.KV_FILE && !process.env.VERCEL ? join(dirname(process.env.KV_FILE), "no-external.json") : null);
+const offFile = () => file()!.replace(/\.json$/, ".off");
 let cache: { at: number; v: NoExt | null } = { at: 0, v: null };
 
 export function noExternal(): NoExt | null {
@@ -25,11 +31,21 @@ export function noExternal(): NoExt | null {
   return v;
 }
 
-export function setNoExternal(v: NoExt | null) {
+/** Set by hand (the Settings switch), not by the mode. */
+export function byHand(): boolean {
+  if (!file()) return false;
+  const v = noExternal();
+  return v ? !v.auto : existsSync(offFile());
+}
+
+/** hand: the Settings switch (it stays). Not hand: the mode's default, which never undoes a hand-set one. */
+export function setNoExternal(v: NoExt | null, hand = true) {
   const f = file();
   if (!f) throw new Error("not a local copy");
-  if (v) writeFileSync(f, JSON.stringify(v));
+  if (v) writeFileSync(f, JSON.stringify(hand ? { nodes: v.nodes } : { nodes: v.nodes, auto: true }));
   else rmSync(f, { force: true });
+  if (hand && !v) writeFileSync(offFile(), "");
+  else rmSync(offFile(), { force: true });
   cache = { at: 0, v: null };
 }
 

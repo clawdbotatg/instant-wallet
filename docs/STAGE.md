@@ -30,6 +30,5 @@ Same Vercel project (`instant-wallet-b2jn`), its Preview settings. `/api/version
 
 ## DNS
 
-instantwallet.io's DNS is at AWS Route 53, not Vercel. stage needs one record there:
-`stage  CNAME  8a89b78a9cb5f21b.vercel-dns-016.com` (what Vercel asks for; `cname.vercel-dns.com` also works).
-Not added yet (12-12): until it is, use the vercel.app address.
+instantwallet.io's DNS is at AWS Route 53, in Austin's own AWS account (not the BuidlGuidl DAO one, and not
+Vercel). The record, added 12-12: `stage  CNAME  8a89b78a9cb5f21b.vercel-dns-016.com`.

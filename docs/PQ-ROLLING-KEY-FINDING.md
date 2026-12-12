@@ -123,8 +123,10 @@ What changed from the first fix:
 
 - **The Safe is fixed at deploy** (mends A). The caller can't name one. Another way: keep `safe` as an argument
   and work the EIP-712 hash out in the signer from `block.chainid`, the Safe's address and the fields. A fake
-  Safe then gives a different hash and `pq: bad sig`. The immutable is simpler. Its cost: the Safe must exist
-  before the signer does, so the signer can only be swapped in (`swapOwner`), never be a first owner.
+  Safe then gives a different hash and `pq: bad sig`. The immutable is simpler. Its cost: the Safe's address must be
+  known before the signer is made. With Safe's own factory that address comes from the first owners, so the
+  signer is swapped in later (`swapOwner`). To be a first owner it needs a factory of its own: make the Safe
+  with no setup, make the signer for it, set the Safe up, all in one transaction.
 - **`exec` checks both keys itself** (mends B), before it rolls.
 - **`exec` builds the `v == 1` signature itself** and takes no `signatures` from the caller.
 - **No mark, no `isValidSignature`.** Nothing transient is left to reason about.
@@ -159,7 +161,8 @@ to be known before the user signs, and if that relayer is down the signature is 
    Set `safeTxGas` for such calls: Safe then checks the gas first (line 174, `GS010`).
 5. **A failed send stays good.** Nothing rolled and the nonce didn't move, so the same `exec` can be sent later
    by anyone, if it would then succeed (money arrives, a price comes back). It has no end date. To cancel it,
-   the user signs another send at the same nonce.
+   another send at the same nonce has to land. Signing one is not enough: until the nonce moves, either can
+   go through.
 
 **The keys**
 

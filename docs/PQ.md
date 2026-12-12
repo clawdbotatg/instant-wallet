@@ -120,7 +120,9 @@ change. **We put it on all five networks ourselves (12-12)**, through the determ
 it: Ethereum `0xa9be392a…b3f5`, Base `0xad889b02…c4a9`, Gnosis `0xacb2e419…f832`, Optimism `0x307cbbcd…45f8`,
 Arbitrum `0x6a5b1dec…3869`. The code on each has our build's hash (`tools/pq-out-check.mts`), and the source is
 verified on Etherscan and on Sourcify (exact match) for each, built from their repo at `28e21de`. Builds 0 and 1
-are verified on both too (Ethereum, Base). No user pays for it. **wedgie-pq and wedgie.dev are still on build
+are verified on both too (Ethereum, Base). No user pays for it. `Ensure`
+(`0x2202c9a0748ba28f68eB4bFFae6bbF927670A35F`) is on the same five and verified on both too (12-12: it was on
+Ethereum and Base, unverified; we put it on the other three). **wedgie-pq and wedgie.dev are still on build
 1** (`tools/pq-wedgie-check.mts` fails until they move): a post-quantum wedgie keeps working, at its own address
 on build 1, which the wallet finds from the wedgie's own screen address.
 

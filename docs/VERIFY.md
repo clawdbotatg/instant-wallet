@@ -49,6 +49,21 @@ done
 
 For the post-quantum verifier this is one command: `cd web && npx tsx tools/pq-out-check.mts`.
 
+## Sourcify has nothing after forge said "already verified"
+
+Seen 12-12 with `Ensure` (this repo's `foundry.toml` has an `[etherscan]` block). Send it to Sourcify yourself:
+
+```sh
+forge verify-contract $ADDR $WHAT --chain 1 --show-standard-json-input > std.json
+jq -n --slurpfile s std.json --arg v 0.8.28+commit.7893614a --arg w "$WHAT" \
+  '{stdJsonInput:$s[0], compilerVersion:$v, contractIdentifier:$w}' > req.json
+for ID in 1 8453 100 10 42161; do
+  curl -s -X POST -H 'Content-Type: application/json' --data-binary @req.json "https://sourcify.dev/server/v2/verify/$ID/$ADDR"
+done
+```
+
+The compiler version is in `out/Thing.sol/Thing.json` (`.metadata.compiler.version`). Wait a minute, read it back.
+
 ## In a Scaffold-ETH project
 
 `yarn verify --network <name>` does the same with that key (foundry: `script/VerifyAll.s.sol`; hardhat:

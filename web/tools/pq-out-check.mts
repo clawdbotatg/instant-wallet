@@ -6,7 +6,7 @@
 // Needs ALCHEMY_API_KEY in web/.env.local (never a public RPC).
 import fs from "node:fs";
 import { createPublicClient, http, keccak256 } from "viem";
-import { LATEST, LEAN_VERIFIER } from "../lib/safe/pq/lean";
+import { ENSURE, LATEST, LEAN_VERIFIER } from "../lib/safe/pq/lean";
 
 /** keccak256 of each build's code as it sits on chain (their forge build's deployedBytecode), by build number. */
 const ON_CHAIN: Record<number, string> = {
@@ -40,6 +40,13 @@ for (const [id, name, host] of NETS) {
   if (!src) bad++;
   console.log(src ? "ok  " : "FAIL", name, "Etherscan:", src ? `verified, ${r.result[0].ContractName} ${r.result[0].CompilerVersion}` : "not verified (docs/VERIFY.md)");
   await new Promise(x => setTimeout(x, 400)); // the free key takes a few calls a second
+  // Ensure, the helper every wallet's two signers deploy through: ours too, so out and verified the same way
+  const ec = await pc.getCode({ address: ENSURE });
+  const er = await fetch(`https://api.etherscan.io/v2/api?chainid=${id}&module=contract&action=getsourcecode&address=${ENSURE}&apikey=${ETHERSCAN}`).then(x => x.json()).catch(() => undefined);
+  const eok = !!ec && ec !== "0x" && Array.isArray(er?.result) && !!er.result[0]?.SourceCode;
+  if (!eok) bad++;
+  console.log(eok ? "ok  " : "FAIL", name, "Ensure", ENSURE, eok ? "there, verified on Etherscan" : !ec || ec === "0x" ? "not there" : "not verified (docs/VERIFY.md)");
+  await new Promise(x => setTimeout(x, 400));
 }
 if (bad) throw new Error(`${bad} failed`);
 console.log(`build ${LATEST}'s verifier is on all ${NETS.length}, verified on Etherscan`);

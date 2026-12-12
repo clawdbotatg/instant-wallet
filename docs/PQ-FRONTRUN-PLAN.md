@@ -1,5 +1,8 @@
 # The rolling key can be rolled by anyone: the plan
 
+**Done 12-11: deleted, not mended** (Austin: 'yes delete'). The write-up is `docs/PQ-ROLLING-KEY-FINDING.md`. What
+follows is the plan as it was.
+
 2026-12-11. From an outside review (Austin, 12-11). **Nothing here is built yet.** The fix as first written is
 wrong in two places: see "Read this first".
 

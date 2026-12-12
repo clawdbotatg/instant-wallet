@@ -282,7 +282,8 @@ the pq.instantwallet.io passkeys.
   for the session, would cut the 3 s to well under one.
 - The signer signing twice and comparing, as the wedgie does.
 
-The October try (rolling SPHINCS- C11 keys) is in `docs/PQ-HYBRID.md` and the `/pq` lab page. The first signer
+The October try (rolling SPHINCS- C11 keys) was taken out 12-11: anyone could roll its key
+(`docs/PQ-ROLLING-KEY-FINDING.md`). `docs/PQ-HYBRID.md` is the record. The first signer
 here (12-03 to 12-06) was SLH-DSA-SHA2-128s, checked by wedgie-pq's `SlhSigner`; the second (12-07 to 12-09) was
 SPHINCS- C13, nconsigny/SPHINCS-'s.
 

@@ -2,9 +2,12 @@
 
 2026-10-08. Prototype. **Not audited, not in the app, not for real money.**
 
-**2026-12-11: this design is broken. Don't build on it.** Anyone can roll the key and stop every send, and the
-hash key alone can lock the signer. "Seen once, then retired" and the Next list below no longer stand. Read
-`docs/PQ-ROLLING-KEY-FINDING.md`. The two live demo signers below can be stopped by anyone; they hold nothing.
+**Taken out 2026-12-11. This design is broken: don't build on it.** An outside review found that anyone can send
+`approve` alone, roll the key and stop every send. The hash key alone can also lock the signer. No money could be
+taken, and no app or relay ever used it. The code, its tests, the page-side signer and the `/pq` lab page are
+gone; the last commit that has them is `ec67efe`. "Seen once, then retired" and the Next list below no longer
+stand. The two live demo signers below can be stopped by anyone and hold nothing. The full write-up is
+`docs/PQ-ROLLING-KEY-FINDING.md` on the `pq` branch. What follows is the record as it was written.
 
 ## Why
 

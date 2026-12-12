@@ -2,8 +2,9 @@
 
 2026-12-11. For the reviewer who reported it. Our working notes are in `docs/PQ-FRONTRUN-PLAN.md`.
 
-**Status: the contract has not changed.** The finding is confirmed and now has a test. Our pick is to remove the
-prototype, not mend it (section 7). The mended design is written out so it can be checked either way.
+**Status: the prototype is removed (2026-12-11).** The finding was confirmed and tested first. We did not mend it
+(section 7 says why). On `main`: commit `0189f8c`. On `pq`: the commit that carries this line. The mended design
+is kept below for the record; it was never built.
 
 What is tested and what is not:
 
@@ -14,7 +15,8 @@ What is tested and what is not:
   (`test_safeTakesAnOwnerWhoIsTheCallerWithNoKeys`).
 - **Hole A and the mended design: not built, not compiled, not tested.** They are from reading.
 
-All three tests are in `packages/foundry/test/safe/PQHybrid.fork.t.sol`. How the write-up was checked: section 8.
+All three tests were in `packages/foundry/test/safe/PQHybrid.fork.t.sol`, which went with the prototype. To read
+or run them, check out commit `fa9974a` on `pq`: the last one with the code. How the write-up was checked: section 8.
 
 ## 1. The finding
 
@@ -272,7 +274,7 @@ to be known before the user signs, and if that relayer is down the signature is 
 
 ## 6. Tests the mended design needs
 
-None written. The three tests that exist are about the October code and the Safe rule (top of this file).
+None written. The three tests that were run are about the October code and the Safe rule (top of this file).
 
 - No call rolls without a send: bad passkey, inner call fails (with and without `safeTxGas`), too little gas.
 - A stranger sends the relayer's exact `exec` first: the money moved once, the key rolled once, the relayer's
@@ -284,22 +286,21 @@ None written. The three tests that exist are about the October code and the Safe
   path, a second send signed ahead and run by re-entry, a delegatecall send.
 - A call to `approve` or `isValidSignature`: gone.
 
-## 7. What we plan to do
+## 7. What we did
 
-Remove the prototype. Our first try at mending 67 lines had two holes, and the mended design still has point 10.
+Removed the prototype. Our first try at mending 67 lines had two holes, and the mended design still has point 10.
 It is our own unaudited contract, no app uses it, and it is not the scheme we use now (`docs/PQ.md`:
 leanSPHINCS with the stateless `BothSigner`).
 
-- **Done 12-11:** the three tests above, so the record shows the finding before the code goes. A line atop
-  `docs/PQ-HYBRID.md` that points here.
-- **Goes:** `HybridPQSigner.sol`, `SphincsC11Asm.sol`, their fork test and deploy script, the page-side signer
+- **First:** the three tests above, so the record shows the finding before the code went (`fa9974a`).
+- **Gone:** `HybridPQSigner.sol`, `SphincsC11Asm.sol`, their fork test and deploy script, the page-side signer
   (`web/lib/safe/pq/hybrid.ts`, `message.ts`, `worker.ts`, `sphincs.ts`), the `/pq` lab page and its two tools.
   Checked 12-11 on `pq`: nothing in the live wallet uses them.
 - **Stays:** `docs/PQ-HYBRID.md` as the record, marked at the top: when the code went, why, and the last
-  commit that has it. Its "Next" list (wire `approve` into the relay) and "seen once, then retired" get struck.
+  commit that has it. The mark says its "Next" list and "seen once, then retired" no longer stand.
   The deploy records in `broadcast/` stay: they are what was sent.
 - **The two demo signers on chain** stay as they are. They can't be changed and hold nothing.
-- **Six rules for any later rolling signer** go into `docs/KEY-ROLLING.md`:
+- **Six rules for any later rolling signer** are now in `docs/KEY-ROLLING.md`:
   1. A roll and the send it comes with are one call that undoes itself.
   2. The signer never trusts a Safe or a hash it is handed.
   3. A signer that calls the Safe itself checks every key itself, and is for a Safe at threshold 1 only.
@@ -307,7 +308,7 @@ leanSPHINCS with the stateless `BothSigner`).
   5. A key's secret is made from the chain and the signer too, never from a counter alone.
   6. A Safe made with no setup is made and set up by one factory, in one transaction.
 
-This file will say which was done, and the commit, when it is done.
+Checked after the removal: type-check, the wallet's same-check and `forge build` pass on both branches.
 
 ## 8. How this was checked
 

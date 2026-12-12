@@ -7,8 +7,9 @@ import { isLocal, noExt, ownBeacon } from "./local";
  *             own computer: the calls go to your own node.
  *   bro       "finance bro": smooth first. Cypherpunk where it's free, never at the cost of our rate limits
  *             or a slow screen. The default on instantwallet.io and in the app.
- * A mode only picks DEFAULTS. Every switch it sets can still be flipped by hand in Settings, and a switch
- * someone flipped stays as they left it when the mode changes. Either mode can be picked anywhere.
+ * The place is the mode (Austin 12-11: running it locally already says "do it all here, leak nothing"). There is no
+ * switch for it. In mountain man mode proving is not a switch either: it is on wherever it can be had.
+ * iws.mode in this browser overrides the place, for tests only (a dev server is a local copy).
  * A new setting that trades smooth for checked: read its default from here, never from isLocal().
  */
 export type Mode = "mountain" | "bro";
@@ -21,14 +22,8 @@ export function mode(): Mode {
   } catch {}
   return byPlace();
 }
-export function setMode(m: Mode) {
-  try {
-    if (m === byPlace()) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, m);
-  } catch {}
-}
 export const mountain = () => mode() === "mountain";
-/** Proving in this browser (balances, the signing preview) is on unless someone turned it off. While No external
+/** Mountain man: proving in this browser (balances, the signing preview) is on. While No external
  * traffic is on, only on a network whose proofs come from your own node (ownBeacon): elsewhere a proof needs a
- * prover, and Colibri's is outside (turn it on by hand with your own). */
+ * prover, and Colibri's is outside (set your own prover: lib/safe/sim.ts lightOn). */
 export const proveByDefault = (chainId?: number) => mountain() && (!noExt() || (chainId !== undefined && !!ownBeacon(chainId)));

@@ -1,7 +1,8 @@
 import type { Address } from "viem";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { LIGHT_CHAINS, LIGHT_CHUNK, lightBalances } from "./light";
-import { proveByDefault } from "../mode";
+import { mountain } from "../mode";
+import { lightOn } from "./sim";
 
 /**
  * Home's balances, proven in the background (docs/PROVEN-BALANCES.md). Home draws what our server says at once; this
@@ -142,12 +143,11 @@ export function stateOf(t: Table, a: { chainId: number; asset: string }): Proven
 // ---- in the page ----
 
 /** Settings → Your node, on a network with a light client: prove its balances in this browser, per network. No
- * network given: is any on. Not set by hand, it follows the mode (lib/mode.ts): on in mountain man mode, off in
- * finance bro mode (a round costs about a node call per coin). A network that isn't being proven (its switch off, or
- * no light client: Base) is drawn as always, never faded (Austin 11-14).
- * KEY holds the networks turned on by hand, OFF the ones turned off by hand. */
+ * network given: is any on. Mountain man mode (lib/mode.ts): on wherever the signing preview is proven, no switch.
+ * Finance bro: Settings → Your node → Prove, off until turned on (a round costs about a node call per coin). A
+ * network that isn't being proven (its switch off, or no light client: Base) is drawn as always, never faded
+ * (Austin 11-14). KEY holds the networks turned on by hand. */
 const KEY = "iws.proven";
-const OFF = "iws.proven.off";
 function list(k: string): number[] {
   try {
     const v = localStorage.getItem(k);
@@ -158,9 +158,9 @@ function list(k: string): number[] {
   }
 }
 function ons(): number[] {
+  if (mountain()) return LIGHT_CHAINS.filter(lightOn);
   const on = list(KEY);
-  const off = list(OFF);
-  return LIGHT_CHAINS.filter(c => on.includes(c) || (proveByDefault(c) && !off.includes(c)));
+  return LIGHT_CHAINS.filter(c => on.includes(c));
 }
 export const provenOn = (chainId?: number): boolean => (chainId === undefined ? ons().length > 0 : ons().includes(chainId));
 export function setProven(chainId: number, on: boolean) {
@@ -170,7 +170,6 @@ export function setProven(chainId: number, on: boolean) {
   };
   try {
     put(KEY, on);
-    put(OFF, !on);
   } catch {}
   reset(wallet);
 }

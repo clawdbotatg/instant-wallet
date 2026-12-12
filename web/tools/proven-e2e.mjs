@@ -100,7 +100,8 @@ const totalFull = async state => {
 
 // ---- 1. switch off
 await page.goto(`${APP}/${WALLET}`);
-// a dev server is a local copy: mountain man mode, proving on by default. This test is the switch by hand.
+// a dev server is a local copy: mountain man, proving always on and no switch. iws.mode makes it the site, where
+// Settings → Your node → Prove is the switch (lib/mode.ts: for tests only).
 await page.evaluate(() => (localStorage.setItem("iws.mode", "bro"), localStorage.removeItem("iws.proven"), localStorage.removeItem("iws.proven.off")));
 await page.reload();
 await until(async () => new Set((await rows()).map(x => x.net)).size === 3 && (await total()).cls === "big", 120_000, "Home's fresh rows, all three networks");
@@ -116,18 +117,18 @@ await page.evaluate(() => window.__proven?.settle(5_000)); // a dev server only:
 ok(await page.evaluate(() => typeof window.__proven?.settle === "function"), "dev server has the settle hook");
 await page.getByRole("button", { name: "Settings" }).click();
 // Settings opens on the network with the most money (Base, for this wallet): it has no such switch
-ok((await page.getByLabel("Prove balances").count()) === 0, "Settings on Base: no switch (no light client there)");
+ok((await page.getByLabel("Prove", { exact: true }).count()) === 0, "Settings on Base: no switch (no light client there)");
 await page.locator(".pill.select", { hasText: "Base" }).first().click();
 await page.locator(".picker.drop button", { hasText: "Ethereum" }).first().click();
-const box = page.getByLabel("Prove balances");
+const box = page.getByLabel("Prove", { exact: true });
 await box.scrollIntoViewIfNeeded();
 await box.check();
 ok(await page.evaluate(() => localStorage.getItem("iws.proven") === "[1]"), "Settings → Your node on Ethereum: the switch turns it on there");
 await page.locator(".pill.select", { hasText: "Ethereum" }).first().click(); // and Gnosis: its own switch, in its own section
 await page.locator(".picker.drop button", { hasText: "Gnosis" }).first().click();
-await page.getByLabel("Prove balances").check();
+await page.getByLabel("Prove", { exact: true }).check();
 ok(await page.evaluate(() => localStorage.getItem("iws.proven") === "[1,100]"), "and on Gnosis");
-await page.locator(".card.step", { hasText: "Prove balances" }).screenshot({ path: `${OUT}/0-settings.png` });
+await page.locator(".card.step", { hasText: "Your node" }).screenshot({ path: `${OUT}/0-settings.png` });
 console.log(`  shot ${OUT}/0-settings.png`);
 await page.keyboard.press("Escape");
 await page.waitForTimeout(900); // the fade's transition

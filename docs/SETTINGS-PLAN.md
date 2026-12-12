@@ -1,4 +1,7 @@
-# Settings: fewer switches (plan, not built)
+# Settings: fewer switches
+
+Built 12-12, on stage (docs/STAGE.md): everything below but **one node box**. A local copy still has two: Your
+node (this browser's) and the indexer's, under Balances and prices. Making them one is next.
 
 Austin 12-11: running it locally already says "do it all here, leak nothing". So there is no mode to pick.
 The place is the mode: a local copy is mountain man, the site is finance bro.

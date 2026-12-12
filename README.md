@@ -116,7 +116,7 @@ To put USDC into a Morpho vault, all on your computer:
    from your own simulator. Sign.
 5. The vault shows under your positions in the app. **Withdraw** is the same screen.
 
-With Settings → **No external traffic** on, the browser lets the apps talk to nobody but this computer:
+With only your own nodes in use (the start, once you have a node; Settings → Networks turns it off), the browser lets the apps talk to nobody but this computer:
 
 | App | Works from your node | Off or shorter |
 |---|---|---|

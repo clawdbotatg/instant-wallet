@@ -5,9 +5,10 @@ import { createPublicClient } from "viem";
 import { chainById, ownRpc, rpcTransport, setOwnRpc } from "@/lib/chains";
 import { isOnion, onTor, type TorState } from "@/lib/tor";
 import { PROVER } from "@/lib/safe/light";
-import { canLight, lightOn, lightProver, lightSoft, setLight } from "@/lib/safe/sim";
+import { canLight, lightOn, lightProver, setLight } from "@/lib/safe/sim";
 import { provenOn, setProven } from "@/lib/safe/proven";
 import { ownBeacon } from "@/lib/local";
+import { mountain } from "@/lib/mode";
 import { TimedBar } from "../bits";
 
 /** Settings → Your node: where this browser reads the picked network and sends its transactions (lib/chains.ts). */
@@ -15,18 +16,22 @@ export function RpcSetting({ chainId, toast }: { chainId: number; toast: (m: str
   const name = chainById(chainId)?.name ?? "this network";
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
-  const [light, setLightOn] = useState(false);
+  const [prove, setProve] = useState(false);
   const [prover, setProver] = useState("");
-  const [proven, setProvenOn] = useState(false);
+  const [always, setAlways] = useState(false); // mountain man: proving is not a switch
   const [torState, setTorState] = useState<TorState>("off");
   useEffect(() => onTor(setTorState), []);
   useEffect(() => {
     setUrl(ownRpc(chainId) ?? "");
-    setLightOn(lightOn(chainId) || lightSoft(chainId));
-    setProvenOn(provenOn(chainId));
+    setAlways(mountain());
+    // the two old switches (Prove balances, Run a light client) are this one: either on by hand turns both on
+    const on = lightOn(chainId) || provenOn(chainId);
+    if (!mountain() && on && !(lightOn(chainId) && provenOn(chainId))) (setLight(chainId, true, lightProver(chainId)), setProven(chainId, true));
+    setProve(on);
     setProver(canLight(chainId) && lightProver(chainId) !== PROVER[chainId] ? lightProver(chainId) : "");
   }, [chainId]);
-  const saveLight = (on: boolean, p = prover) => (setLight(chainId, on, p), setLightOn(on));
+  // one switch for both: the balances and the signing preview
+  const saveProve = (on: boolean) => (setLight(chainId, on, prover), setProven(chainId, on), setProve(on));
   const save = async () => {
     const u = url.trim().replace(/\/$/, "");
     if (!u) {
@@ -74,22 +79,18 @@ export function RpcSetting({ chainId, toast }: { chainId: number; toast: (m: str
       {busy && <TimedBar ms={isOnion(url) ? 60000 : 8000} />}
       {canLight(chainId) && (
         <>
-          <label className="row fine" style={{ gap: 8 }}>
-            <input type="checkbox" checked={proven} onChange={e => (setProven(chainId, e.target.checked), setProvenOn(e.target.checked))} />
-            Prove balances
-          </label>
-          <label className="row fine" style={{ gap: 8 }}>
-            <input type="checkbox" checked={light} onChange={e => saveLight(e.target.checked)} />
-            Run a light client
-          </label>
-          {light && (
-            <div className="stack" style={{ gap: 4 }}>
-              <div className="row" style={{ gap: 8 }}>
-                <div className="input grow"><input value={prover} onChange={e => setProver(e.target.value)} placeholder={ownBeacon(chainId) ? "Your node" : PROVER[chainId]} inputMode="url" autoCapitalize="off" autoCorrect="off" /></div>
-                <button className="btn btn-sm" onClick={() => (saveLight(true), toast(prover.trim() ? "Using your prover" : ownBeacon(chainId) ? "Your node proves it" : "Using Colibri's prover"))}>
-                  Save
-                </button>
-              </div>
+          {!always && (
+            <label className="row fine" style={{ gap: 8 }}>
+              <input type="checkbox" checked={prove} onChange={e => saveProve(e.target.checked)} />
+              Prove
+            </label>
+          )}
+          {(always || prove) && (
+            <div className="row" style={{ gap: 8 }}>
+              <div className="input grow"><input value={prover} onChange={e => setProver(e.target.value)} placeholder={ownBeacon(chainId) ? "Your node proves" : PROVER[chainId]} inputMode="url" autoCapitalize="off" autoCorrect="off" aria-label="Prover" /></div>
+              <button className="btn btn-sm" onClick={() => (setLight(chainId, always ? false : true, prover), toast(prover.trim() ? "Using your prover" : ownBeacon(chainId) ? "Your node proves it" : "Using Colibri's prover"))}>
+                Save
+              </button>
             </div>
           )}
         </>

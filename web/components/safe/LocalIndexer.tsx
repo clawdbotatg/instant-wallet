@@ -9,7 +9,7 @@ type Info = { setUp: boolean; on: boolean; up: boolean; chains: { id: number; na
 
 /**
  * Settings → Balances and prices, only on a copy running on your own computer (lib/local.ts): from your own indexer
- * (clawdbotatg/iw-indexer, reading your node) or from Alchemy, as on our site. app/api/local/indexer.
+ * (clawdbotatg/iw-indexer, reading your node) wherever it reads the network, no switch. app/api/local/indexer.
  */
 export function LocalIndexer({ chainId, toast }: { chainId: number; toast: (m: string) => void }) {
   const [show, setShow] = useState(false);
@@ -52,13 +52,6 @@ export function LocalIndexer({ chainId, toast }: { chainId: number; toast: (m: s
     toast(u ? `Your indexer reads ${name} from your node` : `Your indexer stopped reading ${name}`);
   };
 
-  const set = async (on: boolean) => {
-    setInfo({ ...info, on });
-    await fetch("/api/local/indexer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) });
-    toast(on ? "Balances from your indexer" : "Balances from Alchemy");
-    load();
-  };
-
   if (!info.setUp)
     return (
       <div className="stack" style={{ gap: 6 }}>
@@ -81,20 +74,13 @@ export function LocalIndexer({ chainId, toast }: { chainId: number; toast: (m: s
           {busy && <TimedBar ms={8000} />}
         </>
       )}
-      <label className="row" style={{ gap: 8 }}>
-        <input type="checkbox" checked={info.on} onChange={e => set(e.target.checked)} />
-        From my indexer
-      </label>
-      {info.on && !info.up && <span className="fine">Your indexer isn&apos;t answering: Alchemy for now.</span>}
-      {info.on &&
-        info.up &&
+      {!info.up && <span className="fine">Your indexer isn&apos;t answering: Alchemy for now.</span>}
+      {info.up &&
         info.chains.map(c => (
           <span key={c.id} className="fine">
             {c.name}: {c.scanned < c.wallets ? `reading history, ${c.scanned} of ${c.wallets} wallets done` : "ready"}
           </span>
         ))}
-      {info.on && info.up && <span className="fine">Other networks: Alchemy.</span>}
-      {!info.on && <span className="fine">From Alchemy, as on instantwallet.io.</span>}
     </div>
   );
 }

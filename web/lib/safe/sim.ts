@@ -76,8 +76,9 @@ function lights(): Light {
   }
 }
 export const canLight = (chainId: number) => LIGHT_CHAINS.includes(chainId);
-// not set by hand, it follows the mode (lib/mode.ts): on in mountain man mode
-export const lightOn = (chainId: number) => canLight(chainId) && (lights()[chainId]?.on ?? proveByDefault(chainId));
+// Mountain man (lib/mode.ts): on wherever a proof can be had (your node proves, or a prover of your own is set), no
+// switch. Finance bro: Settings → Your node → Prove.
+export const lightOn = (chainId: number) => canLight(chainId) && (mountain() ? proveByDefault(chainId) || !!lights()[chainId]?.prover : lights()[chainId]?.on === true);
 /**
  * Finance bro (docs/MODES.md, Austin 11-25): where nobody set the switch by hand, the preview is still worked out in
  * this browser, but softly. The simulator is asked as always and the proven answer is shown when it lands in time;
@@ -85,7 +86,7 @@ export const lightOn = (chainId: number) => canLight(chainId) && (lights()[chain
  * most SOFT_GRACE more wait. Its proofs are calls on our node key (about 10 to 13 a preview, measured 11-25), so a
  * page proves SOFT_HOUR previews an hour at most and never two at once. Not while No external traffic is on.
  */
-export const lightSoft = (chainId: number) => canLight(chainId) && lights()[chainId]?.on === undefined && !mountain() && !noExt();
+export const lightSoft = (chainId: number) => canLight(chainId) && lights()[chainId]?.on !== true && !mountain() && !noExt();
 const SOFT_GRACE = 800; // after the simulator's answer
 const SOFT_WAIT = 4000; // when the simulator has none
 const SOFT_HOUR = 20;
@@ -102,10 +103,11 @@ export const lightProver = (chainId: number) => lights()[chainId]?.prover || PRO
 /** Where its proofs come from: a prover set by hand, else your own node (a local copy that reaches its consensus
  * side: no prover at all), else Colibri's prover. */
 export const lightFrom = (chainId: number) => ({ prover: lights()[chainId]?.prover, beacon: ownBeacon(chainId) });
+/** on false: back to how the place has it (finance bro: soft), the prover kept. */
 export function setLight(chainId: number, on: boolean, prover?: string) {
   const all = lights();
   const p = prover?.trim().replace(/\/$/, "");
-  all[chainId] = { on, ...(p && p !== PROVER[chainId] ? { prover: p } : {}) };
+  all[chainId] = { ...(on ? { on } : {}), ...(p && p !== PROVER[chainId] ? { prover: p } : {}) };
   try {
     localStorage.setItem(LIGHT, JSON.stringify(all));
   } catch {}

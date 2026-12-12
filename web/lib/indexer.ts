@@ -1,12 +1,9 @@
-import { kv } from "@/lib/kv";
-
 /** Your own indexer (INDEXER_URL, clawdbotatg/iw-indexer; the local copy only): which networks it reads, asked once a
- * minute. Empty when it isn't set up, or Settings → Balances and prices turned it off (Alchemy then, as on our site). */
+ * minute. Empty when it isn't set up (Alchemy then, as on our site). No switch: a copy with an indexer uses it. */
 let ixChains: { at: number; v: Promise<Set<number>> } | null = null;
 export async function indexerChains(): Promise<Set<number>> {
   const url = process.env.INDEXER_URL;
   if (!url) return new Set();
-  if ((await kv(["GET", "local:indexer:off"]).catch(() => null)) === "1") return new Set();
   if (ixChains && Date.now() - ixChains.at < 60_000) return ixChains.v;
   const v = fetch(`${url}/status`, { signal: AbortSignal.timeout(3000), cache: "no-store" })
     .then(r => r.json())

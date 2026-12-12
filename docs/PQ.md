@@ -116,14 +116,23 @@ Build 2 has one change (their #67): a signature whose WOTS+C digits don't sum to
 chains run, not after. The same yes and no for every input; a refused call costs at most 61,698 gas, where it
 could cost more than a good one before. Their build at `a6d1db6` (12-12) gives the same bytes. The same signature
 is taken by all three builds (`test_one_signature_is_good_on_every_build`), so the signer in the page did not
-change. **It is on no network yet (read 12-12):** the first wallet to update on a network pays to put it there
-(about 2.5M gas, once), unless the relay or the wedgie does first. **wedgie-pq and wedgie.dev are still on build
+change. **We put it on all five networks ourselves (12-12)**, through the deterministic deployer, before the site offers
+it: Ethereum `0xa9be392a…b3f5`, Base `0xad889b02…c4a9`, Gnosis `0xacb2e419…f832`, Optimism `0x307cbbcd…45f8`,
+Arbitrum `0x6a5b1dec…3869`. The code on each has our build's hash (`tools/pq-out-check.mts`), and the source is
+verified on Etherscan and on Sourcify (exact match) for each, built from their repo at `28e21de`. Builds 0 and 1
+are verified on both too (Ethereum, Base). No user pays for it. **wedgie-pq and wedgie.dev are still on build
 1** (`tools/pq-wedgie-check.mts` fails until they move): a post-quantum wedgie keeps working, at its own address
 on build 1, which the wallet finds from the wedgie's own screen address.
 
 **A new build, step by step:** build `evm/src/LeanSphincs.sol` in their repo at their commit with their settings
 (`forge build`); add the creation code as `LeanSphincsCodeN.sol` and `LEAN_CODE_N` in `codes.ts`; put it at the end
 of `LEAN_CODES`; add it to `PQUpgrade.fork.t.sol`; tell the wedgie session the commit, so both land on one address.
+**Then, before the site is deployed: we put the verifier on every network and verify it** (Austin, 12-12: "we
+should deploy and verify everything first - NOT put the costs on the first user"). Send `32 zero bytes ‖ the
+creation code` to the deterministic deployer on each (2.5M gas), verify the source from their repo on Etherscan and on Sourcify (`docs/VERIFY.md`), add the on-chain code hash to
+`tools/pq-out-check.mts` and run it: it fails while any network is without the code or without the Etherscan
+verification. A fee never
+has the verifier in it (`relayCore.ts` quote); if one were ever missing the relay would put it out and pay.
 
 **What leanSPHINCS is not.** Not a NIST standard, and not audited yet: their README says "under audit, may change,
 do not use in production". It has a Lean 4 proof of its security (143 bits). A key is good for 340,000 signatures
@@ -177,10 +186,10 @@ The upgrade is switched by one check, `isPQ()` (`web/lib/pq.ts`): the site's nam
 The key's contracts go out through the deterministic deployer (`0x4e59…956C`) in the same transaction as the
 upgrade, before the wallet's own: the verifier (only if it isn't there yet), the key's `LeanKey` naming the
 verifier, then `BothSigner` naming the passkey's signer and that `LeanKey`. The newest verifier
-is at `0x6B7E6C45BB2236fA469658c2bFF980841BE4a5Ec` on every network. Nobody has put it out yet (12-12): the first
-wallet to upgrade or update on a network puts it there (2.5M gas more, once). The one before
-(`0x141120F5…28cD`) is on Ethereum and Base: wedgie-pq put it there (12-10). The relay asks
-the network whether it is there before it prices an upgrade (`verifierOut` in `relayCore.ts`).
+is at `0x6B7E6C45BB2236fA469658c2bFF980841BE4a5Ec` on every network: we put it on Ethereum, Base, Gnosis, Optimism
+and Arbitrum (12-12), so no wallet pays for it. The one before (`0x141120F5…28cD`) is on Ethereum and Base:
+wedgie-pq put it there (12-10). The relay still asks the network whether it is there (`verifierOut` in
+`relayCore.ts`), only to set its own gas limit: a fee never has the verifier in it.
 
 The key: `HKDF-SHA256(the passkey's PRF secret, "instant-wallet pq leansphincs v1")`, 32 bytes, is the scheme's
 seed. Any device the passkey syncs to makes the same key. It is made again for each signature in a worker that is

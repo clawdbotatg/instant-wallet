@@ -206,6 +206,13 @@ Button sizes (11-11):
 
 `docs/MODES.md`, `web/lib/mode.ts`, `npx tsx web/tools/mode-check.mts`.
 
+## 9. We pay for what everyone shares
+
+- When the wallet moves everyone to something new (a new post-quantum check), we put the shared contract on every
+  network and verify it before the app offers it. No user's fee ever has it (Austin 12-12: "NOT put the costs on
+  the first user"). `tools/pq-out-check.mts` fails while a network is without it.
+- Every contract we deploy is verified on Etherscan on every network it is on, and on Sourcify (`docs/VERIFY.md`).
+
 ## Known gaps (2026-10-29)
 
 - `<Money>` shows the coin first, dollars after; dollars-first not decided.

@@ -2,6 +2,10 @@
 
 2026-10-08. Prototype. **Not audited, not in the app, not for real money.**
 
+**2026-12-11: this design is broken. Don't build on it.** Anyone can roll the key and stop every send, and the
+hash key alone can lock the signer. "Seen once, then retired" and the Next list below no longer stand. Read
+`docs/PQ-ROLLING-KEY-FINDING.md`. The two live demo signers below can be stopped by anyone; they hold nothing.
+
 ## Why
 
 Passkeys sign with P-256, an elliptic curve. If curves break (a quantum computer, or Justin Drake's

@@ -146,6 +146,53 @@ contract PQHybridTest is SafeBase {
     }
 
     /// The app's pqMessage (web/lib/safe/pq/message.ts) is byte-identical to the contract's.
+    /// The finding (docs/PQ-ROLLING-KEY-FINDING.md): a stranger copies `approve` out of the relayer's waiting
+    /// transaction and sends it alone, first. The key rolls for good, the relayer's transaction reverts, no money moves.
+    /// forge-config: default.isolate = true
+    function test_findingAnyoneCanRollTheKey() public {
+        SafeTx memory t = _send(1e6);
+        bytes32 h = _hash(safe, t);
+        Approval memory a = _approval(0, h);
+        IMulticall3.Call3[] memory c = _calls(t, a, _webauthn(k, h)); // what the relayer has waiting
+        vm.prank(makeAddr("stranger"));
+        hybrid.approve(h, a.seed, a.root, a.sig, a.next); // its own tx
+        assertEq(hybrid.index(), 1);
+        assertEq(hybrid.commit(), a.next);
+        vm.expectRevert();
+        _relayCalls(c);
+        assertEq(IERC20(USDC).balanceOf(bob), 0);
+        assertEq(hybrid.index(), 1);
+    }
+
+    /// The hash key alone, with no passkey and no send waiting, rolls the signer to a key only its holder has.
+    /// After that the real owner's next key is refused: the signer is locked.
+    function test_findingHashKeyAloneLocksTheSigner() public {
+        bytes32 theirs = keccak256("a key only the attacker has");
+        bytes32 h = keccak256("any hash at all");
+        (bytes32 seed, bytes32 root, bytes memory sig) =
+            abi.decode(_ffi("sign", _material(0), hybrid.pqMessage(h, theirs)), (bytes32, bytes32, bytes));
+        hybrid.approve(h, seed, root, sig, theirs);
+        assertEq(hybrid.commit(), theirs);
+        SafeTx memory t = _send(1e6);
+        bytes32 h2 = _hash(safe, t);
+        Approval memory a = _approval(1, h2); // the owner's real next key
+        vm.expectRevert(bytes("pq: wrong key"));
+        hybrid.approve(h2, a.seed, a.root, a.sig, a.next);
+    }
+
+    /// Why a signer must never call the Safe unless it has checked every key itself (hole B in the write-up):
+    /// Safe 1.5.0 takes an owner who is the caller with no signature check. No passkey, no hash key, the money moves.
+    /// HybridPQSigner as written never calls the Safe, so this is about the planned `exec`, not the code here.
+    function test_safeTakesAnOwnerWhoIsTheCallerWithNoKeys() public {
+        SafeTx memory t = _send(1e6);
+        bytes memory sig = abi.encodePacked(bytes32(uint256(uint160(address(hybrid)))), bytes32(0), uint8(1));
+        vm.prank(address(hybrid));
+        assertTrue(_exec(safe, t, sig));
+        assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+        vm.expectRevert(); // the same bytes from anyone else: refused
+        _exec(safe, t, sig);
+    }
+
     function test_appMessageMatches() public {
         bytes32 h = keccak256("tx");
         bytes32 next = keccak256("next");

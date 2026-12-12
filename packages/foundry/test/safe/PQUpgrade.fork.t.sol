@@ -5,6 +5,7 @@ import "./SafeBase.sol";
 import { BothSignerCode, IBothSigner } from "../../contracts/pq/BothSignerCode.sol";
 import { LeanSphincsCode } from "../../contracts/pq/LeanSphincsCode.sol";
 import { LeanSphincsCode1 } from "../../contracts/pq/LeanSphincsCode1.sol";
+import { LeanSphincsCode2 } from "../../contracts/pq/LeanSphincsCode2.sol";
 import { LeanKeyCode } from "../../contracts/pq/LeanKeyCode.sol";
 
 interface ILeanKeyV {
@@ -24,7 +25,7 @@ interface ISafeCheck {
 /// wallet is a plain one: its passkey's signer is its one owner. One transaction of its own swaps that owner for
 /// BothSigner (the passkey AND a leanSPHINCS key) and, in the same batch, asks the wallet to check a signature by
 /// the new owner: if the new owner can't sign, nothing changes. A wallet upgraded on the first build of the verifier
-/// (LeanSphincsCode, 164608f) moves to the newest (LeanSphincsCode1, 1758c48) the same way: one more owner swap, to
+/// (LeanSphincsCode, 164608f) or the second (LeanSphincsCode1, 1758c48) moves to the newest (LeanSphincsCode2, 28e21de) the same way: one more owner swap, to
 /// a BothSigner over the same two keys whose LeanKey names the new verifier. Keys and signatures come from the
 /// site's own signer:
 ///   cd packages/foundry && BASE_RPC_URL=<an Alchemy URL> forge test --ffi --match-path test/safe/PQUpgrade.fork.t.sol -vv
@@ -43,6 +44,12 @@ contract PQUpgradeTest is SafeBase {
     address both1;
     bytes keyInit1;
     bytes bothInit1;
+    // the same two keys on the build between (the second, 1758c48): where a wallet upgraded 12-10 to 12-12 is
+    address verifierMid;
+    address leanKeyMid;
+    address bothMid;
+    bytes keyInitMid;
+    bytes bothInitMid;
     ISafe safe;
     address bob = makeAddr("bob");
 
@@ -97,17 +104,28 @@ contract PQUpgradeTest is SafeBase {
         _put(keyInit);
         _put(bothInit);
         // the newest build: worked out here, put out only by the tests that move to it
-        verifier1 = _at(LeanSphincsCode1.CODE);
+        verifier1 = _at(LeanSphincsCode2.CODE);
         keyInit1 = abi.encodePacked(LeanKeyCode.CODE, abi.encode(seed, root, verifier1));
         leanKey1 = _at(keyInit1);
         bothInit1 = abi.encodePacked(BothSignerCode.CODE, abi.encode(passkeySigner, leanKey1));
         both1 = _at(bothInit1);
+        verifierMid = _at(LeanSphincsCode1.CODE);
+        keyInitMid = abi.encodePacked(LeanKeyCode.CODE, abi.encode(seed, root, verifierMid));
+        leanKeyMid = _at(keyInitMid);
+        bothInitMid = abi.encodePacked(BothSignerCode.CODE, abi.encode(passkeySigner, leanKeyMid));
+        bothMid = _at(bothInitMid);
     }
 
     function _putNewest() internal {
-        _put(LeanSphincsCode1.CODE);
+        _put(LeanSphincsCode2.CODE);
         _put(keyInit1);
         _put(bothInit1);
+    }
+
+    function _putMid() internal {
+        _put(LeanSphincsCode1.CODE);
+        _put(keyInitMid);
+        _put(bothInitMid);
     }
 
     /// The wallet's own upgrade transaction: swap the owner, then check the new owner's signature over the proof.
@@ -197,15 +215,18 @@ contract PQUpgradeTest is SafeBase {
         assertTrue(safe.isOwner(both));
     }
 
-    /// The newest build is ethereum/lean-sphincs's at 1758c48, and the app works out the same code and addresses.
+    /// The newest build is ethereum/lean-sphincs's at 28e21de, and the app works out the same code and addresses.
+    /// The one before it is still what it was: wallets on it keep signing there.
     function test_the_newest_verifier_is_their_build_and_the_apps() public {
-        // a code's hash, not a key: what forge build gives in their repo at 1758c48 (solc 0.8.39)
-        assertEq(keccak256(LeanSphincsCode1.CODE), bytes32(abi.encodePacked(bytes16(0x19110b7acd1169636dc2102903f46a1f), bytes16(0xc8f9d0664323e01649dd6d7aa29b5d90))), "their build");
-        assertEq(verifier1, 0x141120F50842B1334d7237d300cc5Dd003eA28cD, "the newest verifier's address");
-        assertTrue(verifier1 != _at(LeanSphincsCode.CODE));
+        // codes' hashes, not keys: what forge build gives in their repo at 28e21de and at 1758c48 (solc 0.8.39)
+        assertEq(keccak256(LeanSphincsCode2.CODE), bytes32(abi.encodePacked(bytes16(0x44c752c467b1a84552799ee72be9ddc9), bytes16(0x6fe7863064362ee5c1e10bf84f070a25))), "their build");
+        assertEq(verifier1, 0x6B7E6C45BB2236fA469658c2bFF980841BE4a5Ec, "the newest verifier's address");
+        assertEq(keccak256(LeanSphincsCode1.CODE), bytes32(abi.encodePacked(bytes16(0x19110b7acd1169636dc2102903f46a1f), bytes16(0xc8f9d0664323e01649dd6d7aa29b5d90))), "their second build");
+        assertEq(verifierMid, 0x141120F50842B1334d7237d300cc5Dd003eA28cD, "the second verifier's address");
+        assertTrue(verifier1 != _at(LeanSphincsCode.CODE) && verifier1 != verifierMid);
         (bytes memory code, uint256 n) = abi.decode(_ffi("codes1", "", ""), (bytes, uint256));
-        assertEq(keccak256(code), keccak256(LeanSphincsCode1.CODE), "the app's newest code");
-        assertEq(n, 1, "the app's newest build is another one: add it here");
+        assertEq(keccak256(code), keccak256(LeanSphincsCode2.CODE), "the app's newest code");
+        assertEq(n, 2, "the app's newest build is another one: add it here");
         string[] memory s = new string[](6);
         s[0] = "../../web/node_modules/.bin/tsx";
         s[1] = "../../web/tools/pq-lean.mts";
@@ -266,6 +287,60 @@ contract PQUpgradeTest is SafeBase {
         _refused(s, _encodeSigs(_one(_bothSig(PRF, h)))); // the first build's signer
         assertTrue(_exec(safe, s, _encodeSigs(_one(_bothSigOf(both1, PRF, h)))));
         assertEq(IERC20(USDC).balanceOf(bob), 1e6);
+    }
+
+    /// The update from the build between (the second): what a wallet upgraded 12-10 to 12-12 does. Same address,
+    /// same money, same two keys; the second build's signer no longer signs for it.
+    function test_the_update_moves_a_wallet_on_the_second_build_to_the_newest() public {
+        _putMid();
+        bytes memory data = _proofData();
+        SafeTx memory t = _swap(passkeySigner, bothMid, _encodeSigs(_one(_bothSigOf(bothMid, PRF, keccak256(data)))), data);
+        assertTrue(_exec(safe, t, _encodeSigs(_one(_passkeySig(k, _hash(safe, t))))));
+        assertTrue(safe.isOwner(bothMid));
+        // it sends on the second build until it takes the update
+        SafeTx memory s = _send(1e6);
+        assertTrue(_exec(safe, s, _encodeSigs(_one(_bothSigOf(bothMid, PRF, _hash(safe, s))))));
+
+        _putNewest();
+        data = _proofData();
+        t = _swap(bothMid, both1, _encodeSigs(_one(_bothSigOf(both1, PRF, keccak256(data)))), data);
+        bytes memory sigs = _encodeSigs(_one(_bothSigOf(bothMid, PRF, _hash(safe, t))));
+        uint256 g = gasleft();
+        assertTrue(_exec(safe, t, sigs));
+        emit log_named_uint("the update from the second build, gas (the wallet's own transaction)", g - gasleft());
+        assertEq(address(safe), _predict(passkeySigner), "the same address");
+        assertEq(IERC20(USDC).balanceOf(address(safe)), 99e6, "the same money");
+        assertEq(safe.getOwners().length, 1);
+        assertTrue(safe.isOwner(both1));
+        assertFalse(safe.isOwner(bothMid));
+        assertEq(safe.getThreshold(), 1);
+        assertEq(IBothSigner(both1).curve(), passkeySigner);
+        assertEq(ILeanKeyV(leanKey1).verifier(), verifier1);
+
+        s = _send(1e6);
+        bytes32 h = _hash(safe, s);
+        _refused(s, _encodeSigs(_one(_passkeySig(k, h))));
+        _refused(s, _encodeSigs(_one(_bothSigOf(bothMid, PRF, h)))); // the second build's signer
+        assertTrue(_exec(safe, s, _encodeSigs(_one(_bothSigOf(both1, PRF, h)))));
+        assertEq(IERC20(USDC).balanceOf(bob), 2e6);
+    }
+
+    /// The same signature is good on every build: the scheme didn't change, only how soon a bad one is refused.
+    function test_one_signature_is_good_on_every_build() public {
+        _putMid();
+        _putNewest();
+        bytes32 h = keccak256("one message");
+        (bytes18 seed, bytes18 root) = abi.decode(_ffi("pub", abi.encodePacked(PRF), ""), (bytes18, bytes18));
+        bytes memory sig = _ffi("sign", abi.encodePacked(PRF), abi.encodePacked(h));
+        address[3] memory vs = [_at(LeanSphincsCode.CODE), verifierMid, verifier1];
+        for (uint256 i = 0; i < 3; i++) {
+            (bool ok, bytes memory r) = vs[i].staticcall(abi.encodeWithSelector(0xf2fd7e98, bytes32(seed), bytes32(root), h, bytes32(0), sig));
+            assertTrue(ok && abi.decode(r, (bool)), "a good signature refused");
+            sig[100] = bytes1(uint8(sig[100]) ^ 1);
+            (ok, r) = vs[i].staticcall(abi.encodeWithSelector(0xf2fd7e98, bytes32(seed), bytes32(root), h, bytes32(0), sig));
+            assertTrue(ok && !abi.decode(r, (bool)), "a changed signature taken");
+            sig[100] = bytes1(uint8(sig[100]) ^ 1);
+        }
     }
 
     /// No lock-out on an update either: a new owner that can't sign fails it, and the first build's signer stays.

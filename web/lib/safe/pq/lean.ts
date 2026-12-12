@@ -1,6 +1,6 @@
 import { type Address, type Hex, concat, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, pad, toHex } from "viem";
 import { type Call, deploySignerCall, signerAddress } from "../core";
-import { BOTH_CODE, ENSURE_CODE, KEY_CODE, LEAN_CODE_0, LEAN_CODE_1 } from "./codes";
+import { BOTH_CODE, ENSURE_CODE, KEY_CODE, LEAN_CODE_0, LEAN_CODE_1, LEAN_CODE_2 } from "./codes";
 
 /**
  * EXPERIMENTAL, UNAUDITED: the post-quantum signer of an Instant Wallet (docs/PQ.md). Pure code, no browser APIs, no
@@ -24,7 +24,7 @@ export type PQKey = { seed: Hex; root: Hex; v?: number };
 
 /** Every build of ethereum/lean-sphincs's verifier a wallet may be on, oldest first (codes.ts). A new one goes at
  * the end: wallets on an older one are offered the move, and keep signing where they are until they take it. */
-export const LEAN_CODES: Hex[] = [LEAN_CODE_0, LEAN_CODE_1];
+export const LEAN_CODES: Hex[] = [LEAN_CODE_0, LEAN_CODE_1, LEAN_CODE_2];
 /** The build a new upgrade uses. */
 export const LATEST = LEAN_CODES.length - 1;
 export const verOf = (pq: Pick<PQKey, "v">): number => pq.v ?? 0;
@@ -45,7 +45,7 @@ export const pqKeyOf = (v: any): PQKey | undefined =>
     : undefined;
 
 /** A build's verifier: one for every wallet, at the same address on every network. The first is 0xE8Af3366…51c5
- * (wedgie-pq put it on Ethereum and Base), the second 0x141120F5…28cD. */
+ * (wedgie-pq put it on Ethereum and Base), the second 0x141120F5…28cD, the third 0x6B7E6C45…a5Ec. */
 export const leanVerifier = (v: number): Address => getContractAddress({ opcode: "CREATE2", from: DEPLOYER, salt: SALT, bytecode: LEAN_CODES[v] });
 export const LEAN_VERIFIER: Address = leanVerifier(LATEST);
 // LeanKey(bytes18 P, bytes18 root, address verifier): a bytes18 sits at the top of its word

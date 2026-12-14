@@ -125,7 +125,7 @@ Words:
 - A fee reads the same everywhere: the coin, then dollars: "Fee 0.03 USDC ($0.03)" (`<Fee>`, `<FeeOf>` in bits.tsx). A fee of $5 or more is big and yellow: "⚠ 0.006 ETH ($21.40) · big fee" (12-12). It is only said: no send is ever refused for needing a lot of gas, by the app or the relay, when the wallet pays for it.
 - A signer is shown the same in Settings and on a tx's page: the name you gave it, else what it is (Wedgie, Browser wallet).
 - A working button says what `stageLabel` says: Getting the fee…, Signing…, Executing….
-- Dollars are cents ($0.25), four places only under a cent.
+- Dollars are cents ($0.25), four places only under a cent. A coin worth far less still shows a price (12-14): from four zeros after the point, the zeros are counted in a small low number, then three digits: $0.0₅294 is $0.00000294. `usd()`, `tools/usd-check.mts`.
 - A warning or a hint is one short line. No new buttons under it (11-20): the app does the obvious thing by itself, and
   where there is something to look at, the words are the link. An address that fails its checksum is used anyway, with
   "Checksum failed. Double-check this address." under the box.

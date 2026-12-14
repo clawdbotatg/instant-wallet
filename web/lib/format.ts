@@ -1,7 +1,19 @@
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+/**
+ * Dollars, the same everywhere: cents ($0.25), four places under a cent ($0.0012). A coin worth far less than that
+ * still has a price (Austin 12-14: CLAWD's chart said $0.00): from four zeros after the point they are counted in a
+ * small low number, then three digits: $0.0₅294 is $0.00000294.
+ */
 export function usd(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  if (v > 0 && v < 0.00095) {
+    const [m, e] = v.toExponential(2).split("e-"); // "2.94e-6": rounded to three digits first, so 9.999e-5 is 1.00e-4
+    const zeros = Number(e) - 1;
+    const digits = m.replace(".", "").replace(/0+$/, "");
+    if (zeros < 3) return v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+    return zeros < 4 ? `$0.${"0".repeat(zeros)}${digits}` : `$0.0${[...String(zeros)].map(d => "₀₁₂₃₄₅₆₇₈₉"[Number(d)]).join("")}${digits}`;
+  }
   return v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: v < 0.01 && v > 0 ? 4 : 2 });
 }
 

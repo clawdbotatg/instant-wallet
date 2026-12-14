@@ -110,7 +110,7 @@ The sheet's test: block our domains, make the RPC and relay refuse your address,
 ## 3. Privacy
 
 The sheet's Must is "privacy possible", not "on by default". Test: record every request the wallet makes with a
-fake portfolio and see who learns what. **We have the rig for this: `~/ef/crops-lab`. Run it first** and replace
+fake portfolio and see who learns what. **We have the rig for this: CROPS Lab (github.com/austintgriffith/crops-lab). Run it first** and replace
 the guesses below with what it finds.
 
 ### Origin: who's asking (level 5)
@@ -168,7 +168,7 @@ the guesses below with what it finds.
     never the high-CROPS one. The wedgie is.
   - No proof to the wallet that a key really lives in hardware (attestation). **check** what the Trust M can give.
   - The wedgie won't sign typed data (permits), so those fall back to keys that can't show them.
-  - Open question on undisclosed Trust M flaws (`~/ef/hardware-wallet-signing.md`). Get the answer before
+  - Open question on undisclosed Trust M flaws. Get the answer before
     calling it secure.
 - **How:** say plainly in Keys which key is which. Read the Trust M's Infineon certificate at pairing and show
   "hardware key: yes". Typed-data descriptors for the wedgie (clear-descriptors). Nice: show the ERC-8213 hash on
@@ -216,7 +216,7 @@ the guesses below with what it finds.
 - **Should:** you can put a rule on any tx ("no more than X leaves", "no new approvals") and it fails if broken.
   The rule can never block Exit.
 - **How:** wider Roles rules first (swaps, LP: `docs/CUSTODY.md`, `docs/SWAP.md`). For big moves: a last step in
-  the batch that checks balances after, using someone else's audited checker (ask Philip and Rahul: transaction
+  the batch that checks balances after, using someone else's audited checker (transaction
   assertions, Phylax). No contract of ours.
 
 ---
@@ -254,9 +254,3 @@ the guesses below with what it finds.
 
 The exit drill is the level-6 test: block instantwallet.io, wedgie.dev and Alchemy, then read, send everything,
 revoke, rotate and recover. Pass = mountain man.
-
-## Who else at EF
-
-Hester called this the same project as the Mountain Man kit. Before building: Tim Clancy (User Layer, the kit),
-the Kohaku team (privacy), Philip and Rahul (transaction assertions, WEBCAT), the sheet's authors. No yes / no /
-adapt proposal exists yet.

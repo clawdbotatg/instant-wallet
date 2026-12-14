@@ -282,7 +282,7 @@ Suggested first: 1, 3, 5, 12, 20.
 
 ## Who sees what (from the lab, 2026-11-12)
 
-Unlike the rest of this list, these were seen on the live site: CROPS Lab (`~/ef/crops-lab`) ran instantwallet.io in
+Unlike the rest of this list, these were seen on the live site: CROPS Lab ran instantwallet.io in
 a clean macOS VM with a virtual passkey and recorded every request. Runs: `20261111-123340-home-instant` (idle),
 `20261111-185710-send-eth-instant`, `20261111-191032-swap-instant`, `20261112-093301-send-token-instant` (all real,
 Ethereum). Maps: ethereumtransitauthority.com `#/iw`, `#/iws`, `#/iwt`. Desktop Chromium at phone size; the phone

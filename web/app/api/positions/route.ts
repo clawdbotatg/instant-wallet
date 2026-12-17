@@ -84,7 +84,14 @@ export async function GET(req: NextRequest) {
   const byOwn = (x: Position, y: Position) => y.usd - x.usd;
   // the networks Zerion is asked for: ours, less the ones your own service read
   const rest = CHAINS.filter(c => ZERION[c.id] && !own?.ids.includes(c.id));
-  if (!key || !rest.length) return own ? done([...own.positions].sort(byOwn)) : NextResponse.json({ positions: [] });
+  if (!key || !rest.length) {
+    if (own) return done([...own.positions].sort(byOwn));
+    // your own service reads these networks and hasn't answered yet (a wallet's first read searches its history,
+    // and carries on after we stop waiting): an error, so the wallet asks again in 15 s. An empty list would say
+    // "no positions" and stay on screen.
+    if ((await positionsChains()).length) return NextResponse.json({ error: "Still reading your positions" }, { status: 503 });
+    return NextResponse.json({ positions: [] });
+  }
   // every call past here is a paid Zerion call: one IP gets 120 an hour, then the last answer we have
   if (await tooMany(req, "positions", 120, 3600)) return hit ? NextResponse.json({ positions: hit.v }) : NextResponse.json({ error: "Too many reads. Try again later." }, { status: 429 });
   const byZerion = new Map(rest.map(c => [ZERION[c.id], c.id]));

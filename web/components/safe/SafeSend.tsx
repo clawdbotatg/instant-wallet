@@ -99,6 +99,9 @@ export function SafeSend({
   // the fee: in the token being sent when it's USDC or ETH, else USDC if there's enough, else ETH
   const sendingUsdc = !!asset && asset.asset.toLowerCase() === usdcAddr?.toLowerCase();
   const sendingEth = asset?.asset === zeroAddress;
+  // the limit is kept in the coin, so its dollar value moves with the price: say so before Review (Austin 12-11: the
+  // same dollars fit one day and needed 2 signatures the next). The fee can still tip a send at the very edge over.
+  const overLimit = !!st?.budget && st.threshold > 1 && base !== null && (sendingEth ? base > st.budget.eth : sendingUsdc ? base > st.budget.usdc : false);
   const feeOf = (q: typeof quote, amount: bigint): FeeToken =>
     pickFee(q, sendingEth ? "eth" : sendingUsdc ? "usdc" : null, { usdc: BigInt(usdcHeld?.balance ?? "0"), eth: BigInt(ethHeld?.balance ?? "0") }, amount);
   const sameAs = (t: FeeToken) => (t === "usdc" && sendingUsdc) || (t === "eth" && sendingEth); // the fee is in the coin being sent
@@ -421,11 +424,12 @@ export function SafeSend({
                 startCoin={asCoin}
                 right={
                   st?.budget && (sendingUsdc || sendingEth)
-                    ? `${sendingUsdc ? `${fmtAmount(formatUnits(st.budget.usdc, 6))} USDC` : price ? usd(Number(formatUnits(st.budget.eth, 18)) * price) : `${fmtAmount(formatUnits(st.budget.eth, 18))} ${nativeSymbol(chainId)}`} left today`
+                    ? `Daily limit left: ${sendingUsdc ? `${fmtAmount(formatUnits(st.budget.usdc, 6))} USDC` : price ? usd(Number(formatUnits(st.budget.eth, 18)) * price) : `${fmtAmount(formatUnits(st.budget.eth, 18))} ${nativeSymbol(chainId)}`}`
                     : <>You have <Proven a={asset}>{b => (b.usd ? usd(b.usd) : `${fmtAmount(b.formatted)} ${b.symbol}`)}</Proven></>
                 }
               />
               {tooMuch && <span className="err">More than you have</span>}
+              {overLimit && !tooMuch && <span className="warn-note">Over the daily limit. Needs {st!.threshold} signatures.</span>}
             </div>
           )}
           {error && <ErrorLine text={error} />}

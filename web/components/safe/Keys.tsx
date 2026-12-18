@@ -563,7 +563,7 @@ export function Keys({
 
   return (
     <div className="stack">
-      <h2>{ours ? "Instant Wallet is a Safe multisig" : "Safe multisig"}</h2>
+      <h2>{account.bl ? "Instant Wallet on Bootloader" : ours ? "Instant Wallet is a Safe multisig" : "Safe multisig"}</h2>
       <ChainSelect value={chainId} onChange={setChainId} />
       {st && (
         <Summary
@@ -640,7 +640,7 @@ export function Keys({
             </div>
           ))}
           {wedgieOpen && st.hasWedgie && <WedgiePanel account={account} states={states} onStatus={setWedgieLook} />}
-          {!can ? null : !keysEdit ? (
+          {!can || account.bl ? null : !keysEdit ? (
             <button className="btn btn-sm" onClick={() => setKeysEdit(true)}>
               Edit signers
             </button>
@@ -799,7 +799,7 @@ export function Keys({
       )}
 
       {!st && <p className="fine">Loading…</p>}
-      {!can ? null : !canPay ? (
+      {!can || account.bl ? null : !canPay ? (
         <div className="card stack" style={{ gap: 8 }}>
           <p className="fine">No gas on <Net chainId={chainId} /> for changes.</p>
           {assets.some(a => a.chainId !== chainId && (a.usd ?? 0) >= 0.5) ? (
@@ -816,7 +816,7 @@ export function Keys({
 
 
 
-      {(ours || hasRecovery) && <div className="card stack" style={{ gap: 10 }}>
+      {(ours || hasRecovery) && !account.bl && <div className="card stack" style={{ gap: 10 }}>
         {st?.recoveries
           .filter(r => r.guardians?.length)
           .map(r => (

@@ -11,7 +11,8 @@ const FINGERPRINTS = [
 export function GET() {
   return Response.json([
     {
-      relation: ["delegate_permission/common.handle_all_urls"],
+      // use_as_origin: the app may message the page through the browser's channel (the wedgie bridge, Android)
+      relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.use_as_origin"],
       target: { namespace: "android_app", package_name: PACKAGE, sha256_cert_fingerprints: FINGERPRINTS },
     },
   ]);

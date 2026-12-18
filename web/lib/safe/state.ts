@@ -4,6 +4,10 @@ import { CHAINS, codeOnce, publicClient } from "../chains";
 import { DAO, KEY_ETH, KEY_FEE_USDC, KEY_USDC, MULTICALL3, RECOVERY_14D, RECOVERY_60D, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES } from "./config";
 import { abi, rolesAddress, safeAddress, signerAddress } from "./core";
 import { VERIFIERS_SLOT2 } from "./config";
+import { BL, blAbi, blAddress, passkeySigner } from "../bl/core";
+
+/** New wallets here are Bootloader wallets (lib/bl/core.ts), not Safes. A wallet keeps what it was made as. */
+export const BOOTLOADER = process.env.NEXT_PUBLIC_BOOTLOADER === "1";
 
 /** This device's wallet: the burner passkey, and what it learned about the other keys. Stored in localStorage. */
 export type SafeAccount = {
@@ -18,6 +22,7 @@ export type SafeAccount = {
   recovered?: boolean; // a new phone taking over an existing wallet: `address` is that wallet, not this key's own
   watch?: boolean; // a Safe opened by its address (/0x…, /name.eth), not this browser's own wallet: never saved
   me?: Address; // the signer a browser wallet here holds (found connected, or after Connect)
+  bl?: boolean; // a Bootloader wallet (lib/bl/core.ts): the passkey alone, no Safe
 };
 
 /** credentialId of an account with no passkey here: a Safe opened by its address. */
@@ -28,8 +33,9 @@ export const watchAccount = (address: Address): SafeAccount => ({ credentialId: 
 /** A Safe opened by its address that one of this browser's passkeys is a signer on: that passkey signs for it. */
 export const watchWith = (k: SafeAccount, address: Address): SafeAccount => ({ ...accountFor(k.credentialId, k.qx, k.qy, address), wedgie: k.wedgie, watch: true });
 
-export function accountFor(credentialId: string, qx: Hex, qy: Hex, recovering?: Address): SafeAccount {
+export function accountFor(credentialId: string, qx: Hex, qy: Hex, recovering?: Address, bl = BOOTLOADER && !recovering): SafeAccount {
   const burnerSigner = signerAddress(qx, qy);
+  if (bl) return { credentialId, qx, qy, burnerSigner, address: blAddress([passkeySigner(qx, qy)]), bl: true };
   if (recovering) return { credentialId, qx, qy, burnerSigner, address: getAddress(recovering), recovered: true };
   return { credentialId, qx, qy, burnerSigner, address: safeAddress(burnerSigner) };
 }
@@ -78,7 +84,7 @@ export function loadAccount(): SafeAccount | null {
     if (!v) return null;
     const a = JSON.parse(v) as SafeAccount;
     // addresses are recomputed, never trusted from storage (except a recovered wallet's, which no key derives)
-    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined) };
+    return { ...a, ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, !!a.bl) };
   } catch {
     return null;
   }
@@ -100,7 +106,7 @@ export function knownAccounts(): SafeAccount[] {
   try {
     list = (JSON.parse(localStorage.getItem(KNOWN) || "[]") as SafeAccount[]).map(a => ({
       ...a,
-      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined),
+      ...accountFor(a.credentialId, a.qx, a.qy, a.recovered ? a.address : undefined, !!a.bl),
     }));
   } catch {}
   const cur = loadAccount(); // the open wallet from before this list existed
@@ -212,6 +218,7 @@ export type ChainState = {
 };
 
 export async function readChain(chainId: number, a: SafeAccount): Promise<ChainState> {
+  if (a.bl) return readBl(chainId, a);
   const pc = publicClient(chainId);
   const safe = a.address;
   // a failed read throws (the caller keeps what it knew): guessing "not deployed" would show a live wallet as a new one
@@ -467,3 +474,47 @@ export function keyFromCode(code?: Hex): { x: Hex; y: Hex } | undefined {
 
 export const salt = (): Hex => keccak256(toBytes(`${Date.now()}-${Math.random()}`));
 export { zeroAddress };
+
+// ERC-1967's implementation slot: which contract the Bootloader proxy runs now
+const IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+
+/** A Bootloader wallet on one chain: one key (this passkey), no modules. `deployed` = InstantAccount is installed
+ * (a bare proxy still on Bootloader counts as not yet: the first send installs it). */
+async function readBl(chainId: number, a: SafeAccount): Promise<ChainState> {
+  const pc = publicClient(chainId);
+  const word = await pc.getStorageAt({ address: a.address, slot: IMPL_SLOT });
+  const impl = word && size(word) === 32 ? getAddress(`0x${word.slice(-40)}`) : zeroAddress;
+  const deployed = impl === getAddress(BL.instantAccount);
+  const nonce = deployed ? await pc.readContract({ address: a.address, abi: blAbi, functionName: "nonce" }) : 0n;
+  return {
+    chainId,
+    deployed,
+    owners: [a.burnerSigner],
+    threshold: 1,
+    nonce,
+    guardians: [],
+    recoveryModule: zeroAddress,
+    recoveryDays: 0,
+    recoveries: [],
+    stored: {},
+    has60: false,
+    modules: [],
+    strangers: [],
+    guard: null,
+    recovery: null,
+    roles: null,
+    staleBudget: false,
+    rolesMembers: null,
+    rolesDeployed: false,
+    budget: null,
+    hasHot: false,
+    hasWedgie: false,
+    wedgieSlots: [],
+    wedgieHomes: {},
+    wallets: [],
+    friends: [],
+    level: 1,
+    repeat: false,
+    allowances: false,
+  };
+}

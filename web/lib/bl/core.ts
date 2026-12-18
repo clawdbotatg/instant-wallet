@@ -18,6 +18,7 @@ import {
   stringToHex,
   zeroAddress,
 } from "viem";
+import { MULTICALL3 } from "../safe/config";
 import { hashMessage as hash7739Message, hashTypedData as hash7739TypedData } from "viem/experimental/erc7739";
 
 /**
@@ -141,6 +142,31 @@ export const installData = (initial: Signer[], signatures: Hex, nonce = 0n): Hex
     functionName: "createAndMigrateWithSig",
     args: [initial, nonce, installUpdates(), signatures],
   });
+
+/**
+ * The install always names Multicall3 as its route, and always goes through it: then one signature works both
+ * when the proxy doesn't exist yet (the factory passes Multicall3, its caller, as the route) and when someone
+ * else already deployed the bare proxy (anyone can: then Bootloader.execute, called by Multicall3).
+ */
+export const INSTALL_ROUTE: Address = MULTICALL3;
+
+/** Install on a proxy someone already deployed (still on Bootloader). Called from Multicall3. */
+export const installOnProxy = (signatures: Hex): Hex =>
+  encodeFunctionData({
+    abi: blAbi,
+    functionName: "execute",
+    args: [
+      BATCH_OPDATA_MODE,
+      encodeAbiParameters(
+        [callTuple, { type: "bytes" }],
+        [[], encodeAbiParameters([{ type: "address" }, { type: "bytes[]" }, { type: "bytes" }], [INSTALL_ROUTE, installUpdates(), signatures])],
+      ),
+    ],
+  });
+
+/** The install as one Multicall3 call: deploy-and-install, or install on the bare proxy. */
+export const installCall = (account: Address, initial: Signer[], signatures: Hex, proxyThere: boolean) =>
+  proxyThere ? { target: account, allowFailure: false, callData: installOnProxy(signatures) } : { target: BL.factory as Address, allowFailure: false, callData: installData(initial, signatures) };
 
 // ---------------------------------------------------------------- sends
 

@@ -232,7 +232,7 @@ function SafeRequest({
         }
         await answer(hash);
       } else {
-        const sig = await signForSite(account, st, signers, pending.hash, s => setStage(s), pending.raw, w);
+        const sig = await signForSite(account, st, signers, pending.hash, s => setStage(s), pending.raw, w, pending.json);
         await respond(pending.topic, pending.id, sig);
       }
       onDone();

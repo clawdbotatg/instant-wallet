@@ -28,6 +28,7 @@ import {
 } from "@/lib/safe/core";
 import { GAS_BUDGET, MAX_GAS, type SendKind, feePaid, rolesCalls, unpackMultiSend } from "@/lib/safe/fee";
 import { authCall, validAuth } from "@/lib/claim";
+import { BL, blAddress, executeData, installCall, passkeySigner } from "@/lib/bl/core";
 import { MAX_DATA, l1Fee, l1Owed } from "@/lib/safe/l1fee";
 import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor } from "@/lib/safe/relayCore";
 import { tooMany } from "@/lib/limit";
@@ -59,6 +60,8 @@ export const maxDuration = 60; // after the answer, waits for the receipt (Ether
  *   GET  /api/safe/relay?chainId=8453&kind=first      → a Quote (fee in USDC and in ETH)
  *        &extra=<gas>  a swap's own gas on top of the kind's (its route's estimate; the fee covers it)
  *   POST /api/safe/relay  { chainId, kind: "exec", safe, tx, signatures, burner?: { x, y } }  (deploys the Safe / signer if missing)
+ *   POST /api/safe/relay  { chainId, kind: "bl", safe, key: { x, y }, exec: { calls, nonce, deadline }, signature, install? }
+ *        a Bootloader wallet's send (lib/bl): installs InstantAccount first when `install` is there and it isn't yet
  *   POST /api/safe/relay  { chainId, kind: "roles", safe, call, signer, signature, salt }
  *   POST /api/safe/relay  { chainId, kind: "claim", auths: [toWallet, fee] }  a claim card's two USDC EIP-3009 transfers
  *   → { hash }  (the client waits for the receipt itself)
@@ -180,6 +183,45 @@ export async function POST(req: NextRequest) {
               : body.wedgie ? "exec-wedgie" : "exec";
       }
       if (dapp) swap = true; // from here `swap` only means "a revert may be honest": a site's price can move too
+    } else if (body.kind === "bl") {
+      const k = body.key;
+      const e = body.exec;
+      if (!k || !hex(k.x) || !hex(k.y) || k.x.length !== 66 || k.y.length !== 66) throw new Error("key?");
+      if (!e || !Array.isArray(e.calls) || !hex(body.signature)) throw new Error("exec?");
+      const initial = [passkeySigner(k.x, k.y)];
+      if (blAddress(initial) !== safe) throw new Error("that key doesn't make this address");
+      const inner = e.calls.map((c: any) => {
+        if (!isAddress(c?.to) || !hex(c.data)) throw new Error("call?");
+        return { to: getAddress(c.to), value: BigInt(c.value), data: c.data as Hex };
+      });
+      const exec = { calls: inner, nonce: BigInt(e.nonce), deadline: BigInt(e.deadline) };
+      const checked = await checkCalls(safe, inner, plain, true, chainId);
+      swap = checked.swap;
+      risky = checked.risky;
+      const dapp = checked.dapp;
+      paid = feePaid(inner, me, info.usdc);
+      sentKey = `tx:${chainId}:bl:${safe}:${exec.nonce}`;
+      const run = executeData(exec, body.signature);
+      // which code the proxy runs: none yet, still Bootloader, or InstantAccount. Nothing else is ours to send for
+      const [code, word] = await Promise.all([pc.getCode({ address: safe }), pc.getStorageAt({ address: safe, slot: "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc" })]);
+      const impl = word ? getAddress(`0x${word.slice(-40)}`) : null;
+      const there = !!code && code !== "0x";
+      if (there && impl === getAddress(BL.instantAccount)) {
+        to = safe;
+        data = run;
+        kind = swap ? "swap" : dapp ? "dapp" : "exec";
+      } else if (!there || impl === getAddress(BL.bootloader)) {
+        if (!hex(body.install)) throw new Error("this wallet isn't set up here yet: send its install signature");
+        to = MULTICALL3;
+        data = encodeFunctionData({
+          abi: abi.multicall3,
+          functionName: "aggregate3",
+          args: [[installCall(safe, initial, body.install, there), { target: safe, allowFailure: false, callData: run }]],
+        });
+        kind = swap ? "first-swap" : dapp ? "first-dapp" : "first";
+        fresh = true;
+      } else throw new RelayRefused("The relay only sends for an Instant Wallet.", 400);
+      if (dapp) swap = true;
     } else if (body.kind === "roles") {
       if (!hex(body.call) || !hex(body.signature) || !hex(body.salt) || !isAddress(body.signer)) throw new Error("role call?");
       const inner = rolesCalls(body.call, ROLE_BURNER);

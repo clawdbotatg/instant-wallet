@@ -26,6 +26,7 @@ import { type Waiting, openTx, readWaiting, shareTx, sigHex } from "./share";
 import { bio } from "@/lib/passkey";
 import { isLocal } from "../local";
 import { startSending } from "./sending";
+import { blSign, blSigned } from "../bl/send";
 
 /** Thrown by a send this device signed but that needs more signers: it's shared (lib/safe/share.ts) and its page opens. */
 export class Shared extends Error {
@@ -189,7 +190,7 @@ type OwnersOpts = {
   nonce?: bigint; // this number, not the next free one (Reject: takes a waiting tx's number so it can never run)
   onStage?: (s: Stage, hash?: Hash) => void;
 };
-export type Prepared = { opts: OwnersOpts; t: SafeTx; h: Hex; fee: Quote };
+export type Prepared = { opts: OwnersOpts; t: SafeTx; h: Hex; fee: Quote; bl?: { deadline: bigint } };
 
 /**
  * Everything before the first signature (quote, nonce, hash). Kept apart so the signing can start straight from a
@@ -200,10 +201,11 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
   const chainId = st.chainId;
   // a Safe opened by its address is only where it was deployed: we can't set one up that we didn't make
   if (a.watch && !st.deployed) throw new Error(`This wallet isn't on ${chainById(chainId)?.name ?? "this network"}.`);
-  const signerCode = signers.some(s => eq(s, a.burnerSigner)) ? await codeOnce(chainId, a.burnerSigner).catch(() => undefined) : "0x01";
+  const signerCode = a.bl ? "0x01" : signers.some(s => eq(s, a.burnerSigner)) ? await codeOnce(chainId, a.burnerSigner).catch(() => undefined) : "0x01";
   const fresh = !st.deployed || !signerCode || signerCode === "0x"; // the relay deploys the Safe and/or the burner's signer too
   const kind = ownersKind(fresh, feeWedgie(a, st, signers), opts);
-  if (!opts.self && !fresh && (await selfFirst(chainId))) opts = { ...opts, self: true };
+  if (!a.bl && !opts.self && !fresh && (await selfFirst(chainId))) opts = { ...opts, self: true };
+  if (opts.self && a.bl) throw new Error("This wallet sends through the relay.");
   if (opts.self) {
     // anyone can send a signed Safe transaction; the relay only adds deploying the wallet on a new network
     if (fresh) throw new Error("Execute one with the fee first on this network. That sets the wallet up there.");
@@ -218,6 +220,7 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
   // we don't have gas, show that clearly")
   if (h && h.usdc + (opts.lands?.usdc ?? 0n) < BigInt(q.feeUsdc) && h.eth + (opts.lands?.eth ?? 0n) < BigInt(q.feeEth)) throw new Error(noFeeText(chainId, q));
   const t: SafeTx = batch([...opts.calls, feeCall(q, opts.feeToken)], opts.nonce ?? (await freshNonce(chainId, a.address, st)));
+  if (a.bl) return blSigned({ opts, t, fee: q });
   return { opts, t, h: safeTxHash(chainId, a.address, t), fee: q };
 }
 
@@ -261,6 +264,7 @@ export async function requote(p: Prepared): Promise<Prepared> {
   const q = await getQuote(chainId, p.fee.kind, p.opts.swapGas ?? p.opts.dappGas);
   if (!feeMoved(p.fee, q)) return p;
   const t: SafeTx = batch([...p.opts.calls, feeCall(q, p.opts.feeToken)], p.t.nonce);
+  if (p.opts.account.bl) return blSigned({ opts: p.opts, t, fee: q });
   return { opts: p.opts, t, h: safeTxHash(chainId, p.opts.account.address, t), fee: q };
 }
 
@@ -273,7 +277,7 @@ export async function requote(p: Prepared): Promise<Prepared> {
  */
 export function keepUnsigned(p: Prepared): Waiting | null {
   const { account: a, state: st, signers } = p.opts;
-  if (p.opts.self || !st.deployed) return null;
+  if (p.opts.self || !st.deployed || a.bl) return null;
   const here = signers.filter(s => {
     const h = howSigns(a, st, s);
     return h === "faceid" || h === "wallet" || (h === "wedgie" && (!!p.opts.wedgie || wedgieSupported()));
@@ -293,6 +297,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
   const stage = p.opts.onStage ?? (() => {});
   // a fee quoted too long ago (a sheet left open): the relay would refuse it after you signed. Say so first.
   if (!p.opts.self && p.fee.until < Date.now()) throw new Error("The fee is out of date. Try again.");
+  if (a.bl) return blSign(p, post, () => used.set(`${chainId}:${a.address}`, t.nonce));
   const face = signers.some(s => howSigns(a, st, s) === "faceid");
   const wallets = signers.filter(s => howSigns(a, st, s) === "wallet");
   const slots = signers.filter(s => howSigns(a, st, s) === "wedgie");
@@ -458,6 +463,7 @@ export async function sendKind(
   o: { swapGas?: bigint; dappGas?: bigint } = {},
 ): Promise<SendKind> {
   if (path === "budget") return "roles";
+  if (a.bl) return ownersKind(!st.deployed, false, o);
   const code = signers.some(s => eq(s, a.burnerSigner)) ? await codeOnce(st.chainId, a.burnerSigner).catch(() => undefined) : "0x01";
   return ownersKind(!st.deployed || !code || code === "0x", feeWedgie(a, st, signers), o);
 }
@@ -472,6 +478,7 @@ const queued = new Map<string, bigint>();
 export const nonceUsed = (chainId: number, safe: Address, nonce: bigint) => void used.set(`${chainId}:${safe}`, nonce);
 export async function freshNonce(chainId: number, safe: Address, st: ChainState): Promise<bigint> {
   let n = st.nonce;
+  // (a Bootloader wallet's nonce() has the same selector)
   if (st.deployed) n = await publicClient(chainId).readContract({ address: safe, abi: abi.safe, functionName: "nonce" }).catch(() => st.nonce);
   const base = n;
   const waiting = st.deployed && st.threshold > 1 ? await readWaiting(chainId, safe, n).catch(() => null) : [];

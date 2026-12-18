@@ -7,6 +7,9 @@ import { type Signer, type Stage, howSigns } from "./send";
 import { passkeySign } from "./sign";
 import { type ChainState, type SafeAccount } from "./state";
 import { Wedgie, wedgieSupported } from "./wedgie";
+import { signDigest } from "../passkey";
+import { frame, installCall, messageHash, passkeySigner, typedHash, typedSignature } from "../bl/core";
+import { installSig } from "../bl/send";
 
 /**
  * The Safe wallet as a WalletConnect wallet (the connection itself is lib/walletconnect.ts, shared with v3):
@@ -45,8 +48,10 @@ export async function signForSite(
   onStage?: (s: Stage) => void,
   raw?: Hex,
   wedgie?: Wedgie | null,             // connected already, on the tap (the caller closes it)
+  typedJson?: string,                  // typed data's own JSON: a Bootloader wallet signs it nested (ERC-7739)
 ): Promise<Hex> {
   const chainId = st.chainId;
+  if (a.bl) return blSignForSite(a, st, raw, typedJson, onStage);
   const h = safeMessageHash(chainId, a.address, hash);
   const sigs: Sig[] = [];
   const face = signers.some(s => howSigns(a, st, s) === "faceid");
@@ -88,6 +93,34 @@ export async function signForSite(
     abi: abi.multicall3,
     functionName: "aggregate3",
     args: [pre.map(c => ({ target: c.to, allowFailure: true, callData: c.data }))],
+  });
+  return concat([
+    encodeAbiParameters([{ type: "address" }, { type: "bytes" }, { type: "bytes" }], [MULTICALL3, deploy, sig]),
+    "0x6492649264926492649264926492649264926492649264926492649264926492",
+  ]);
+}
+
+/**
+ * A Bootloader wallet's answer to a site (ERC-1271 through ERC-7739): Face ID over the message nested in the
+ * wallet's own domain, so one signature can't be replayed on another wallet of the same key. Not set up on this
+ * network yet: ERC-6492-wrapped with its install (a second Face ID, once), so a site can check it anyway.
+ */
+async function blSignForSite(a: SafeAccount, st: ChainState, raw: Hex | undefined, typedJson: string | undefined, onStage?: (s: Stage) => void): Promise<Hex> {
+  const chainId = st.chainId;
+  const typed = typedJson ? JSON.parse(typedJson) : null;
+  if (!typed && !raw) throw new Error("Can't sign this kind of message.");
+  const digest = typed ? typedHash(chainId, a.address, typed) : messageHash(chainId, a.address, { raw: raw! });
+  onStage?.("signing");
+  const { signature } = await signDigest(a.credentialId, digest);
+  const framed = frame([signature]);
+  const sig = typed ? typedSignature(typed, framed) : framed;
+  if (st.deployed) return sig;
+  const install = await installSig(chainId, a);
+  const code = await publicClient(chainId).getCode({ address: a.address }).catch(() => undefined);
+  const deploy = encodeFunctionData({
+    abi: abi.multicall3,
+    functionName: "aggregate3",
+    args: [[{ ...installCall(a.address, [passkeySigner(a.qx, a.qy)], install, !!code && code !== "0x"), allowFailure: true }]],
   });
   return concat([
     encodeAbiParameters([{ type: "address" }, { type: "bytes" }, { type: "bytes" }], [MULTICALL3, deploy, sig]),

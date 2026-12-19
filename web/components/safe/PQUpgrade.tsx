@@ -6,7 +6,7 @@ import { feeText } from "@/lib/format";
 import { chainById, nativeSymbol } from "@/lib/chains";
 import { bio } from "@/lib/passkey";
 import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners, signerLabel } from "@/lib/safe/send";
-import { UPGRADE_CHAINS, canUpdate, canUpgrade, outdated, partly, prepareUpgrade, upgraded } from "@/lib/safe/pq/upgrade";
+import { UPGRADE_CHAINS, canUpdate, canUpgrade, othersAlone, outdated, partly, prepareUpgrade, upgraded } from "@/lib/safe/pq/upgrade";
 import { type ChainState, type SafeAccount, hasPasskey } from "@/lib/safe/state";
 import type { Asset } from "@/lib/types";
 import { Net, TimedBar, Words, stageLabel } from "../bits";
@@ -128,7 +128,7 @@ export function PQUpgrade({ account, st, assets, onRefresh, onPoll, toast }: { a
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <p>
-            {isOn && partly(st) ? <>Post-quantum: <b>Partly</b>. Your other signers still sign alone.</>
+            {isOn && partly(st) ? <>Post-quantum: <b>Partly</b>. {othersAlone(st!) ? "Your other signers still sign alone." : "Allowances are on: a wallet you gave one takes it with a normal key."}</>
               : isOn ? <>Post-quantum: <b>On</b></>
               : update ? <>Post-quantum: <b>On</b>. A newer check is out.</>
               : old ? `A newer check is out. ${NOT_YET}`

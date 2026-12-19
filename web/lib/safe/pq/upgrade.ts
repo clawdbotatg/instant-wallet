@@ -37,8 +37,11 @@ export const canUpgrade = (a: SafeAccount, st: ChainState | undefined): boolean 
 /** Upgraded here: this passkey's both-keys signer is a signer. */
 export const upgraded = (st: ChainState | undefined) => !!st?.pq;
 /** Upgraded here, but another signer can still sign alone with a key that is not post-quantum: yellow, not green.
- * A post-quantum wedgie as the other signer is post-quantum too (state.ts pqWedgies): green. */
-export const partly = (st: ChainState | undefined) => !!st?.pq && st.owners.length - 1 > Object.keys(st.pqWedgies).length;
+ * A post-quantum wedgie as the other signer is post-quantum too (state.ts pqWedgies): green. Allowances on: yellow too. */
+export const partly = (st: ChainState | undefined) => !!st?.pq && (othersAlone(st) || st.allowances);
+/** Another owner signs alone with a key that is not post-quantum. */
+export const othersAlone = (st: ChainState) => st.owners.length - 1 > Object.keys(st.pqWedgies).length;
+// allowances (repeat.ts): a wallet given one takes it with its own key, a normal one (a TLA-ts model check, 12-19)
 /** Upgraded here, on a build of the verifier that isn't the newest. */
 export const outdated = (st: ChainState | undefined) => !!st?.pq && verOf(st.pq) < LATEST;
 /** This wallet can move to the newest build on st's network now: the same wallets as canUpgrade. */

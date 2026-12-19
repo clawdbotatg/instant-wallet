@@ -146,6 +146,7 @@ one more owner swap.
 - **Networks not upgraded**, and networks the wallet isn't on yet: there its first owner is the passkey's signer,
   for good (the address is made from it). Someone who breaks the passkey's key could set the wallet up on such a
   network and take what arrives there.
+- **Allowances.** With the Allowance module on, a wallet given an allowance takes it with its own key, a normal one. The card says Partly (yellow).
 - **Recovery addresses.** Curve keys. A recovery puts a new phone's plain passkey signer back as the owner.
 - **Passkey sync** (iCloud, Google) may move the PRF secret with curve crypto. Not checked.
 - **A passkey with no PRF** can't make the key: the site says so.

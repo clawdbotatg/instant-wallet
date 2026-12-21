@@ -26,7 +26,8 @@ export const dynamic = "force-dynamic";
  *   POST   { chainId, safe, tx, sigs: [{ owner, signature }], origin? } → merged into the Safe's queue
  *   GET    ?chainId&safe                                                 → { txs } still ahead of the Safe's nonce
  *   DELETE { chainId, safe, hash, nonce, signature }                    → that one dropped, no transaction on chain;
- *          signature: any owner's EIP-712 DeleteRequest, the same one Safe's Transaction Service takes (this hour or the last):
+ *          signature: any owner's EIP-712 DeleteRequest, the same one Safe's Queue Service takes (this hour or the last), or
+ *          with the old service's name in it (what a wedgie signs):
  *          a wallet's 65 bytes, or a contract owner's (a wedgie) in Safe's v = 0 form, checked with its isValidSignature.
  *          Its hash goes on the Safe's dropped list (GET's `dropped`) so pages hide Safe's service's copy too, till
  *          the Safe's nonce passes it. It can still run: only another tx at its nonce stops it.
@@ -161,9 +162,11 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Safe's Transaction Service's delete message: one wallet signature removes a queued tx there and here. */
-const deleteRequest = (chainId: number, safe: Hex, hash: Hex, totp: bigint) => ({
-  domain: { name: "Safe Transaction Service", version: "1.0", chainId, verifyingContract: safe },
+/** Safe's delete message: one wallet signature removes a queued tx there and here. Its Queue Service has its own name in
+ * it; the old Transaction Service's is what a wedgie's app and our passkey sign (Safe takes neither's delete). */
+const NAMES = ["Safe Queue Service", "Safe Transaction Service"];
+const deleteRequest = (name: string, chainId: number, safe: Hex, hash: Hex, totp: bigint) => ({
+  domain: { name, version: "1.0", chainId, verifyingContract: safe },
   types: { DeleteRequest: [{ name: "safeTxHash", type: "bytes32" }, { name: "totp", type: "uint256" }] },
   primaryType: "DeleteRequest" as const,
   message: { safeTxHash: hash, totp },
@@ -182,18 +185,18 @@ export async function DELETE(req: NextRequest) {
     const pc = client(chainId);
     const sig = b.signature as Hex, contract = Number(BigInt(slice(sig, 64, 65))) === 0;
     let ok = false;
-    for (const totp of [now, now - 1n]) {
+    for (const [name, totp] of NAMES.flatMap(n => [[n, now], [n, now - 1n]] as const)) {
       if (contract) {         // a contract owner (a wedgie's signer): r = the owner, s = where its signature data starts
         const owner = getAddress(slice(sig, 12, 32)), at = Number(BigInt(slice(sig, 32, 64)));
         const len = Number(BigInt(slice(sig, at, at + 32))), data = slice(sig, at + 32, at + 32 + len);
-        const msg = hashTypedData(deleteRequest(chainId, safe, hash, totp));
+        const msg = hashTypedData(deleteRequest(name, chainId, safe, hash, totp));
         const [own, magic] = await Promise.all([
           pc.readContract({ address: safe, abi: safeAbi, functionName: "isOwner", args: [owner] }),
           pc.readContract({ address: owner, abi: safeAbi, functionName: "isValidSignature", args: [msg, data] }).catch(() => "0x"),
         ]);
         if (own && magic === "0x1626ba7e") { ok = true; break; }
       } else {
-        const who = await recoverTypedDataAddress({ ...deleteRequest(chainId, safe, hash, totp), signature: slice(sig, 0, 65) }).catch(() => null);
+        const who = await recoverTypedDataAddress({ ...deleteRequest(name, chainId, safe, hash, totp), signature: slice(sig, 0, 65) }).catch(() => null);
         if (who && (await pc.readContract({ address: safe, abi: safeAbi, functionName: "isOwner", args: [who] }))) { ok = true; break; }
       }
     }

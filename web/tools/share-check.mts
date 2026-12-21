@@ -7,8 +7,8 @@ import { abi, safeTxHash, type SafeTx } from "../lib/safe/core";
 
 const store = new Map<string, string>();
 (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-(globalThis as any).location = { origin: "https://instantwallet.io" };
-(globalThis as any).window = { dispatchEvent: () => true };
+(globalThis as any).location = { origin: "https://instantwallet.io", hostname: "instantwallet.io" };
+(globalThis as any).window = { dispatchEvent: () => true, location: (globalThis as any).location };
 let queue: any = { txs: [] };
 (globalThis as any).fetch = async (u: string) => ({ ok: true, json: async () => (String(u).startsWith("/api/safe/queue") ? queue : { results: [] }) });
 
@@ -85,6 +85,60 @@ ok(!/label:\s*pending\.dapp\.name/.test(sc), "a site's name for itself is never 
 for (const f of ["TxPage", "Waiting"]) {
   const src = readFileSync(new URL(`../components/safe/${f}.tsx`, import.meta.url), "utf8");
   ok(!/w\.label \?\? `Transaction #/.test(src) && /headline\(w\)/.test(src), `${f}: the headline comes from headline()`);
+}
+
+// ---- Safe's Queue Service (docs/SAFE-QUEUE.md): the calls, and what the page does with each answer
+{
+  const { shareTx } = share;
+  const { zeroAddress } = await import("viem");
+  const { readFileSync: rd } = await import("node:fs");
+  const PATHS = new RegExp(rd(new URL("../app/api/safe/svc/route.ts", import.meta.url), "utf8").match(/const PATH =\s+\/(.*)\/;/)![1]);
+  const sig = (n: number, len = 65): Hex => `0x${`a${n}`.repeat(len - 1)}1b`;
+  const A = friend, B = attacker, big = sig(3, 5646);
+  const t: SafeTx = { ...send, nonce: 9n };
+  const w = (sigs: any[]) => ({ chainId: CHAIN, safe, tx: t, hash: safeTxHash(CHAIN, safe, t), sigs });
+  let calls: { path: string; body?: any }[] = [], answer = (_: string, __: any): [number, any] => [201, {}];
+  const was = globalThis.fetch;
+  (globalThis as any).CustomEvent ??= class {};
+  (globalThis as any).fetch = async (u: string, init?: any) => {
+    if (!u.startsWith("/api/safe/svc")) return { ok: true, status: 200, json: async () => ({ txs: [] }) };
+    const path = decodeURIComponent(u.split("?u=")[1]), body = init?.body && JSON.parse(init.body);
+    calls.push({ path, body });
+    const [status, j] = answer(path, body);
+    return { ok: status < 300, status, json: async () => j };
+  };
+  const fresh = () => { store.clear(); calls = []; };
+  let r = await shareTx(w([{ owner: A, signature: sig(1) }, { owner: B, signature: sig(2) }]));
+  const b = calls[0]?.body;
+  ok(r.safe && calls.length === 1 && b.signatures.length === 2 && b.chainId === CHAIN && b.safe === safe && !("sender" in b), "Safe's queue: a new tx goes in one call with every signature");
+  fresh();
+  answer = (p, x) => (p.endsWith("/signatures") ? [x.signatures[0] === sig(1) ? 409 : 201, {}] : [409, {}]);
+  r = await shareTx(w([{ owner: A, signature: sig(1) }, { owner: B, signature: sig(2, 80) }]));
+  ok(r.safe && calls.length === 3 && calls.slice(1).every(c => c.body.signatures.length === 1), "Safe's queue: a tx it has gets the signatures one at a time, one it has already is fine");
+  fresh();
+  answer = () => [422, {}];
+  r = await shareTx(w([{ owner: A, signature: sig(1) }]));
+  ok(!r.safe && r.queue, "Safe's queue: a refused signature isn't called shared; our own queue still has it");
+  fresh();
+  answer = () => [201, {}];
+  r = await shareTx(w([{ owner: A, signature: big }]));
+  ok(!r.safe && r.queue && !calls.length, "Safe's queue: a post-quantum signature isn't sent there");
+  fresh();
+  r = await shareTx(w([{ owner: A, signature: big }, { owner: B, signature: sig(2) }]));
+  ok(r.safe && calls[0].body.signatures.length === 1, "Safe's queue: ... and doesn't stop the others");
+  const paths = calls.map(c => c.path);
+  fresh();
+  // a row as the service gives it: null for the zero address, numbers as strings
+  const z: SafeTx = { to: zeroAddress, value: 5n, data: "0x", operation: 0, nonce: 7n };
+  answer = () => [200, { results: [{ ...wire(z), to: null, gasToken: null, refundReceiver: null, data: null, safeTxHash: safeTxHash(CHAIN, safe, z), txHash: null, confirmations: [{ owner: A, signature: sig(1) }] }] }];
+  const list = await readWaiting(CHAIN, safe, 7n);
+  ok(list.length === 1 && list[0].inSafe === true && list[0].sigs.length === 1 && list[0].tx.to === zeroAddress, "Safe's queue: a waiting row reads, null as the zero address");
+  answer = () => [503, { detail: "down" }];
+  ok((await readWaiting(CHAIN, safe, 7n)).length === 0, "Safe's queue: down is no error, the other places still answer");
+  paths.push(...calls.map(c => c.path), `queue/api/v1/multisig-transactions/${safeTxHash(CHAIN, safe, z)}/signatures`, `base/api/v1/safes/${safe}/all-transactions/?executed=true&queued=false&limit=100`);
+  ok(paths.every(p => PATHS.test(p)), "Safe's queue: our server lets each of these paths through");
+  ok(["queue/api/v1/delegates", `base/api/v1/safes/${safe}/multisig-transactions/`, "queue/api/v1/multisig-transactions/../x", "queue/api/v1/safes/x/all-transactions/"].every(p => !PATHS.test(p)), "Safe's queue: ... and no other");
+  globalThis.fetch = was;
 }
 
 if (bad) {

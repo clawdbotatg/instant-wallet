@@ -91,13 +91,13 @@ async function fromLogs(chainId: number, owner: Address): Promise<Pair[]> {
 async function fromSafeTxs(chainId: number, owner: Address): Promise<Pair[]> {
   if (!SAFE_SVC[chainId]) throw new Unchecked();
   const out: Pair[] = [];
-  let path: string | null = `safes/${owner}/multisig-transactions/?executed=true&limit=100`;
+  let path: string | null = `safes/${owner}/all-transactions/?executed=true&queued=false&limit=100`;
   for (let page = 0; path && page < 3; page++) {
     const r = await fetch(`/api/safe/svc?u=${encodeURIComponent(`${SAFE_SVC[chainId].key}/api/v1/${path}`)}`);
     if (!r.ok) throw new Error("Safe's service didn't answer. Try again later.");
     const j: any = await r.json();
     for (const t of j.results ?? []) {
-      if (!t.data) continue;
+      if (!t.data || !t.to || t.operation == null) continue; // the Safe's own and a module's; not money that came in
       for (const c of callsOf({ to: getAddress(t.to), value: BigInt(t.value ?? 0), data: t.data, operation: Number(t.operation) as 0 | 1 })) {
         const sel = c.data.slice(0, 10).toLowerCase();
         try {

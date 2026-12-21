@@ -6,14 +6,14 @@ import { callsOf, describe } from "./describe";
 /**
  * A Safe transaction other signers can see and sign (docs/MULTI-SIGNER.md), kept the way wedgie.dev/safe keeps it:
  * in four places, merged by safeTxHash, so a slow or down service doesn't stop it.
- *   1. Safe's Transaction Service (through /api/safe/svc, our key). Safe{Wallet} sees it too.
+ *   1. Safe's Queue Service (docs/SAFE-QUEUE.md; through /api/safe/svc, our key). Safe{Wallet} sees it too.
  *   2. Instant Wallet's queue, /api/safe/queue (checks each signature on chain).
  *   3. This browser.
  *   4. The link: the tx and its signatures after the #, no server needed.
  * A signature anywhere counts only once the Safe says it's an owner's (checkNSignatures, one at a time).
  */
 
-/** Safe's Transaction Service and Safe{Wallet} names for our networks (none: our queue and the link only). */
+/** Safe's names (its services' and Safe{Wallet}'s) for our networks (none: our queue and the link only). */
 export const SAFE_SVC: Record<number, { key: string; app?: string }> = {
   8453: { key: "base" },
   1: { key: "eth" },
@@ -27,7 +27,7 @@ export const SAFE_SVC: Record<number, { key: string; app?: string }> = {
   146: { key: "sonic" },
 };
 
-/** This transaction in Safe{Wallet} (it has it once it's in Safe's Transaction Service). */
+/** This transaction in Safe{Wallet} (it has it once it's in Safe's Queue Service). */
 export function safeAppTxLink(chainId: number, safe: Address, hash: Hex): string | null {
   const c = SAFE_SVC[chainId];
   return c ? `https://app.safe.global/transactions/tx?safe=${c.app ?? c.key}:${safe}&id=multisig_${safe}_${hash}` : null;
@@ -52,7 +52,10 @@ export type Waiting = { chainId: number; safe: Address; tx: SafeTx; hash: Hex; s
 
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const within = <T,>(p: Promise<T>, ms = 8000) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
-const svc = (chainId: number, path: string) => `/api/safe/svc?u=${encodeURIComponent(`${SAFE_SVC[chainId].key}/api/v1/${path}`)}`;
+const svc = (path: string) => `/api/safe/svc?u=${encodeURIComponent(`queue/api/v1/multisig-transactions${path}`)}`;
+/** Safe's service takes a signature of up to this many bytes and says no to the whole call for a longer one: a
+ * post-quantum one goes by our own queue and the link only. */
+const SIG_MAX = 2048;
 const wire = (t: SafeTx) => ({
   to: t.to,
   value: t.value.toString(),
@@ -112,23 +115,17 @@ export async function shareTx(w: Waiting): Promise<{ safe: boolean; queue: boole
   if (!m.sigs.length) return { safe: false, queue: false };
   const toSafe = async () => {
     if (!SAFE_SVC[c]) throw new Error("not on Safe's service");
-    const had = await fetch(svc(c, `multisig-transactions/${h}/`)).then(r => (r.ok ? r.json() : null)).catch(() => null);
-    let rest = m.sigs.filter(s => !(had?.confirmations || []).some((x: any) => eq(x.owner, s.owner)));
-    if (!had && rest.length) {
-      const [first, ...more] = rest;
-      const r = await fetch(svc(c, `safes/${a}/multisig-transactions/`), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...wire(t), contractTransactionHash: h, sender: first.owner, signature: first.signature, origin: "Instant Wallet" }),
-      });
-      if (!r.ok) throw new Error(`Safe's service: ${r.status}`);
-      rest = more;
-    }
-    for (const s of rest) {
-      const r = await fetch(svc(c, `multisig-transactions/${h}/confirmations/`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ signature: s.signature }) });
-      // a signature Safe's service didn't take isn't shared: say so, don't show it as sent
-      if (!r.ok) throw new Error(`Safe's service: ${r.status}`);
-    }
+    const fits = m.sigs.filter(s => (s.signature.length - 2) / 2 <= SIG_MAX);
+    if (!fits.length) throw new Error("no signature Safe's service takes");
+    const post = async (path: string, body: object) => {
+      const r = await fetch(svc(path), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      // a signature Safe's service didn't take isn't shared: say so, don't show it as sent. 409: it has that already
+      if (!r.ok && r.status !== 409) throw new Error(`Safe's service: ${r.status}`);
+      return r.ok;
+    };
+    if (await post("", { ...wire(t), chainId: c, safe: a, signatures: fits.map(s => s.signature), originName: "Instant Wallet", originUrl: "https://instantwallet.io" })) return;
+    // it's there: the signatures one at a time (a call with one it already has takes none of them)
+    for (const s of fits) await post(`/${h}/signatures`, { signatures: [s.signature] });
   };
   const toQueue = async () => {
     const r = await fetch("/api/safe/queue", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chainId: c, safe: a, tx: wire(t), sigs: m.sigs, origin: "Instant Wallet" }) });
@@ -165,8 +162,8 @@ export async function readWaiting(c: number, a: Address, nonce: bigint, o: { svc
   };
   await Promise.allSettled([
     SAFE_SVC[c] && o.svc !== false
-      ? within(fetch(svc(c, `safes/${a}/multisig-transactions/?executed=false&nonce__gte=${nonce}&ordering=nonce&limit=20`)).then(r => r.json())).then(j =>
-          (j.results || []).forEach((t: any) => add(t, t.safeTxHash, t.confirmations || [], { inSafe: true })),
+      ? within(fetch(svc(`/queue?safes=${a}:${c}&nonceOrder=asc&limit=50`)).then(r => r.json())).then(j =>
+          (j.results || []).forEach((t: any) => add({ ...t, to: t.to ?? zeroAddress }, t.safeTxHash, t.confirmations || [], { inSafe: true })),
         )
       : null,
     within(fetch(`/api/safe/queue?chainId=${c}&safe=${a}`).then(r => r.json())).then(j => {
@@ -188,8 +185,8 @@ export async function readWaiting(c: number, a: Address, nonce: bigint, o: { svc
   return [...all.values()].sort((x, y) => Number(x.tx.nonce - y.tx.nonce));
 }
 
-/** What an owner signs to take a tx off the queue: Safe's Transaction Service's DeleteRequest (this hour's totp), the
- * one /api/safe/queue DELETE checks. */
+/** What an owner signs to take a tx off our queue: Safe's DeleteRequest (this hour's totp), as /api/safe/queue DELETE
+ * checks it and a wedgie signs it. Safe's own service takes no passkey's or wedgie's delete. */
 export const deleteHash = (w: Waiting) =>
   hashTypedData({
     domain: { name: "Safe Transaction Service", version: "1.0", chainId: w.chainId, verifyingContract: w.safe },

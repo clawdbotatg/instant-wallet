@@ -9,7 +9,7 @@ see, and sign.
 
 Four places, merged by safeTxHash. One working is enough.
 
-1. Safe's Transaction Service (through a proxy with our key, cached). Safe{Wallet} sees it too.
+1. Safe's Queue Service (`docs/SAFE-QUEUE.md`; through a proxy with our key, cached). Safe{Wallet} sees it too.
 2. Instant Wallet's queue, `/api/safe/queue` (already built; checks each signature on chain).
 3. This browser.
 4. The link: the tx and its signatures after the `#`. No server needed. Each signature is checked on chain
@@ -46,7 +46,7 @@ Home shows "Waiting for signatures" from the merged queue, under the balance, wi
 ## Built (10-28)
 
 - `web/lib/safe/share.ts`: the four places, `shareTx`, `readWaiting`, `checkSigs`, `txLink`.
-- `web/app/api/safe/svc/route.ts`: Safe's Transaction Service with `SAFE_API_KEY` (Vercel + `.env.local`).
+- `web/app/api/safe/svc/route.ts`: Safe's Queue Service and Transaction Service with `SAFE_API_KEY` (Vercel + `.env.local`).
 - `/tx/<chain>/<safe>#<code>` (`components/safe/TxPage.tsx`): what it does, who signed, Sign (Face ID / wedgie /
   browser wallet), Send (relay, or your own wallet), Copy link, Open in Safe{Wallet}.
 - Sending, when more than one signature is needed: no choices. Face ID signs, then the tx page opens; the wedgie

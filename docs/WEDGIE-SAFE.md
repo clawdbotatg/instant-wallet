@@ -101,13 +101,12 @@ Wanted:
 - Anything it can't read is red on the summary page itself, not only in the details.
 - Wait until Austin has used the clearer pages (wedgie-safe 319156a).
 
-## Safe's Transaction Service
+## Safe's Queue Service
 
-`https://api.safe.global/tx-service/base/api/v1/...` works from a browser: no API key, CORS open.
-It accepted from the passkey signer:
-- a **proposal** (`POST /safes/{safe}/multisig-transactions/`, `sender` = the signer address), and
-- **confirmations** (`POST /multisig-transactions/{hash}/confirmations/`), stored as `CONTRACT_SIGNATURE`.
-Addresses must be checksummed or it answers 422.
+`https://api.safe.global/queue/api/v1/multisig-transactions` (`docs/SAFE-QUEUE.md`). It takes from a passkey or a wedgie:
+- a **proposal** (`POST` with `safe`, `chainId`, the tx and `signatures`), and
+- **more signatures** (`POST /{hash}/signatures`), stored as `CONTRACT_SIGNATURE`, up to 2,048 bytes each.
+It takes no delete from them.
 
 ## Relay finding
 

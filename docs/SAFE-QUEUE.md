@@ -1,6 +1,6 @@
 # Plan: move shared transactions to the Safe Queue Service
 
-Not started. Written 2026-11-30.
+Checked 2026-12-21: the new service takes our signers. Code not moved yet. Written 2026-11-30.
 
 ## Why
 
@@ -50,20 +50,29 @@ Details:
 - Our own queue, `/api/safe/queue`.
 - `creation/` (`web/tools/deploy-dao.mts:27`).
 
-## Check first
+## Checked (2026-12-21)
 
-1. **A passkey or wedgie as first signer.** The first signature names the proposer: an owner, a delegate, or
-   an owner of an owner Safe. Our signers sign as contracts. Check that a contract signature from an owner is
-   taken as the first one. Try it on a test Safe before writing code.
-2. **The approvals scan.** `web/lib/safe/approvals.ts:94` lists executed transactions from
-   `safes/{owner}/multisig-transactions/?executed=true`. Safe says executed history stays on the old service,
-   but the guide also lists that path as moved. Find out if this call survives. If not, read
-   `all-transactions` or the new list.
-3. **Safe's service off.** Block `/api/safe/svc` and see that sharing still works through our own queue.
+`web/tools/safe-queue-check.mts`: a throwaway 2-of-2 Safe on Base (software keys in the passkey's and the wedgie's
+envelopes), every call on the real service. All passed.
+
+- **A passkey or a wedgie as first signer:** taken. So is one adding to the other, and both in one call.
+- **Copying:** one sent to the new service shows on the old one, and the other way.
+- **An unknown hash** is a 404. One it already has is a 409.
+- **A signature may be 2,048 bytes at most.** Ours are about 400. A post-quantum one (`pq` branch, 5,646 bytes and up)
+  is refused (422): those can be shared through our own queue and the link only.
+- **Delete:** a passkey or a wedgie can't ("Only EOA and ETH_SIGN signatures are supported"). We don't call it;
+  wedgie.dev does.
+
+Still to check:
+
+1. **The approvals scan.** `web/lib/safe/approvals.ts` lists executed transactions from
+   `safes/{owner}/multisig-transactions/?executed=true`. The guide lists that path as moved, and says executed history
+   stays on the old service. `all-transactions` stays and has the calldata: read that instead.
+2. **Safe's service off.** Block `/api/safe/svc` and see that sharing still works through our own queue.
 
 ## Steps
 
-1. Do the three checks above on a test Safe with `curl` and our key.
+1. Do the two checks left above.
 2. `web/app/api/safe/svc/route.ts`: allow the queue paths.
 3. `web/lib/safe/share.ts`: the four calls in the table, and read the new answer shape.
 4. `web/tools/share-check.mts`: move it too, then run it.

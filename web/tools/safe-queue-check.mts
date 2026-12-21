@@ -3,6 +3,9 @@
 // the real service. Real money: a deploy's gas on Base, under a cent. The Safe never holds anything; its waiting
 // transactions send 0 ETH to itself and can't be removed (the last check says why).
 //   RPC=<base rpc> FUNDER_KEY=0x… SAFE_API_KEY=… npx tsx tools/safe-queue-check.mts
+// With IW=http://localhost:3177 (a running copy of the wallet) it goes through the app's own code and server instead
+// (lib/safe/share.ts, /api/safe/svc, /api/safe/queue): share, sign, run on chain; again with Safe's service blocked; and
+// taking one off the queue.
 import { createHash } from "node:crypto";
 import { p256 } from "@noble/curves/nist.js";
 import { type Address, type Hex, createPublicClient, createWalletClient, encodeFunctionData, hashTypedData, http, zeroAddress } from "viem";
@@ -46,6 +49,59 @@ const dh = await wc.writeContract({ address: MULTICALL3, abi: abi.multicall3, fu
 const rc = await pc.waitForTransactionReceipt({ hash: dh });
 console.log("safe", safe, "deploy", rc.status, dh, "\npasskey", passkey.signer, "\nwedgie ", wedgie.signer);
 if (rc.status !== "success") process.exit(1);
+
+if (process.env.IW) {
+  const store = new Map<string, string>();
+  const g = globalThis as any;
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  g.location = { origin: "https://instantwallet.io", hostname: "instantwallet.io" };
+  g.window = { dispatchEvent: () => true, location: g.location };
+  const real = globalThis.fetch;
+  let blocked = false;
+  g.fetch = (u: any, o?: any) => {
+    if (typeof u !== "string" || !u.startsWith("/")) return real(u, o);
+    return blocked && u.startsWith("/api/safe/svc") ? Promise.reject(new Error("blocked")) : real(process.env.IW + u, o);
+  };
+  const { allSignatures, deleteHash, dropTx, readWaiting, shareTx, sigOf } = await import("../lib/safe/share");
+  let bad = 0;
+  const say = (ok: boolean, what: string) => { if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"} ${what}`); };
+  const mk = (nonce: bigint, sigs: any[] = []) => { const tx: SafeTx = { to: safe, value: 0n, data: "0x", operation: 0, nonce }; return { chainId: CHAIN, safe, tx, hash: safeTxHash(CHAIN, safe, tx), sigs }; };
+  const by = (k: typeof passkey, hash: Hex) => ({ owner: k.signer, signature: k.sign(hash) });
+  const other = async (n: bigint) => (store.clear(), await readWaiting(CHAIN, safe, n));   // another person's browser
+  const run = async (w: any) => {
+    const t = w.tx as SafeTx;
+    const hash = await wc.writeContract({ address: safe, abi: abi.safe, functionName: "execTransaction", args: [t.to, t.value, t.data, t.operation, 0n, 0n, 0n, zeroAddress, zeroAddress, allSignatures(w)] } as any);
+    const r = await pc.waitForTransactionReceipt({ hash });
+    say(r.status === "success", `#${t.nonce} ran on chain with the signatures the other browser read: ${hash}`);
+  };
+  await sleep(15_000);      // Safe's service takes a moment to see a new Safe
+  for (const [n, off] of [[0n, false], [1n, true]] as const) {
+    blocked = off;
+    const how = off ? "Safe's service blocked" : "Safe's service on";
+    const w = mk(n);
+    let r = await shareTx({ ...w, sigs: [by(passkey, w.hash)] });
+    say(r.queue && r.safe === !off, `${how}: the passkey shares #${n} (Safe's ${r.safe}, ours ${r.queue})`);
+    let [got] = await other(n);
+    say(got?.hash === w.hash && got.sigs.length === 1 && !!got.inSafe === !off, `${how}: another browser sees it`);
+    r = await shareTx({ ...got, sigs: [...got.sigs, by(wedgie, w.hash)] });
+    say(r.queue && r.safe === !off, `${how}: the wedgie adds its signature (Safe's ${r.safe}, ours ${r.queue})`);
+    [got] = await other(n);
+    say(got?.sigs.length === 2, `${how}: both signatures come back`);
+    await run(got);
+    await sleep(3000);
+  }
+  // off the queue: the passkey's delete (the old service's name), then one with the new name (a wallet on wedgie.dev)
+  const w2 = mk(2n), w3 = mk(3n);
+  await shareTx({ ...w2, sigs: [by(passkey, w2.hash)] });
+  await shareTx({ ...w3, sigs: [by(passkey, w3.hash)] });
+  say((await other(2n)).length === 2, "two more waiting");
+  await dropTx(w2, sigOf(passkey.signer, passkey.sign(deleteHash(w2))));
+  const name = hashTypedData({ domain: { name: "Safe Queue Service", version: "1.0", chainId: CHAIN, verifyingContract: safe }, types: { DeleteRequest: [{ name: "safeTxHash", type: "bytes32" }, { name: "totp", type: "uint256" }] }, primaryType: "DeleteRequest", message: { safeTxHash: w3.hash, totp: BigInt(Math.floor(Date.now() / 3600_000)) } });
+  await dropTx(w3, sigOf(wedgie.signer, wedgie.sign(name)));
+  say((await other(2n)).length === 0, "both taken off our queue: a delete with the old name, and one with the new");
+  console.log(bad ? `${bad} failed` : "ok");
+  process.exit(bad ? 1 : 0);
+}
 
 const auth = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.SAFE_API_KEY}` };
 async function call(method: string, path: string, body?: unknown) {

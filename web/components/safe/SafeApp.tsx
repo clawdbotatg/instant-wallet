@@ -915,7 +915,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           {view.kind === "recover" && <Recover account={account} parties={parties} newSigner={recoverTo} onRefresh={refresh} />}
           {view.kind === "apps" && <AppList onOpen={a => (setApp(a), close())} />}
           {view.kind === "swap" && <SafeSwap account={account} assets={assets} states={states} start={view.asset} amount={view.amount} fund={view.fund} chart={view.chart} onSend={(asset, amount) => setView({ kind: "send", asset, amount, to: view.to ?? "", chart: view.chart })} onDone={close} />}
-          {view.kind === "buy" && <Buy account={account} onReceive={() => setView({ kind: "receive" })} />}
+          {view.kind === "buy" && <Buy account={account} onReceive={() => setView({ kind: "receive" })} onOpened={close} />}
           {view.kind === "receive" && (
             <Receive
               account={account}

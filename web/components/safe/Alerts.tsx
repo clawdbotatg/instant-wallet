@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { leaveFor } from "@/lib/leave";
 import { assertChallenge, bio } from "@/lib/passkey";
 import type { SafeAccount } from "@/lib/safe/state";
 import { toWebAuthnSig } from "@/lib/safe/sign";
@@ -80,7 +79,7 @@ export function Alerts({ account, toast }: { account: SafeAccount; toast: (m: st
     setError(null);
     try {
       const j = await change(account, ch);
-      if (j.link) (setTgLink(j.link), leaveFor(j.link)); // straight to Telegram; the button below is for coming back without tapping Start
+      if (j.link) (setTgLink(j.link), window.open(j.link, "_blank")); // straight to Telegram, the wallet stays here; blocked (Safari, after the passkey): the button below
       if (done) toast(done);
       return true;
     } catch (e) {
@@ -149,9 +148,9 @@ export function Alerts({ account, toast }: { account: SafeAccount; toast: (m: st
               <RemoveX disabled={!!busy} busy={busy === "tg"} label="Remove Telegram alerts" onClick={() => run("tg", { op: "telegram-off" }, "Telegram alerts off")} />
             </div>
           ) : tgLink ? (
-            <button className="btn wide" onClick={() => leaveFor(tgLink)}>
+            <a className="btn wide" href={tgLink} target="_blank" rel="noreferrer">
               Open Telegram and tap Start
-            </button>
+            </a>
           ) : (
             <button className="btn wide" disabled={!!busy} onClick={() => run("tg", { op: "telegram" })}>
               {busy === "tg" ? "…" : "✈️ Telegram"}

@@ -216,7 +216,10 @@ Button sizes (11-11):
   or by the place we send them. Their choices go along in the link.
 - Before building a flow, list its taps. For each one: what does it decide that isn't known yet? Nothing: cut it.
 - When a step in the middle breaks the flow (a passkey, a slow answer, a blocked new tab), change how we get there.
-  Never hand the gap to the person as another tap. Going to another site after some work: `leaveFor()`, this tab.
+  Never hand the gap to the person as another tap.
+- The wallet never leaves (12-22). Another site opens in a window or a tab of its own, one they can close, with the
+  wallet still behind it. Never count on the other site to send them back. A window has to open on the tap itself: work
+  that comes first (a passkey) is done inside that window, on our page, which then goes on. `lib/buy.ts`, `/buy`.
 - Another tap is right only when there is something new to read or agree to (what you sign, a price that moved), or
   when the browser itself won't go on without one.
 - A button is named for what the person wants, in their words, not for what the app does inside. Dollars in

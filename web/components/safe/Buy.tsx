@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { assertChallenge } from "@/lib/passkey";
+import { coinbaseLink, openBuyWindow } from "@/lib/buy";
 import { leaveFor } from "@/lib/leave";
-import { onrampChallenge } from "@/lib/onramp";
 import type { SafeAccount } from "@/lib/safe/state";
 import { BuyIcon, Net, ReceiveIcon, TokenIcon, stageLabel } from "../bits";
 
@@ -11,42 +10,22 @@ const AMOUNTS = [20, 50, 100, 500];
 
 /**
  * Buy USDC or ETH on Base with dollars (card, Apple Pay, a bank), straight into this wallet: Coinbase, through
- * /api/onramp. The coin and the dollars are picked here and go along, so after Face ID (the server only mints a link
+ * /api/onramp, in a window of its own (lib/buy.ts). The coin and the dollars are picked here and go along, so after Face ID (the server only mints a link
  * for the wallet's own passkey) it opens on Coinbase's own confirm page. Nothing is asked twice. For someone who
  * came here with crypto already, "Send in crypto instead" opens Receive (the address QR).
  */
-export function Buy({ account, onReceive }: { account: SafeAccount; onReceive: () => void }) {
+export function Buy({ account, onReceive, onOpened }: { account: SafeAccount; onReceive: () => void; onOpened: () => void }) {
   const [asset, setAsset] = useState<"USDC" | "ETH">("USDC");
   const [dollars, setDollars] = useState(50);
   const [busy, setBusy] = useState<React.ReactNode>(null); // the button's words while it works
   const [err, setErr] = useState<string | null>(null);
   async function go() {
     setErr(null);
+    if (openBuyWindow(asset, dollars)) return onOpened(); // Home is behind it, and shows the money when it lands
     setBusy(stageLabel("signing"));
     try {
-      const ts = Math.floor(Date.now() / 1000);
-      const a = await assertChallenge(account.credentialId, onrampChallenge(account.address, asset, ts));
-      setBusy("Opening Coinbase…");
-      const hex = (u: Uint8Array) => "0x" + Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
-      const j = await fetch("/api/onramp", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          address: account.address,
-          asset,
-          dollars,
-          ts,
-          qx: account.qx,
-          qy: account.qy,
-          r: a.r,
-          s: a.s,
-          authenticatorData: hex(a.authenticatorData),
-          clientDataJSON: new TextDecoder().decode(a.clientDataJSON),
-        }),
-      }).then(r => r.json());
-      if (!j.url) throw new Error(j.error || "Coinbase didn't answer");
-      leaveFor(j.url);
-      setTimeout(() => setBusy(null), 5000); // still here (the app opened it in Safari), or back from Coinbase
+      leaveFor(await coinbaseLink(account, asset, dollars, () => setBusy("Opening Coinbase…")));
+      setTimeout(() => setBusy(null), 5000); // still here: the app opened it over the wallet
     } catch (e: any) {
       setErr(e.name === "NotAllowedError" ? "Cancelled." : e.message);
       setBusy(null);

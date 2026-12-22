@@ -1390,10 +1390,12 @@ export function GearIcon({ size = 26 }: { size?: number }) {
   );
 }
 
-export function DepositIcon({ size = 20 }: { size?: number }) {
+/** A bank card: buying crypto with dollars (Austin 12-22). */
+export function BuyIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 5v14M5 12h14" />
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M2.5 10h19M6.5 15h4" />
     </svg>
   );
 }

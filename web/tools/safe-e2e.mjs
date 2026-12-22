@@ -155,7 +155,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", {
 // ---------------------------------------------------------------- level 1
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").tap();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 20000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 20000 });
 const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
 console.log("wallet", acct.address, "burner signer", acct.burnerSigner);
 ok(cast(`code ${acct.address}`) === "0x", "counterfactual: nothing deployed yet");
@@ -399,7 +399,7 @@ ok(/^\(0, 0, 0/.test(req60), `the DAO's recovery cancelled (${req60.slice(0, 40)
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${APP}/`);
 await page.getByText("Select existing passkey").tap();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 const again = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
 ok(again.address === acct.address, "logged back in to the same wallet");
 await page.screenshot({ path: `${OUT}/s11-relogin.png` });
@@ -494,7 +494,7 @@ await page.goto(`${APP}/`);
 await page.evaluate(() => localStorage.clear());
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").tap();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 20000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 20000 });
 const acct3 = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
 setUsdc(acct3.address, 2000_000_000n);
 cast(`rpc anvil_setBalance ${acct3.address} 0x2386f26fc10000`);

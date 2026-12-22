@@ -11,6 +11,8 @@ const RULES = [
   { re: /"✕"|>\s*✕\s*</, say: "a hand-drawn ✕: use <RemoveX>" },
   { re: /<a [^>]*className="pill[^"]*"[^>]*target="_blank"|<a [^>]*target="_blank"[^>]*className="pill/, say: "a pill out to another page: use <Eject>" }, // a big green button that opens a page (Telegram, wedgie.dev) is the action itself
   { re: /^\s*(OK|Ok|Yes|No|Approve|Confirm)\s*$|>\s*(OK|Yes|Approve|Confirm)\s*</, say: "OK/Yes/Approve/Confirm: say Done, Sign or Reject" },
+  // a decision is made once (Austin 12-22: a tap and a passkey led to a second button, "Continue to Coinbase")
+  { re: /\bContinue to\b|btn-green[^>]*href=\{(\w+\.(url|link)|\w*[lL]ink)\}/, say: "a link we just made, behind a second button: go there at the end of the first tap, leaveFor() (EXPECTATIONS #9)" },
   { re: /btn-green[^>]*>\s*(Done|Close|Cancel|Back)\b/, say: "Done/Close/Cancel/Back are white, not green" },
   { re: /\bPress [ABXY]\b|\bthe [ABXY] button\b/, say: "wedgie buttons are <GreenButton /> or 'the green button', never A/B/X/Y" },
   { re: /[>"`]\s*[+−]\{|\{get \? "\+" : "−"\}|`[+−]\$\{/, say: "money with a hand-written + or −: use <Money> (a big dollar number: <Money dollars>)" },

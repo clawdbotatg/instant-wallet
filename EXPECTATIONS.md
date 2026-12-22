@@ -112,6 +112,10 @@ Words:
 - Running a signed tx is **Execute** (Executing…, ✓ Executed). Never send.
 - A tx that ran says **✓ Executed** the same way everywhere: `<ExecutedLine>` in a card or a row, the big ✓ and "Executed" on a sheet. Never Swapped / Funded.
 - A finished screen says **Done**, white (the only button, nothing to compete with). Never OK.
+- The control says it, not a sentence (12-22). Before writing words, ask what on the screen could make them
+  unnecessary: a pulldown, a price beside the choice, a picture, before → after. A name's box has a pulldown on its
+  right, "inst.eth (free)" and ".eth ($8/yr)". Never "austin is free, austin.eth costs money". Words are what's left
+  when the screen can't show it. This goes for plans and mockups too.
 - Fewest words (11-10). Make it obvious with less on screen. Never a sentence that explains what the screen
   already shows.
 - Say it once (11-10). The Send sheet is one line: "Send $1.00 of ETH to atg.eth?". Send, Swap and Send

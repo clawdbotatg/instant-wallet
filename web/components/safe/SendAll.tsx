@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Address, type Hash, formatUnits, zeroAddress } from "viem";
 import { chainById, explorerTx, nativeSymbol } from "@/lib/chains";
-import { amount as fmtAmount, usd } from "@/lib/format";
 import { rememberPaid } from "@/lib/names";
 import { transfer } from "@/lib/safe/core";
 import { hotAvailable } from "@/lib/safe/hot";
@@ -111,7 +110,7 @@ export function SendAll({
             ? "eth"
             : null;
       if (!feeToken)
-        throw new Error(noFeeText(chainId, q));
+        throw new Error(noFeeText(chainId));
       const feeAsset = feeToken === "usdc" ? usdcA! : ethA!;
       const net: Record<string, bigint> = {};
       for (const a of held)

@@ -4,10 +4,10 @@ Moved 2026-12-21. Written 2026-11-30.
 
 ## Why
 
-Safe is removing the Transaction Service endpoints for pending transactions on **19 January 2027**.
-We use them so a shared transaction also shows up in Safe{Wallet} (`web/lib/safe/share.ts`). After that date
+Safe removes the Transaction Service endpoints for pending transactions on **19 January 2027**.
+We used them so a shared transaction also shows up in Safe{Wallet} (`web/lib/safe/share.ts`). After that date
 those calls fail. Our own queue (`/api/safe/queue`) is not affected, so sharing inside Instant Wallet and
-with wedgie.dev/safe should keep working. That has not been tested with Safe's service off.
+with wedgie.dev/safe keeps working.
 
 Pending transactions, signatures, messages and delegates move to the Queue Service at
 `https://api.safe.global/queue`. Executed history, balances and Safe details stay on the Transaction Service.

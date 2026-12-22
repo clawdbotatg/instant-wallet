@@ -134,7 +134,7 @@ export const channels = () => ({
 // wedgie@buidlguidl.com, the same Gmail (app password) wedgie.dev sends from
 let smtp: ReturnType<typeof nodemailer.createTransport> | null = null;
 export async function sendEmail(to: string, subject: string, text: string) {
-  smtp ||= nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: process.env.ALERT_MAIL_USER, pass: process.env.ALERT_MAIL_PASS } });
+  smtp ||= nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: process.env.ALERT_MAIL_USER, pass: process.env.ALERT_MAIL_PASS }, connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 10_000 }); // a hung mail server must not hold up the other alerts
   await smtp.sendMail({ from: `Instant Wallet <${process.env.ALERT_MAIL_USER}>`, to, subject, text });
 }
 
@@ -218,7 +218,7 @@ export async function running(list: Address[], failed: string[] = []): Promise<R
   await Promise.all(CHAINS.map(async c => {
     const url = upstreamRpc(c.id);
     if (!url) return;
-    const pc = createPublicClient({ chain: c.chain, transport: http(url) });
+    const pc = createPublicClient({ chain: c.chain, transport: http(url, { timeout: 8_000, retryCount: 1 }) });
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, parts.length) }, async () => {
       while (next < parts.length) {
@@ -241,7 +241,11 @@ export async function running(list: Address[], failed: string[] = []): Promise<R
         ...mods.map(m => ({ address: w, abi: abi.safe, functionName: "isModuleEnabled", args: [m] }) as const),
       ]),
       allowFailure: true,
+      batchSize: 16_384,
     });
+    // a call that never came back is a failure of the read, not "no recovery" (viem gives each of its rows that error)
+    const lost = res.find(x => x.status === "failure" && (x.error as any)?.functionName === "aggregate3");
+    if (lost) throw lost.error;
     ws.forEach((w, i) => {
       const r = res.slice(i * n, i * n + n);
       mods.forEach((_, j) => {

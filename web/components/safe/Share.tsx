@@ -8,7 +8,7 @@ import { claimUrl } from "@/lib/claim";
 import { cardsPdfBlob } from "@/lib/claimBatch";
 import { amount as fmtAmount, usd } from "@/lib/format";
 import { transfer } from "@/lib/safe/core";
-import { type FeeToken, type Stage, Shared, budgetSend, feeCalls, getQuote, ownersSend, plan, sendKind, signerLabel, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Stage, Late, Shared, budgetSend, feeCalls, getQuote, ownersSend, plan, sendKind, signerLabel, usesWedgie } from "@/lib/safe/send";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
@@ -194,7 +194,7 @@ export function Share({ account, states, assets, chainId: startChain, onDone }: 
     } catch (e: any) {
       if (e instanceof Shared) return; // its page has the sheet now
       setError(friendly(e));
-      setStep("unfunded");
+      if (!(e instanceof Late)) setStep("unfunded"); // it's out: a second tap could fund the card twice
     } finally {
       await wedgie?.close();
     }
@@ -241,7 +241,7 @@ export function Share({ account, states, assets, chainId: startChain, onDone }: 
         ) : (
           <p>✓ Card written</p>
         )}
-        {step === "unfunded" && error && <ErrorLine text={error} />}
+        {(step === "unfunded" || funding) && error && <ErrorLine text={error} />}
         {funded ? (
           <>
             <ExecutedLine />

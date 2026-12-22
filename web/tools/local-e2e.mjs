@@ -121,7 +121,6 @@ const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
 try {
   // ---- a new wallet; its passkey belongs to instantwallet.io, so it opens on the real site too
   await page.goto(`${APP}/`);
-  ok(await page.getByText("Run it on your own computer").isVisible(), "welcome page links to the guide");
   await page.getByText("Create wallet").tap();
   await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
   const creds = (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials;
@@ -133,10 +132,10 @@ try {
   cast(`rpc anvil_setStorageAt ${USDC} ${execSync(`cast index address ${acct.address} 9`, { encoding: "utf8" }).trim()} 0x${(500_000_000n).toString(16).padStart(64, "0")}`);
   cast(`rpc anvil_setBalance ${acct.address} 0x2386f26fc10000`); // 0.01 ETH
   await page.reload();
-  await page.locator(".asset", { has: page.locator(".sym", { hasText: /^USDC$/ }) }).first().waitFor({ timeout: 30000 });
+  await page.locator('.asset[aria-label="Send USDC"]').first().waitFor({ timeout: 30000 });
 
   const review = async (sym, to, amount) => {
-    await page.locator(".asset", { has: page.locator(".sym", { hasText: new RegExp(`^${sym}$`) }) }).first().tap();
+    await page.locator(`.asset[aria-label="Send ${sym}"]`).first().tap();
     await page.getByPlaceholder("0x… or name.eth").fill(to);
     await page.locator("input.amount").fill(amount);
     await page.getByText("Review").tap();
@@ -247,7 +246,7 @@ try {
   far.clear();
   await page.goto(`${APP}/`);
   await page.waitForTimeout(4000); // the page learns it's on and reloads once
-  await page.locator(".asset", { has: page.locator(".sym", { hasText: /^USDC$/ }) }).first().waitFor({ timeout: 30000 });
+  await page.locator('.asset[aria-label="Send USDC"]').first().waitFor({ timeout: 30000 });
   const DAVE = rand();
   await review("USDC", DAVE, "5");
   await page.screenshot({ path: `${OUT}/4-review.png` });

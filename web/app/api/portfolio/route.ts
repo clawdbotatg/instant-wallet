@@ -215,7 +215,7 @@ async function price(assets: Asset[]) {
     try {
       // native coins by symbol (ETH, POL, BNB, …)
       const syms = [...new Set(todo.filter(a => a.asset === ETH).map(a => a.symbol))];
-      const nativeP = new Map<string, number>();
+      const nativeP = new Map<string, number>(); // asked now; not answered: the last one stands for 10 minutes
       if (syms.length) {
         const j = await fetch(`https://api.g.alchemy.com/prices/v1/${key}/tokens/by-symbol?${syms.map(s => `symbols=${s}`).join("&")}`, { cache: "no-store", signal: AbortSignal.timeout(4_000) })
           .then(r => r.json())
@@ -252,6 +252,11 @@ async function price(assets: Asset[]) {
       for (const a of todo) {
         const k = `${alchemyNetwork(a.chainId)}:${a.asset.toLowerCase()}`;
         const v = a.asset === ETH ? nativeP.get(a.symbol.toUpperCase()) ?? null : byAddr.get(k) ?? null;
+        if (v === null && a.asset === ETH) {
+          const was = priceCache.get(`${a.chainId}:${a.asset}`);
+          a.price = was && Date.now() - was.at < 10 * 60_000 ? was.v : null;
+          continue;
+        }
         a.price = v;
         if (v !== null || answered.has(k)) priceCache.set(`${a.chainId}:${a.asset}`, { at: Date.now(), v });
       }
@@ -267,7 +272,8 @@ async function price(assets: Asset[]) {
       for (const a of missing.filter(x => x.chainId === chainId)) {
         const v = dex.get(a.asset.toLowerCase())?.priceUsd ?? null;
         a.price = v;
-        if (v !== null || dexCache.has(`${chainId}:${a.asset.toLowerCase()}`)) priceCache.set(`${a.chainId}:${a.asset}`, { at: Date.now(), v });
+        // "no price" is Alchemy's to say (above): kept from here, a poll a minute renewed it for good
+        if (v !== null) priceCache.set(`${a.chainId}:${a.asset}`, { at: Date.now(), v });
       }
     }),
   );

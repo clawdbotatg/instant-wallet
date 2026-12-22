@@ -35,7 +35,7 @@ Austin, 2026-10-06: quote both and take whichever gives more; Uniswap is also th
    reset to 0 in the same tx are why that can't hit us). Quoted through our own `/api/swap/quote` (key
    server-side, response validated before the browser sees it).
 2. **Uniswap, straight on chain** (same-chain only): quote with QuoterV2 via plain RPC calls, from the browser —
-   no API, no key, nothing to go down but an RPC. Execute through the Universal Router (recipient = the Safe,
+   no API, no key, nothing to go down but an RPC. Execute through SwapRouter02 (recipient = the Safe,
    `amountOutMinimum` from the quote and slippage). Try the common fee tiers (0.05 / 0.3 / 1%) and one hop through
    WETH or USDC.
 
@@ -55,7 +55,7 @@ route: across chains that can be a slow bridge (Base → Ethereum USDC: Polymer,
 One Safe tx via MultiSendCallOnly 1.4.1 (the same path as Send, `lib/safe/send.ts`):
 
     [ approve(approvalAddress, exact amount) ]   — ERC-20 only
-    call LI.FI diamond (transactionRequest.data, value)   — or Uniswap Universal Router
+    call LI.FI diamond (transactionRequest.data, value)   — or Uniswap SwapRouter02
     [ approve(approvalAddress, 0) ]              — no allowance outlives the tx
     fee transfer to the relayer                  — as today (USDC or ETH)
 
@@ -67,8 +67,8 @@ Checks before signing (in the browser) and again in the relay:
 - The wedgie screen: it decodes MultiSend already; the diamond call shows as "contract call to LI.FI, value X" —
   add a LI.FI selector table to the wedgie decoder later.
 
-**Relay guard** (`lib/safe/relayGuard.ts`) today refuses arbitrary calls. Add one allowed shape: the batch above,
-LI.FI diamond / Universal Router addresses pinned per chain, approvals exact and zeroed in the same batch.
+**Relay guard** (`lib/safe/relayGuard.ts`): a swap goes through a router pinned per chain, approvals exact and zeroed
+in the same batch. A site's other calls only in an owner-signed batch, never into the wallet itself.
 
 ## Who can sign a swap (the hard part)
 
@@ -89,8 +89,8 @@ LI.FI diamond / Universal Router addresses pinned per chain, approvals exact and
 
 ## Build order
 
-1. `/api/swap/quote` (LI.FI, server-side key, validation) + `lib/safe/uniswap.ts` (QuoterV2 quote + Universal
-   Router calls, browser-side) + the best-price pick + token list endpoint (LI.FI `/tokens` for our chains,
+1. `/api/swap/quote` (LI.FI, server-side key, validation) + `lib/safe/uniswap.ts` (QuoterV2 quote +
+   SwapRouter02 calls, browser-side) + the best-price pick + token list endpoint (LI.FI `/tokens` for our chains,
    cached, merged with what the wallet holds).
 2. `components/safe/SafeSwap.tsx`: the sheet, From/To pickers (reuse SafeSend's asset picker + a token search
    sheet), live quote, slippage (0.5% default, tap to change), review.

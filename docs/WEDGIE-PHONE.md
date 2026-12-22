@@ -149,7 +149,7 @@ Writable lasts until unplug. Next plug-in: the bookmark still works, knock again
 3. Open non-http links (wallets) with `UIApplication.shared.open`.
 4. In the site, add the drive transport to `web/lib/safe/wedgie.ts` beside Web Serial, picked when
    `window.wedgieDrive` exists.
-5. The site already executes with its own relay/4337 path. If it uses WalletConnect anywhere on the phone,
+5. The site already executes with its own relay. If it uses WalletConnect anywhere on the phone,
    add the late deep link.
 6. Test: plug in, pick the drive (first time: back, Locations, WEDGIE, Open), Let this phone in, green,
    then sign on the wedgie.

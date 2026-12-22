@@ -4,7 +4,7 @@
 import { inApp } from "@/lib/install";
 import { Badges } from "../Install";
 import { useEffect, useState } from "react";
-import { type Address, getAddress, isAddress } from "viem";
+import { type Address, getAddress } from "viem";
 import { CHAINS, publicClient } from "@/lib/chains";
 import { type Candidate, confirmKey, createPasskey, recoverKeys, walletAppBrowser, webauthnAvailable } from "@/lib/passkey";
 import { RECOVERY_MODULES } from "@/lib/safe/config";
@@ -255,7 +255,7 @@ export function SafeWelcome({ onReady, initialConfirm }: { onReady: (a: SafeAcco
         <div className="welcome">
           <div className="stack">
             <h1>Recover a wallet</h1>
-            <p>Lost your phone? Make a new signer here. Your recovery address swaps it in after 7 days (with a wedgie: 14 from your own, 60 from the DAO). Any signer you still have can cancel it.</p>
+            <p>Lost your phone? Make a new signer here. Your recovery address swaps it in after 14 days (the DAO: 7, or 60 with a wedgie). Any signer you still have can cancel it.</p>
           </div>
           <AddressInput autoFocus onChange={setWallet} placeholder="Your wallet: 0x… or name.eth" />
           <button className="btn btn-green wide" onClick={recover} disabled={!!busy}>

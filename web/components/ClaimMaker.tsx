@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { type Address, type Hex, parseUnits } from "viem";
+import { type Hex, parseUnits } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { CHAINS } from "@/lib/chains";
 import { claimUrl } from "@/lib/claim";
@@ -83,11 +83,13 @@ export function ClaimMaker() {
     save(next);
     setCards(next);
   };
+  // changes go on what's saved now: another tab (or Send → card) may have made cards since this one read them,
+  // and a card written over is its money gone
   const stateOf = (c: Card): State => {
     const b = bal[addrOf(c)];
     return !b ? "loading" : holds(b) ? "ready" : c.funded ? "claimed" : "empty";
   };
-  const add = () => update([{ key: generatePrivateKey(), made: Date.now() }, ...cards]);
+  const add = () => update([{ key: generatePrivateKey(), made: Date.now() }, ...load()]);
   const addMany = () => {
     const n = Math.floor(Number(many?.n));
     const each = Number(many?.each);
@@ -97,12 +99,13 @@ export function ClaimMaker() {
     const fresh = Array.from({ length: n }, () => ({ key: generatePrivateKey(), made: Date.now(), batch, each: String(each) }));
     setError(null);
     setMany(null);
-    update([...fresh, ...cards]);
+    update([...fresh, ...load()]);
   };
   const forget = (gone: Card[], what: string) => {
-    if (gone.some(c => holds(bal[addrOf(c)])) && !confirm(`${what} still holds money. Forget the keys anyway? Whoever has the cards can still claim them.`)) return;
+    const unread = gone.some(c => stateOf(c) === "loading");
+    if ((unread || gone.some(c => holds(bal[addrOf(c)]))) && !confirm(`${what} ${unread ? "may hold" : "still holds"} money. Forget the keys anyway? Whoever has the cards can still claim them.`)) return;
     const k = new Set(gone.map(c => c.key));
-    update(cards.filter(x => !k.has(x.key)));
+    update(load().filter(x => !k.has(x.key)));
   };
   async function writeNfc(url: string) {
     try {
@@ -120,10 +123,15 @@ export function ClaimMaker() {
     await cardsPdf(ready.map(c => ({ url: claimUrl(window.location.origin, c.key), amount: label(bal[addrOf(c)]) }))).catch(e => setError(`Couldn't make the PDF: ${e?.message || e}`));
   }
   async function fill(batch: string, list: Card[]) {
-    const todo = list.filter(c => stateOf(c) === "empty");
-    if (!todo.length) return;
     setError(null);
+    setBusy({ batch, step: "…" });
     try {
+      // read now, not up to 6 seconds ago: a card just filled (here, or on split.buidlguidl.com) isn't paid twice
+      const maybe = list.filter(c => stateOf(c) === "empty");
+      const now = await cardBalances(maybe.map(addrOf));
+      if (maybe.some(c => !now[addrOf(c)])) throw new Error("Couldn't read the cards. Try again.");
+      const todo = maybe.filter(c => !holds(now[addrOf(c)]));
+      if (!todo.length) return;
       await fillWithWallet(todo.map(addrOf), parseUnits(todo[0].each || "0", 6), step => setBusy({ batch, step }));
       setToast(`${todo.length} cards filled`);
     } catch (e: any) {

@@ -37,6 +37,9 @@ if [ "${1:-}" = "--install" ]; then
   <key>ProgramArguments</key><array><string>$PWD/run-local.sh</string></array>
   <key>EnvironmentVariables</key><dict>
     <key>NO_OPEN</key><string>1</string>
+    <key>IW_PORT</key><string>$PORT</string>
+    <key>IW_APPS_PORT</key><string>${IW_APPS_PORT:-4174}</string>
+    <key>IW_APPS</key><string>${IW_APPS:-}</string>
     <key>PATH</key><string>$(dirname "$(command -v node)"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key><true/>
@@ -208,6 +211,8 @@ for kv in $IXENV; do
   elif [ -n "$net" ] && [ -n "$AK" ]; then
     IXENV="$IXENV LOGS_URL_$id=https://$net-mainnet.g.alchemy.com/v2/$AK"
     echo "Your node for network $id can't search its history (a light client, or old logs thrown away): Alchemy does that search."
+  elif [ -n "$AK" ]; then
+    echo "Your node for network $id can't search its history: old Activity may be missing."
   else
     echo "Your node for network $id can't search its history, and there's no Alchemy key: old Activity may be missing."
   fi
@@ -304,33 +309,10 @@ if [ "${IW_APPS:-}" != "hosted" ] && [ -f "$APPSDIR/tools/serve.mjs" ]; then
     else echo "The apps didn't build; they come from instant-wallet-apps.vercel.app."; fi
   fi
 fi
-# a busy port never stops the wallet: the apps come from the hosted copy then
-if [ -n "$APPS" ]; then
-  for p in "$APPS_PORT" "$APPS_IN"; do
-    if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "Port $p is in use, so the apps come from instant-wallet-apps.vercel.app (another port: IW_APPS_PORT=4274 ./run-local.sh)."
-      APPS=""
-    fi
-  done
-fi
-
-# 5. build
-for p in "$PORT" 443 ${SIM:+8645}; do
+# the wallet's own ports first: a copy already running keeps everything it has
+for p in "$PORT" 443; do
   if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "Port $p is in use. Stop what's on it (or IW_PORT=3001 ./run-local.sh)."; exit 1; fi
 done
-# build only when the code changed since the last build (git's commit and any edits)
-# the apps' address is built into the page, so a change of it is a new build
-[ -n "$APPS" ] && export NEXT_PUBLIC_APPS_URL="https://$NAME:$APPS_PORT"
-STAMP="$(git rev-parse HEAD 2>/dev/null)-$(git status --porcelain -- web 2>/dev/null | shasum | cut -c1-12)${APPS:+-apps$APPS_PORT}"
-if [ -f web/.next/BUILD_ID ] && [ "$(cat "$DIR/built" 2>/dev/null)" = "$STAMP" ]; then
-  say "Already built"
-else
-  say "Building (a few minutes the first time)"
-  (cd web && npm install --no-audit --no-fund && npm run build)
-  echo "$STAMP" > "$DIR/built"
-fi
-
-# 6. run: the app on $PORT, https on 443 in front of it
 # An indexer, simulator, positions service or apps server left by an earlier run makes way (seen 12-01 in Free Trapper: last night's
 # indexer still held port 4100, so the new one logged EADDRINUSE and ran beside it on the same database). Its
 # restart loop goes first, or it would start it again.
@@ -348,7 +330,31 @@ makeway() {
 [ -n "$IX" ] && makeway 4100
 [ -n "$SIM" ] && makeway 8645
 [ -n "$PX" ] && makeway 4200
-[ -n "${APPS:-}" ] && makeway "$APPS_IN"
+[ -n "$APPS" ] && makeway "$APPS_IN"
+# a busy port never stops the wallet: the apps come from the hosted copy then
+if [ -n "$APPS" ]; then
+  for p in "$APPS_PORT" "$APPS_IN"; do
+    if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "Port $p is in use, so the apps come from instant-wallet-apps.vercel.app (another port: IW_APPS_PORT=4274 ./run-local.sh)."
+      APPS=""
+    fi
+  done
+fi
+
+# 5. build
+# build only when the code changed since the last build (git's commit and any edits)
+# the apps' address is built into the page, so a change of it is a new build
+[ -n "$APPS" ] && export NEXT_PUBLIC_APPS_URL="https://$NAME:$APPS_PORT"
+STAMP="$(git rev-parse HEAD 2>/dev/null)-$({ git diff HEAD -- web; git ls-files -o --exclude-standard -z -- web | xargs -0 cat; } 2>/dev/null | shasum | cut -c1-12)${APPS:+-apps$APPS_PORT}"
+if [ -f web/.next/BUILD_ID ] && [ "$(cat "$DIR/built" 2>/dev/null)" = "$STAMP" ]; then
+  say "Already built"
+else
+  say "Building (a few minutes the first time)"
+  (cd web && npm install --no-audit --no-fund && npm run build)
+  echo "$STAMP" > "$DIR/built"
+fi
+
+# 6. run: the app on $PORT, https on 443 in front of it
 say "Starting"
 # the store (shared tx queue, names, limits) in a file, so a restart keeps it
 (cd web && exec env IW_LOCAL=1 KV_FILE="$DIR/store.json" $CLEAR ${IX:+INDEXER_URL=http://127.0.0.1:4100} ${SIM:+SIM_URL=http://127.0.0.1:8645} ${PX:+POSITIONS_URL=http://127.0.0.1:4200} npx next start -p "$PORT") &
@@ -378,7 +384,8 @@ if [ -n "$APPS" ]; then
 fi
 npx -y local-ssl-proxy@2.0.5 --source 443 --target "$PORT" --cert "$DIR/$NAME.pem" --key "$DIR/$NAME-key.pem" >/dev/null 2>&1 &
 PROXY=$!
-trap '[ -n "$IXP" ] && pkill -P $IXP 2>/dev/null; [ -n "$SIMP" ] && pkill -P $SIMP 2>/dev/null; [ -n "$PXP" ] && pkill -P $PXP 2>/dev/null; [ -n "$APPSP" ] && pkill -P $APPSP 2>/dev/null; kill $APP $PROXY $IXP $SIMP $PXP $APPSP $APPSX 2>/dev/null; echo; echo "Stopped."' EXIT INT TERM
+trap '[ -n "$IXP" ] && pkill -P $IXP 2>/dev/null; [ -n "$SIMP" ] && pkill -P $SIMP 2>/dev/null; [ -n "$PXP" ] && pkill -P $PXP 2>/dev/null; [ -n "$APPSP" ] && pkill -P $APPSP 2>/dev/null; kill $APP $PROXY $IXP $SIMP $PXP $APPSP $APPSX 2>/dev/null; echo; echo "Stopped."' EXIT
+trap 'exit 130' INT TERM
 
 for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT/api/version" >/dev/null && break; sleep 1; done
 say "Running at https://$NAME   (Ctrl+C to stop)"

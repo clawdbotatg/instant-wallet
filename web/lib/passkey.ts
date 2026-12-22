@@ -1,13 +1,10 @@
 import { p256 } from "@noble/curves/nist.js";
 import { type Hex, keccak256, toBytes } from "viem";
-import { signerIdOf } from "./address";
 import {
   P256_N,
   base64urlToBytes,
-  buildWebAuthnAuth,
   bytesToBase64url,
   bytesToHex,
-  encodeWebAuthnSignature,
   hexToBytes,
   parseDerSignature,
   passkeyDomain,
@@ -20,8 +17,6 @@ import {
  *  - recoverKeys: WebAuthn never returns the public key after creation, but one ECDSA signature yields ≤4
  *    candidate keys (docs/PasskeyDerivation.md). The caller picks one (known / deployed / funded) and only
  *    asks for a second signature if still ambiguous (confirmKey).
- *  - signDigest: the WebAuthn challenge IS the 32-byte digest; returns the flat-tuple encoding the contract's
- *    OZ WebAuthn verifier decodes.
  *
  * Every ceremony also asks for the PRF extension with a fixed salt. Where the platform supports it (iCloud
  * Keychain, Google Password Manager), that gives the same 32 secret bytes on every device the passkey syncs
@@ -69,10 +64,6 @@ async function ceremony<T>(run: () => Promise<T>): Promise<T> {
 
 const rpId = () => passkeyDomain(window.location.hostname);
 const random32 = () => crypto.getRandomValues(new Uint8Array(32));
-
-export function credentialIdHash(credentialId: string): Hex {
-  return keccak256(base64urlToBytes(credentialId));
-}
 
 function prfOf(cred: PublicKeyCredential, which: "first" | "second" = "first"): Uint8Array | undefined {
   const r = (cred.getClientExtensionResults() as any)?.prf?.results?.[which];
@@ -383,18 +374,6 @@ export async function assertChallengePrf(credentialId: string | undefined, diges
     prfSecond: a.prfSecond,
   };
 }
-
-/** Sign a 32-byte digest with Face ID. Returns the contract encoding and, if supported, the PRF output. */
-export async function signDigest(credentialId: string, digest: Hex): Promise<{ signature: Hex; prf?: Uint8Array }> {
-  const challenge = hexToBytes(digest) as Uint8Array<ArrayBuffer>;
-  if (challenge.length !== 32) throw new Error("digest must be 32 bytes");
-  const a = await assert(challenge, credentialId);
-  const { r, s } = parseDerSignature(a.signature);
-  const auth = buildWebAuthnAuth(a.authenticatorData, new TextDecoder().decode(a.clientDataJSON), r, s);
-  return { signature: encodeWebAuthnSignature(auth), prf: a.prf };
-}
-
-export { signerIdOf };
 
 /** What this device calls the passkey check, for every label: Face ID on an iPhone/iPad, Touch ID on a Mac, Windows
  * Hello on Windows, else Fingerprint. */

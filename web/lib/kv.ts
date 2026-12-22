@@ -141,19 +141,25 @@ export async function kv(cmd: (string | number)[]): Promise<any> {
     if (!READS.has(c[0])) save();
     return out;
   }
-  const r = await fetch(URL_, {
+  const down = (why: string) => {
+    // the store's own words (its plan's limit, a bad command) go to the log and to us, never to someone's screen
+    console.error("kv:", c[0], why);
+    return new StoreDown();
+  };
+  const j = await fetch(URL_, {
     method: "POST",
     headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
     body: JSON.stringify(c),
     cache: "no-store",
     signal: AbortSignal.timeout(5000), // a hung call must not hold the request until the function is killed
-  });
-  const j = await r.json();
+  })
+    .then(r => r.json())
+    .catch(e => {
+      throw down(String(e?.message || e)); // not reached, too slow, or not JSON
+    });
   if (j.error) {
-    // the store's own words (its plan's limit, a bad command) go to the log and to us, never to someone's screen
-    console.error("kv:", c[0], j.error);
     tellOnce(String(j.error));
-    throw new StoreDown();
+    throw down(String(j.error));
   }
   return j.result;
 }

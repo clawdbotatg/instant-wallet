@@ -4,10 +4,11 @@
 //   wallet_sendCalls: approve + transfer   → one card, Face ID, the relay sends it; checked on chain
 //   personal_sign / signTypedData after    → plain ERC-1271, checked on the fork
 //   a call into the wallet itself          → refused on the card
-// Same setup as safe-e2e.mjs (anvil fork + next dev on 3100 with RELAYER_PRIVATE_KEY funded); needs ffmpeg.
+// Same setup as safe-e2e.mjs (anvil fork + next dev on 3100 with RELAYER_PRIVATE_KEY funded).
 //   CHROME=<chromium> node tools/safe-wc-e2e.mjs /tmp/shots
 import { chromium } from "playwright-core";
 import { execSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import QRCode from "qrcode";
 import { SignClient } from "@walletconnect/sign-client";
 import { createPublicClient, encodeFunctionData, erc20Abi, http } from "viem";
@@ -45,9 +46,15 @@ const { uri, approval } = await dapp.connect({
 });
 
 // its QR, in front of a fake camera
-const png = `${OUT}/wc-qr.png`, vid = `${OUT}/wc-qr.y4m`;
-await QRCode.toFile(png, uri, { width: 480, margin: 4 });
-execSync(`ffmpeg -y -loglevel error -loop 1 -i ${png} -vf "scale=360:360,pad=640:480:(ow-iw)/2:(oh-ih)/2:white,format=yuv420p" -t 3 -r 10 ${vid}`);
+const vid = `${OUT}/wc-qr.y4m`;
+{
+  const { size, data } = QRCode.create(uri, {}).modules, W = 640, H = 480;
+  const px = Math.floor(360 / (size + 8)), x0 = (W - px * size) >> 1, y0 = (H - px * size) >> 1;
+  const luma = Buffer.alloc(W * H, 235);
+  for (let y = 0; y < px * size; y++) for (let x = 0; x < px * size; x++) if (data[Math.floor(y / px) * size + Math.floor(x / px)]) luma[(y0 + y) * W + x0 + x] = 16;
+  const frame = Buffer.concat([Buffer.from("FRAME\n"), luma, Buffer.alloc((W * H) / 2, 128)]);
+  writeFileSync(vid, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), ...Array(10).fill(frame)]));
+}
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
@@ -168,7 +175,7 @@ ok(usdcOf(taker) - before === 3_000_000n, `the signature is a real USDC permit: 
 
 // a site asking the wallet to change itself: refused on the card
 const evilP = ask("eth_sendTransaction", [{ from: safe, to: safe, data: "0xe19a9dd9" + "0".repeat(64), value: "0x0" }]).catch(e => e);
-await page.getByText("A site can't change your wallet's keys or settings.").waitFor({ timeout: 30000 });
+await page.getByText("A site can't change your wallet's signers or settings.").waitFor({ timeout: 30000 });
 ok((await page.getByRole("button", { name: "Sign", exact: true }).count()) === 0, "a call into the wallet itself: refused, no Sign button");
 await page.screenshot({ path: `${OUT}/wc-3-refused.png` });
 await page.getByRole("button", { name: "Reject", exact: true }).click();

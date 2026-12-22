@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Hash, formatUnits } from "viem";
-import { CHAINS, chainById, nativeSymbol } from "@/lib/chains";
-import { amount as fmtAmount, when } from "@/lib/format";
+import { type Hash } from "viem";
+import { CHAINS, nativeSymbol } from "@/lib/chains";
+import { when } from "@/lib/format";
 import { siteCalls, siteGas, signForSite } from "@/lib/safe/connect";
-import { type FeeToken, type Prepared, type Signer, type Stage, Shared, asItself, finishOwners, itselfSend, ownerSigners, prepareOwners, requote, signThenQueue, signerLabel, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Prepared, type Signer, type Stage, Shared, asItself, finishOwners, itselfSend, ownerSigners, prepareOwners, signThenQueue, signerLabel, usesWedgie } from "@/lib/safe/send";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { type Pending, type Siwe, remember, respond } from "@/lib/walletconnect";
 import { signInCheck } from "@/lib/signin";
@@ -14,7 +14,7 @@ import { messageRows } from "@/lib/safe/raw";
 import type { TypedCard } from "@/lib/safe/typed";
 import { ConnectLayer, DappHead, type Session } from "../WalletConnect";
 import { friendly } from "@/lib/friendly";
-import { Progress } from "./Progress";
+import { Progress, useRequote } from "./Progress";
 import { ErrorLine } from "./WedgieButton";
 import { WhatItDoes } from "./WhatItDoes";
 import { hotAvailable, hotSignAs } from "@/lib/safe/hot";
@@ -149,19 +149,7 @@ function SafeRequest({
 
   // the fee follows gas while the sheet is up (EXPECTATIONS #6; Austin 11-12: it was read once, and a jump in gas
   // only showed after the tap). Every 15 s, the same tx and number with the new fee; never once signing has started.
-  const now = useRef({ prepared, busy });
-  now.current = { prepared, busy };
-  useEffect(() => {
-    if (!prepared || busy) return;
-    const t = setInterval(() => {
-      const was = now.current.prepared;
-      if (document.hidden || !was) return;
-      requote(was)
-        .then(p => p !== was && now.current.prepared === was && !now.current.busy && setPrepared(p))
-        .catch(() => {});
-    }, 15_000);
-    return () => clearInterval(t);
-  }, [!!prepared, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useRequote(prepared, setPrepared, busy);
 
   async function go(self = false) {
     if (!st) return;
@@ -245,8 +233,7 @@ function SafeRequest({
     }
   }
 
-  const fee = prepared ? BigInt(feeToken === "usdc" ? prepared.fee.feeUsdc : prepared.fee.feeEth) : null;
-  const feeLabel = prepared ? <Fee fee={prepared.fee} token={feeToken} coin={nativeSymbol(pending.chainId)} /> : "…";
+  const feeLabel = prepared ? <Fee fee={prepared.fee} token={prepared.opts.feeToken} coin={nativeSymbol(pending.chainId)} /> : "…";
   const ready = !!st && !refused && (pending.kind === "sign" || !!prepared);
   useOfferMine(!refused && !busy && pending.kind === "calls" && mine ? () => go(true) : null);
 

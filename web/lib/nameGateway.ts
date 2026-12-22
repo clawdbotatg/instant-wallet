@@ -3,6 +3,7 @@ import { type Address, type Hex, decodeFunctionData, encodeAbiParameters, encode
 import { sign } from "viem/accounts";
 import { CHAINS } from "./chains";
 import { NAME_PARENT, ROOT_ADDRESS, ourLabel } from "./names";
+import { StoreDown } from "./kv";
 import { nameOwner } from "./namesStore";
 
 /**
@@ -75,7 +76,7 @@ export async function gateway(sender: string, request: string): Promise<{ data: 
   try {
     result = await answer(request);
   } catch (e: any) {
-    return { error: e?.message?.includes("kv") ? "Try again" : "bad request", status: e?.message?.includes("kv") ? 503 : 400 };
+    return e instanceof StoreDown ? { error: "Try again", status: 503 } : { error: "bad request", status: 400 };
   }
   const expires = BigInt(Math.floor(Date.now() / 1000) + VALID_S);
   const hash = keccak256(encodePacked(["bytes2", "address", "uint64", "bytes32", "bytes32"], ["0x1900", getAddress(sender), expires, keccak256(request), keccak256(result)]));

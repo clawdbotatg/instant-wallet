@@ -10,16 +10,16 @@ What's live, on 14 networks (`docs/NETWORKS.md`). Signers and the daily limit: `
 |---|---|---|
 | 1 Instant wallet | Create wallet (Face ID) | Address exists at once on every chain (counterfactual). First send on a chain deploys the passkey signer + the Safe and runs the send, one relayer tx, fee paid in USDC or ETH inside your own batch. DAO (dao.buidlguidl.eth) is the 7-day recovery from the first setup. |
 | 2 Wedgie | Keys → Connect and add the wedgie (Chrome on a computer, or the iPhone drive) | The wedgie becomes one signer, 1 of 2 (either signs); a picker makes it 2 of 2. Past 1 of N, Face ID gets a daily limit (Zodiac Roles). Recovery: the DAO moves to the 60-day module. Older wallets have the wedgie twice. |
-| 3 Recovery | the DAO only (7 days, 60 with a wedgie) | Own recovery addresses can't be added any more; old ones still show and still work. It can only replace lost keys, and you can cancel. |
+| 3 Recovery | the DAO (7 days, 60 with a wedgie), plus your own recovery addresses if you add them (Settings → Recovery → Edit) | Your own address waits 14 days. Recovery can only replace lost keys, and you can cancel. |
 
 **No hot wallet (Austin 10-14).** Three things only: the passkey, the wedgie, the recovery address. The app no longer
 offers to add a hot wallet. Wallets that added one before still have it as an owner: Keys shows it, and it can
-still sign (`hotOf`, the `"hot"` signer in `lib/safe/send.ts`).
+still sign.
 
 - **Send:** within the budget = Face ID alone (a signed Zodiac Roles call). Over it = the owners (Face ID + the wedgie). The review screen says which keys and the fee.
 - **Recovery:** a running recovery shows a red alert with Cancel (it needs your owners' signatures: at level 2+ that's a
-  computer with MetaMask). Lost phone: "Lost my phone: recover a wallet" on a
-  new device makes a new key; the recovery address runs `/recover` (deploy-if-needed, start, finish after the wait: 7, 14 or 60 days;
+  computer with MetaMask). Lost phone: "Recover a wallet" on a
+  new device makes a new signer; the recovery address runs `/recover` (deploy-if-needed, start, finish after the wait: 7, 14 or 60 days;
   for the DAO it copies the calldata for Safe{Wallet}). Afterwards the app offers to turn off the old phone's budget.
 - **Recovery alerts** (10-14): Keys → Recovery alerts: an email, Telegram, notifications on this device (not iPhone
   Safari: it only allows them for a home-screen app). A job reads every listed wallet's recovery on every chain every
@@ -37,7 +37,7 @@ still sign (`hotOf`, the `"hot"` signer in `lib/safe/send.ts`).
   the Safe and this phone's signer exist on that chain. The wedgie signs a text message (sign-in): it shows the text and
   works out the hash itself (Safe Signer safe-29+); typed data it can't show, so it won't sign that. A wedgie
   transaction goes in the queue like any other; the site gets its answer once it executes. Calls into the wallet itself are refused.
-  `web/lib/safe/connect.ts`, `web/components/safe/SafeConnect.tsx` (the connection is shared with v3).
+  `web/lib/safe/connect.ts`, `web/components/safe/SafeConnect.tsx`.
 - **Apps** (10-28): the home screen's Apps button. Swap, our own Safe Apps (ENS, Morpho) and other Safe Apps in a frame, all signing on the same card as WalletConnect. `docs/APP-STORE.md`.
 - **Browser extension** (10-27): [clawdbotatg/instant-wallet-extension](https://github.com/clawdbotatg/instant-wallet-extension). Any site on a computer sees "Instant Wallet" in its wallet list (or, switched on,
   as MetaMask); its requests land in the open Instant Wallet tab on the same card as WalletConnect's. No keys in it.
@@ -54,15 +54,15 @@ still sign (`hotOf`, the `"hot"` signer in `lib/safe/send.ts`).
   Instant Wallet shapes (ERC-20 transfers; ETH to accounts, 7702 accounts and real Safes; the wallet's own owner/module
   changes, Roles, Candide, createSigner, deployModule of Roles; and in an owner-signed batch, a site's arbitrary
   calls, never into the wallet itself, whose reverts count like a swap's), Roles calls only with shouldRevert, one submission per
-  signed tx, estimates at the real fee with a gas cap per kind of send, rate limits, refuses the wallet and the IP for a
-  day after a revert (Upstash, `RELAY_KV_*`; fails closed without it in production), waits for the receipt. Two
+  signed tx, estimates at the real fee with one gas and size cap, rate limits, refuses the wallet for a day after a
+  revert (a swap or a site's call: at the third) and the IP after three in a day (Upstash, `RELAY_KV_*`; fails closed without it in production), waits for the receipt. Two
   independent reviews' findings are fixed. Fees today: first send ≈ $0.04 on Base, ≈ $0.55 on Ethereum.
 
 ## Tests
 
 | what | command | result |
 |---|---|---|
-| Solidity, Base fork (levels 1/2/4, recovery, groups, post-quantum) | `cd packages/foundry && BASE_RPC_URL=… forge test --ffi --match-path 'test/safe/*'` (libs: `git submodule update --init`) | 46/46 (11-12) |
+| Solidity, Base fork (levels 1/2/4, recovery, groups) | `cd packages/foundry && BASE_RPC_URL=… forge test --match-path 'test/safe/*'` (libs: `git submodule update --init`) | 38 tests |
 | TS address math = chain | `cd web && npx tsx tools/safe-check.mts <base rpc>` | ok |
 | Full UI journey, fork (virtual passkey, fake MetaMask, fake wedgie) | `tools/safe-e2e.mjs` (setup in its header) | 27/27 on Base and on Ethereum forks |
 | Relay defences, fork | `tools/safe-relay-check.mts` | 10/10 on both forks and against the live relay (Base) |
@@ -70,10 +70,10 @@ still sign (`hotOf`, the `"hot"` signer in `lib/safe/send.ts`).
 | The local copy (run-local.sh): passkey for instantwallet.io from local.instantwallet.io, a send through your own relay, one from your browser wallet, words, store | `cd web && node tools/local-e2e.mjs` (Base fork; header) | 15/15 (11-14) |
 | Live first send through the live relay (raw P-256 key) | `tools/safe-live.mts` | passed on Base and Ethereum mainnet |
 
+The other tools in `web/tools` say what they check, and how to set them up, in their headers.
+
 ## Not built yet
 
 - A wait on big moves (any-two cancel, travel lock, one-key protect). Today the owners' signatures are instant.
-- 6-month death switch + EAS heir; group wallets UI; AI / skill.md; more chains; the indexer; alerts (push/email);
-  changing the daily budget from the app; per-token budgets other than USDC/ETH.
-- Big moves need a computer (MetaMask + the wedgie over Web Serial). The phone does budget sends.
+- 6-month death switch + EAS heir; group wallets UI; AI / skill.md; per-token budgets other than USDC/ETH.
 - Relayer balances are small (Base ~0.005 ETH, Ethereum ~0.0015 ETH): top up 0x4cFaB32186e65E2A39EC0e882e11380cbf2f8A2f.

@@ -12,14 +12,16 @@ export const dynamic = "force-dynamic";
  */
 async function nodes(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  let had: Record<string, string> = {}; // the indexer didn't answer: the nodes known before stay
   for (const [k, v] of Object.entries(process.env)) if (k.startsWith("RPC_URL_") && v && !/alchemy\.com/.test(v)) out[k.slice(8)] = v;
   if (process.env.INDEXER_URL) {
     const j = await fetch(`${process.env.INDEXER_URL}/node`, { signal: AbortSignal.timeout(3000), cache: "no-store" })
       .then(r => r.json())
       .catch(() => null);
+    if (!j?.nodes) had = noExternal()?.nodes ?? {};
     for (const [k, v] of Object.entries((j?.nodes ?? {}) as Record<string, string>)) if (v && !/alchemy\.com/.test(v)) out[k] = v;
   }
-  return out;
+  return { ...had, ...out };
 }
 
 function answer(on: boolean, n: Record<string, string>) {

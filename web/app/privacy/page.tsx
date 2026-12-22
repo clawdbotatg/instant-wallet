@@ -5,7 +5,7 @@ export default function Privacy() {
   return (
     <div className="app">
       <h1>Privacy</h1>
-      <p className="fine">Last updated November 16, 2026.</p>
+      <p className="fine">Last updated December 21, 2026.</p>
       <p>Instant Wallet has no accounts, no email sign-up, no ads and no cookies.</p>
       <h3>What stays on your phone</h3>
       <p className="fine">
@@ -42,6 +42,8 @@ export default function Privacy() {
           (never an address, a link or what you do in it), your browser&apos;s type and your country.
         </li>
         <li>Blockchain data (balances, prices, swaps) comes from Alchemy, Uniswap, LI.FI and CoW; they see your wallet address.</li>
+        <li>Your positions (Aave, Uniswap and the like) come from Zerion; it sees your wallet address.</li>
+        <li>A transaction that needs more signers goes to Safe&apos;s Queue Service too, so any Safe app can show it.</li>
         <li>Buying or selling crypto goes through Coinbase or Ramp, under that company&apos;s own privacy policy.</li>
         <li>The camera is used only to scan QR codes, on your phone. Nothing is recorded or uploaded.</li>
         <li>

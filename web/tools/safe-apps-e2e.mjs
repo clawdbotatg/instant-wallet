@@ -87,10 +87,9 @@ const txs = [
   { to: USDC, value: "0", data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, 1_000_000n] }) },
 ];
 const sent = frame.evaluate(txs => call("sendTransactions", { txs }), txs);
-await page.getByText("2 steps, all or nothing").waitFor({ timeout: 30000 });
-await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30000 });
+await page.getByRole("button", { name: "Sign", exact: true }).waitFor({ timeout: 30000 });
 await page.screenshot({ path: `${OUT}/apps-2-calls.png` });
-await page.getByRole("button", { name: "Approve", exact: true }).click();
+await page.getByRole("button", { name: "Sign", exact: true }).click();
 const res = await sent;
 const hash = res.data?.safeTxHash;
 ok(res.success && /^0x[0-9a-f]{64}$/i.test(hash), `sendTransactions → { safeTxHash: ${hash?.slice(0, 10)}… }`);
@@ -110,8 +109,8 @@ ok(sig.success && (await pc.verifyMessage({ address: safe, message: msg, signatu
 
 // into the wallet itself: refused
 const evil = frame.evaluate(s => call("sendTransactions", { txs: [{ to: s, value: "0", data: "0xe19a9dd9" + "0".repeat(64) }] }), safe);
-await page.getByText("A site can't change your wallet's keys or settings.").waitFor({ timeout: 30000 });
-ok((await page.getByRole("button", { name: "Approve", exact: true }).count()) === 0, "a call into the wallet: no Approve button");
+await page.getByText("A site can't change your wallet's signers or settings.").waitFor({ timeout: 30000 });
+ok((await page.getByRole("button", { name: "Sign", exact: true }).count()) === 0, "a call into the wallet: no Sign button");
 await page.getByRole("button", { name: "Reject", exact: true }).click();
 ok(!(await evil).success, "the app gets the rejection");
 await page.screenshot({ path: `${OUT}/apps-3-frame.png` });

@@ -15,8 +15,8 @@ the card into the person's own passkey wallet, so the card is just cash, not the
 ### Make one card (the giver)
 
 1. Open `/claim/new` on any browser and tap **New card**. Each card is a new random key.
-2. **Step 1, put money on it:** the card shows its *address* as a QR (not the claim QR yet). Send USDC or ETH on Base
-   or Ethereum to it: scan it with your wallet (Instant Wallet's scanner reads it as a send) or **Copy address**. It
+2. **Step 1, put money on it:** the card shows its *address* as a QR (not the claim QR yet). Send USDC or ETH on any of
+   the 14 networks to it: scan it with your wallet (Instant Wallet's scanner reads it as a send) or **Copy address**. It
    says "Waiting for money…" until it lands (it checks every 6 s).
 3. **Step 2, ready:** once money is on it, the card shows what's on it and the **claim QR**. Now: **PDF**, **Copy
    link**, **Write NFC tag** (Android Chrome, see section 4), or **Take back**.
@@ -72,7 +72,7 @@ https://instantwallet.io/pk#0x<64 hex characters: the private key>
 ```
 
 - **`/pk#0x…`** is Punk Wallet's format, the same one Austin's Burner Wallet paper wallets used. So:
-  - a Punk Wallet / Burner Wallet card opens here and claims (if it holds USDC or ETH on Base or Ethereum);
+  - a Punk Wallet / Burner Wallet card opens here and claims (if it holds USDC or ETH on any of the 14 networks);
   - our card scanned in Punk Wallet loads there as a wallet.
 - **`/claim#<key>`** works too, with or without `0x`.
 - **The key is after `#`.** Browsers never send that part to a server (RFC 3986 fragment), so it's not in Vercel's
@@ -158,7 +158,7 @@ The relay pays gas first, so it refuses anything that could waste it:
 - the transfers run only on that network's USDC contract (the relay picks the address, the client can't);
 - it must pass a gas estimate, use ≤ 250k gas, and the fee must cover the real cost;
 - each signed claim is sent once (a replay is refused: the authorization is already spent on chain);
-- the same rate limits as sends, per IP and per card; a claim that reverts blocks that card and that IP for a day.
+- the same rate limits as sends, per IP and per card; a claim that reverts blocks that card for a day, and the IP after three in a day.
 
 `web/tools/claim-e2e.mjs` tries a claim with no fee to the relay and a replay; both are refused.
 
@@ -242,7 +242,7 @@ Not yet done: a real claim on mainnet with a real phone and a real NFC tag.
 
 **Not built**
 
-- Tokens other than USDC and ETH stay on the card (import the key into any wallet to get them).
+- Tokens other than USDC and ETH move only if the card also holds ETH for gas; if not, they stay on the card.
 - USDC under the fee can't be claimed through the relay.
 - USB: a phone won't open a link from a USB stick by itself. A wedgie could hold claim keys and hand them over later.
 - Filling many at once needs a browser wallet and Base.

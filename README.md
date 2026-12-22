@@ -182,7 +182,7 @@ mkcert's root certificate can vouch for any site on your computer. Its key never
 - `docs/CROPS.md`: the plan from quick sends to full self-custody, against EF's high-CROPS wallet criteria.
 - `docs/SAFE-APP.md`: what's built, the relay, the tests.
 - `docs/CUSTODY.md`, `docs/MULTI-SIGNER.md`: signers, daily limit, shared transactions.
-- `docs/SAFE-QUEUE.md`: to do before 19 January 2027, move shared transactions to Safe's new Queue Service.
+- `docs/SAFE-QUEUE.md`: how shared transactions use Safe's Queue Service.
 - `docs/CLAIM.md`, `docs/DROPS.md`, `docs/NFC-SHARE.md`: giving money away by QR, card or code.
 - `docs/SWAP.md`, `docs/APP-STORE.md`: Swap and Apps.
 - `docs/NAMES.md`: alice.inst.eth, a public name for every wallet.
@@ -192,7 +192,7 @@ mkcert's root certificate can vouch for any site on your computer. Its key never
 
 ## Also here, not live
 
-- `packages/foundry`: the Safe fork tests (`test/safe`) and the post-quantum signer's contracts (`contracts/pq`).
+- `packages/foundry`: the Safe fork tests (`test/safe`).
 - `design/`: the brand files.
 - The first version (our own contract, a Pico signer, its case, its docs) was removed
   11-12; git has it.

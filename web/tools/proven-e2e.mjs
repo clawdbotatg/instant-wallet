@@ -194,7 +194,7 @@ if (red) {
   log(`the ! opens: ${said.replace(/\n+/g, " | ")}`);
   ok(/Our server/.test(said) && (await sheet.locator("s").innerText()).replace(/,/g, "").includes(String(Math.floor(Number(realU.formatted) + 1000))), "4 the ! opens a sheet: our server's number, struck out");
   ok((await sheet.locator("b").last().innerText()).replace(/,/g, "").includes(String(Math.floor(Number(realU.formatted)))), "4 and the network's number");
-  ok(page.url().includes("watch") && !(await page.locator("text=Send to").count()), "4 the tap on the ! didn't open Send");
+  ok(/\/(0x[0-9a-f]{40}|[^/]+\.eth)$/i.test(page.url()) && !(await page.locator("text=Send to").count()), "4 the tap on the ! didn't open Send");
   await shot(4, "wrong-sheet");
   await sheet.getByRole("button", { name: "Done" }).tap();
   await sheet.waitFor({ state: "detached" });

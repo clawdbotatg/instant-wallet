@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  if (await tooMany(req, "invite-put", 3000, 3600)) return out({ error: "Too many. Try again later." }, 429);
   try {
     const b = JSON.parse((await req.text()).slice(0, 2000));
     if (!idOk(b.id) || !key32(b.x) || !key32(b.y)) throw new Error("id or key?");
@@ -54,6 +55,7 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  if (await tooMany(req, "invite-get", 3000, 3600)) return out({ error: "Too many. Try again later." }, 429);
   const id = req.nextUrl.searchParams.get("id");
   if (!idOk(id)) return out({ error: "id?" }, 400);
   const inv = await unstash<Invite>(k(id));
@@ -61,6 +63,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (await tooMany(req, "invite-del", 3000, 3600)) return out({ error: "Too many. Try again later." }, 429);
   const id = req.nextUrl.searchParams.get("id");
   if (!idOk(id)) return out({ error: "id?" }, 400);
   await drop(k(id));

@@ -16,8 +16,6 @@ import { type Call, SENTINEL, abi, selfCall } from "./core";
 /** Safe 1.5.0's ExtensibleFallbackHandler (safe-deployments), the same address on Base and Ethereum. */
 export const EXT_HANDLER: Address = "0x85a8ca358D388530ad0fB95D0cb89Dd44Fc242c3";
 export const COMPOSABLE_COW: Address = "0xfdaFc9d1902f4e0b84f65F49f244b32b31013b74";
-/** Where the Daily app runs. */
-export const REPEAT_CHAINS = [8453, 1];
 
 export const repeatAbi = parseAbi([
   "function setFallbackHandler(address handler)",

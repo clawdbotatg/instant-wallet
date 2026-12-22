@@ -36,7 +36,7 @@ export function setNoExternal(v: NoExt | null) {
 /** This computer, your home network, a .onion (over Tor), or one of your nodes. */
 export function home(host: string, nodes: Record<string, string> = {}): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
-  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|0\.0\.0\.0$)/.test(h) || /\.(local|onion)$/.test(h)) return true;
+  if (/^(localhost|::1|0\.0\.0\.0|(127|10)\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(h) || /\.(local|onion)$/.test(h)) return true;
   return Object.values(nodes).some(u => {
     try {
       return new URL(u).hostname.toLowerCase() === h;

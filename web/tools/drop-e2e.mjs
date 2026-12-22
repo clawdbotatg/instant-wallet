@@ -43,7 +43,7 @@ await admin.goto(APP);
 await admin.getByText("Create wallet").tap();
 await admin.locator(".card.balance").waitFor({ timeout: 30000 });
 await admin.goto(`${APP}/drops`);
-await admin.getByText("Log in with Face ID").tap();
+await admin.getByText(/^Log in with (Face ID|Touch ID|Fingerprint|Windows Hello)$/).tap();
 await admin.getByText("New drop", { exact: true }).waitFor({ timeout: 20000 });
 ok(true, "admin logs in with Face ID");
 await admin.getByText("New drop", { exact: true }).tap();

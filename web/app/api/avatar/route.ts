@@ -2,6 +2,7 @@ import { tooMany } from "@/lib/limit";
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, http } from "viem";
 import { mainnet } from "viem/chains";
+import { normalize } from "viem/ens";
 import { avatarUrl } from "clear-signing-safe-kit";
 import { fromLocalCopy } from "@/lib/local";
 import { mustRpc } from "@/lib/rpcServer";
@@ -24,7 +25,8 @@ export async function GET(req: NextRequest) {
   if (!/^[^\s./]+(\.[^\s./]+)+$/.test(name) || name.length > 255) return none(400);
   try {
     const client = createPublicClient({ chain: mainnet, transport: http(mustRpc(1)) });
-    const url = await avatarUrl(client as any, name);
+    // on your own computer only the name's record is read: looking the picture up would ask its host
+    const url = fromLocalCopy(req) ? await client.getEnsText({ name: normalize(name), key: "avatar" }) : await avatarUrl(client as any, name);
     if (!url) return none(404);
     let body: ArrayBuffer;
     let type: string;
@@ -49,7 +51,7 @@ export async function GET(req: NextRequest) {
         "Content-Type": type,
         "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
         // an SVG can hold a script: opened as a page it must run nothing
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox",
         "X-Content-Type-Options": "nosniff",
       },
     });

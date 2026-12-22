@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     const problem = yours ? null : owner ? "Taken" : labelProblem(label);
     return NextResponse.json({ label, name: fullName(label), free: !owner && !problem, yours, problem }, none);
   }
+  if (await tooMany(req, "names-get", 3000, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   if (!isAddress(address)) return NextResponse.json({ error: "name or address required" }, { status: 400 });
   const mine = await namesOf(address);
   return NextResponse.json({ name: mine ? fullName(mine.n) : null, names: (mine?.all ?? []).map(fullName) }, none);

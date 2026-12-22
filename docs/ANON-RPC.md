@@ -196,7 +196,7 @@ These don't go through `publicClient()`, so they still reach our servers or othe
 - Tokens you hold and Activity: `alchemy_getTokenBalances`, `alchemy_getAssetTransfers`, `alchemy_getTokenMetadata`.
   Fix: the log-scan plan in `docs/OWN-NODE.md` (`eth_getLogs` works over the onion).
 - Prices, NFTs (`/api/price`, `/api/portfolio`, `/api/nfts`), token logos from debank/coingecko.
-- The simulator (sim.wedgie.dev) sees each tx before you sign. The light-client preview avoids it.
+- The simulator (sim.instantwallet.io) sees each tx before you sign. The light-client preview avoids it.
 - The relay (`/api/safe/relay`) sees your IP when it pays gas for a send.
 
 ## Costs

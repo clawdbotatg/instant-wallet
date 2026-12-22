@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Hash, formatUnits, getAddress, parseUnits, zeroAddress } from "viem";
-import { CHAINS, chainById, explorerAddress, explorerTx, publicClient, nativeSymbol } from "@/lib/chains";
+import { CHAINS, chainById, codeOnce, explorerAddress, explorerTx, publicClient, nativeSymbol } from "@/lib/chains";
 import { amount as fmtAmount, compactUsd, usd } from "@/lib/format";
 import { abi } from "@/lib/safe/core";
 import type { Quote } from "@/lib/safe/fee";
-import { type FeeToken, type Signer, type Stage, Shared, Stale, asItself, feeCalls, feeCoinNames, getQuote, itselfSend, landsFee, ownerSigners, ownersSend, pickFee, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Signer, type Stage, Late, Shared, Stale, asItself, feeCalls, feeCoinNames, getQuote, itselfSend, landsFee, ownerSigners, ownersSend, pickFee, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { POPULAR, type SwapRoute, type Token, swapCalls } from "@/lib/safe/swap";
 import { cowCan, cowQuote, cowSend } from "@/lib/safe/cowSend";
@@ -91,8 +91,13 @@ export function SafeSwap({
   };
   const first = start ?? (fund ? fundFrom() : undefined) ?? assets[0];
   const [fromKey, setFromKey] = useState<string | null>(first ? key(first) : null);
+  const [stage, setStage] = useState<"form" | Stage | "done">("form");
   const [amountIn, setAmountIn] = useState(amount ?? "");
-  const from = useMemo(() => assets.find(a => key(a) === fromKey) ?? null, [assets, fromKey]);
+  const found = useMemo(() => assets.find(a => key(a) === fromKey) ?? null, [assets, fromKey]);
+  // Max empties the coin: once swapped it's off the list, and this screen still says which coin and network it was
+  const was = useRef<Asset | null>(null);
+  if (found) was.current = found;
+  const from = found ?? (stage !== "form" && was.current && key(was.current) === fromKey ? was.current : null);
   const chainId = from?.chainId ?? CHAINS[0].id;
   const [toChain, setToChain] = useState(fund ?? chainId);
   const [to, setTo] = useState<Token | null>(null);
@@ -102,7 +107,6 @@ export function SafeSwap({
   const routeRef = useRef<SwapRoute | null>(null); // the price on screen, for the quiet re-quote
   const askedRef = useRef("");
   const [fee, setFee] = useState<Quote | null>(null);
-  const [stage, setStage] = useState<"form" | Stage | "done">("form");
   const [hash, setHash] = useState<Hash>();
   const [error, setError] = useState<string | null>(null);
   const [arrival, setArrival] = useState<{ status: string; substatus?: string } | null>(null);
@@ -139,10 +143,10 @@ export function SafeSwap({
   }, [toChain, assets, from, to]);
   // typed in the "To" box: search every token on that chain (well-known ones + anything with a pool)
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<Found[]>([]);
+  const [others, setOthers] = useState<Found[]>([]);
   const [searching, setSearching] = useState(false);
   useEffect(() => {
-    setFound([]);
+    setOthers([]);
     if (query.length < 2) return setSearching(false);
     setSearching(true);
     const ctl = new AbortController();
@@ -151,7 +155,7 @@ export function SafeSwap({
         .then(r => r.json())
         .catch(() => null);
       if (ctl.signal.aborted) return;
-      setFound(j?.tokens ?? []);
+      setOthers(j?.tokens ?? []);
       setSearching(false);
     }, 300);
     return () => {
@@ -160,8 +164,8 @@ export function SafeSwap({
     };
   }, [query, toChain]);
   const toOptions = useMemo(
-    () => [...choices, ...found.filter(t => !choices.some(c => same(c, t)) && (!from || !same(t, tokenOf(from))))],
-    [choices, found, from],
+    () => [...choices, ...others.filter(t => !choices.some(c => same(c, t)) && (!from || !same(t, tokenOf(from))))],
+    [choices, others, from],
   );
   // not a well-known token or one you hold: say so, with its address, since anyone can make a token with any name
   const unknownTo = !!to && !(POPULAR[to.chainId] ?? []).some(t => same({ ...t, chainId: to.chainId }, to)) && !assets.some(a => same(tokenOf(a), to));
@@ -206,8 +210,19 @@ export function SafeSwap({
   // quotes: both sources at once, again every 20 s while the form is up
   useEffect(() => {
     if (stage !== "form") return;
-    const t = setInterval(() => setTick(n => n + 1), 20_000);
-    return () => clearInterval(t);
+    // not while the tab is hidden; at once when it's back, if a round was skipped
+    let skipped = false;
+    const t = setInterval(() => (document.hidden ? (skipped = true) : setTick(n => n + 1)), 20_000);
+    const back = () => {
+      if (document.hidden || !skipped) return;
+      skipped = false;
+      setTick(n => n + 1);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, [stage]);
   useEffect(() => {
     if (stage !== "form") return; // signing or done: keep the route the user is signing
@@ -261,7 +276,11 @@ export function SafeSwap({
       const bunker = isLocal() && sameChain && !force;
       const compare = sameChain && !force && !bunker;
       // CoW (lib/safe/cow.ts): no relay and no fee coin. Asked alongside on our site; never with No external traffic on
-      const cowP = (force ? force === "cow" : !bunker) && !noExt() && cowCan(account, st, signers, f, to) ? cowQuote(f, to, base!, SLIPPAGE_BPS).then(r => (typeof r === "string" ? null : r)) : Promise.resolve(null);
+      const cowP = (force ? force === "cow" : !bunker) && !noExt() && cowCan(account, st, signers, f, to)
+        ? codeOnce(f.chainId, account.burnerSigner) // CoW checks the order with this phone's signer on chain: not there yet, no CoW
+            .then(c => (c && c !== "0x" ? cowQuote(f, to, base!, SLIPPAGE_BPS) : null))
+            .then(r => (typeof r === "string" ? null : r), () => null)
+        : Promise.resolve(null);
       let [uni, lifi, cow] = await Promise.all([uniP, force === "uniswap" || force === "cow" || bunker ? Promise.resolve<SwapRoute | string>("off") : askLifi(compare), cowP]);
       if (!live) return;
       if (bunker && !uni) lifi = await askLifi(false);
@@ -293,6 +312,7 @@ export function SafeSwap({
   const ethHeld = assets.find(a => a.chainId === chainId && a.asset === zeroAddress);
   const fromUsdc = !!from && from.asset.toLowerCase() === usdcAddr?.toLowerCase();
   const fromEth = from?.asset === zeroAddress;
+  const feeFailed = useRef(false); // the error on screen is the fee's: gone when the next one lands
   const funded = useRelayFunded(); // a copy on your own computer: its relay just got its money, ask for the fee again
   useEffect(() => {
     if (!best || !st || itself) return;
@@ -301,8 +321,11 @@ export function SafeSwap({
     (async () => {
       const k = await sendKind(account, st, "owners", signers, { swapGas: BigInt(best.gas) });
       const q = await getQuote(chainId, k, BigInt(best.gas));
-      if (live) setFee(q);
-    })().catch(e => live && setError(friendly(e)));
+      if (!live) return;
+      setFee(q);
+      if (feeFailed.current) setError(null);
+      feeFailed.current = false;
+    })().catch(e => live && ((feeFailed.current = true), setError(friendly(e))));
     return () => {
       live = false;
     };
@@ -328,6 +351,8 @@ export function SafeSwap({
   const cowFeeN = cowWins && from ? Number(formatUnits(BigInt(cow!.cowFee ?? "0"), from.decimals)) : 0;
   const feeLabel = cowWins ? <FeeOf n={cowFeeN} symbol={cow!.from.symbol} dollars={from?.price ? cowFeeN * from.price : null} /> : fee ? <Fee fee={fee} token={feeToken} coin={nativeSymbol(chainId)} /> : "…";
 
+  const picked = useRef(fromKey);
+  picked.current = fromKey;
   async function max() {
     if (!from || !st) return;
     let bal = BigInt(from.balance);
@@ -335,6 +360,7 @@ export function SafeSwap({
     if (itself ? fromEth : fromUsdc || fromEth) {
       // leave room for the fee (a generous guess: the route isn't known yet)
       const q = await getQuote(chainId, await sendKind(account, st, "owners", signers, { swapGas: 600_000n }), 600_000n).catch(() => null);
+      if (picked.current !== fromKey) return; // another coin was picked meanwhile: not its amount
       if (q) bal -= (BigInt(fromUsdc ? q.feeUsdc : q.feeEth) * 3n) / 2n;
     }
     setAmountIn(bal > 0n ? formatUnits(bal, from.decimals) : "0");
@@ -379,6 +405,7 @@ export function SafeSwap({
     } catch (e: any) {
       if (e instanceof Shared) return; // its page has the sheet now
       setError(friendly(e));
+      if (e instanceof Late) return; // it's out: no second Sign, it could swap twice
       setStage("form");
       if (e instanceof Stale) setTick(n => n + 1); // a fresh price now
     } finally {

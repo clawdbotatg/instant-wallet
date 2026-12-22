@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
   if (!/^https?:\/\//.test(u)) return NextResponse.json({ error: "a link" }, { status: 400 });
   const dir = join(dirname(process.env.KV_FILE), "img");
   const f = join(dir, createHash("sha256").update(u).digest("hex"));
-  const keep = { "cache-control": "private, max-age=604800" };
+  // an SVG is shown as an <img> only (no scripts run there), and never as a page of this site
+  const keep = { "cache-control": "private, max-age=604800", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox", "x-content-type-options": "nosniff" };
   try {
     const [type, body] = [readFileSync(f + ".type", "utf8"), readFileSync(f)];
     return new NextResponse(body, { headers: { "content-type": type, ...keep } });
@@ -35,6 +36,5 @@ export async function GET(req: NextRequest) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(f, body);
   writeFileSync(f + ".type", type);
-  // an SVG is shown as an <img> only (no scripts run there), and never as a page of this site
-  return new NextResponse(body, { headers: { "content-type": type, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", ...keep } });
+  return new NextResponse(body, { headers: { "content-type": type, ...keep } });
 }

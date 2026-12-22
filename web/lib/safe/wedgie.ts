@@ -1,6 +1,7 @@
 import { type Address, type Hex, getAddress } from "viem";
 import { clearFrom, wedgieSign } from "clear-signing-safe-kit";
-import { type SafeTx, type Sig, encodeWebAuthn } from "./core";
+import { type SafeTx, type Sig, encodeWebAuthn, signerAddress } from "./core";
+import { VERIFIERS_SLOT2 } from "./config";
 import { wedgieSim } from "./sim";
 import { isLocal } from "../local";
 
@@ -245,6 +246,16 @@ export type Peek =
  * with a sad wedgie. */
 export const WEDGIE_TAKEN = "Your wedgie is busy in another tab. Close that tab.";
 const takenError = (e: any) => /failed to open|busy|access denied|already open/i.test(e?.message || "");
+
+/** Which of the wallet's signers this wedgie is: it signs only as itself (another one plugged in used to be taken for
+ * the wallet's, and failed on chain). An answer without its key (an old Safe Signer) is taken as before. */
+function its(g: { x?: Hex; y?: Hex }, slots: Address[]): Address[] {
+  if (!g.x || !g.y) return slots;
+  const mine = [signerAddress(g.x, g.y), signerAddress(g.x, g.y, VERIFIERS_SLOT2)].map(a => a.toLowerCase());
+  const got = slots.filter(s => mine.includes(s.toLowerCase()));
+  if (!got.length) throw new Error("This wedgie isn't a signer on this wallet.");
+  return got;
+}
 
 export class Wedgie {
   private port: any;
@@ -629,7 +640,7 @@ export class Wedgie {
       if (g?.type !== "safe_sig") throw notSigned(g);
       if (String(g.safeMessageHash).toLowerCase() !== expectHash.toLowerCase()) throw new Error("The wedgie signed a different message.");
       const data = encodeWebAuthn({ authenticatorData: g.authenticatorData, clientDataFields: g.clientDataFields, r: BigInt(g.r), s: BigInt(g.s) });
-      return slots.map(signer => ({ signer, data, kind: "contract" as const }));
+      return its(g, slots).map(signer => ({ signer, data, kind: "contract" as const }));
     } finally {
       activity(null);
     }
@@ -653,16 +664,16 @@ export class Wedgie {
     if (g?.type !== "safe_sig") throw notSigned(g);
     if (String(g.safeTxHash).toLowerCase() !== expectHash.toLowerCase()) throw new Error("The wedgie signed a different transaction. Not executing.");
     const data = encodeWebAuthn({ authenticatorData: g.authenticatorData, clientDataFields: g.clientDataFields, r: BigInt(g.r), s: BigInt(g.s) });
-    return slots.map(signer => ({ signer, data, kind: "contract" as const }));
+    return its(g, slots).map(signer => ({ signer, data, kind: "contract" as const }));
   }
 
   async close() {
     if (holder === this) holder = null;
-    try {
-      await this.reader?.cancel();
-      this.writer?.releaseLock();
-      await this.port?.close();
-    } catch {}
+    // each on its own: a reader that won't cancel must not leave the port taken
+    for (const end of [() => this.reader?.cancel(), () => this.writer?.releaseLock(), () => this.port?.close()])
+      try {
+        await end();
+      } catch {}
   }
 }
 

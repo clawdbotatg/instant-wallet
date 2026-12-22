@@ -2,12 +2,9 @@ import { NextRequest, NextResponse, after } from "next/server";
 import {
   type Address,
   type Hex,
-  createPublicClient,
-  createWalletClient,
   concat,
   encodeFunctionData,
   getAddress,
-  http,
   isAddress,
   isHex,
   keccak256,
@@ -50,7 +47,7 @@ import {
 } from "@/lib/safe/relayGuard";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // after the answer, waits for the receipt (Ethereum ~12 s) so a revert is caught and the wallet refused
+export const maxDuration = 120; // after the answer, waits for the receipt (Ethereum ~12 s) so a revert is caught and the wallet refused
 
 /**
  * The relay: it submits a user's signed Safe transaction (or the burner's signed Roles spend) and pays the gas;
@@ -65,6 +62,7 @@ export const maxDuration = 60; // after the answer, waits for the receipt (Ether
  */
 
 export async function GET(req: NextRequest) {
+  if (await tooMany(req, "relay-quote", 3000, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   try {
     const chainId = Number(req.nextUrl.searchParams.get("chainId"));
     const kind = (req.nextUrl.searchParams.get("kind") || "exec") as SendKind;

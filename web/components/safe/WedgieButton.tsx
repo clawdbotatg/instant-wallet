@@ -20,7 +20,7 @@ import {
   wedgieSupported,
   WEDGIE_TAKEN,
 } from "@/lib/safe/wedgie";
-import { Blockie, Who, Words } from "../bits";
+import { Who, Words } from "../bits";
 import { type Short, askFund, shortFor } from "@/lib/safe/relayFund";
 
 /** The wedgie, drawn after the device render (design/brand/device-mark.png): white shell, a bill and a card behind, knob, screen, four buttons. */

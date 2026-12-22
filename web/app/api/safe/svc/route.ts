@@ -30,7 +30,12 @@ const path = (req: NextRequest) => {
 // only this site's pages (a browser sends Origin on a POST; a same-origin GET may not)
 const foreign = (req: NextRequest) => {
   const o = req.headers.get("origin");
-  return !!o && o !== req.nextUrl.origin;
+  if (!o) return false;
+  try {
+    return new URL(o).host !== req.headers.get("host"); // not nextUrl: behind the local copy's https it's localhost:3000
+  } catch {
+    return true;
+  }
 };
 
 export async function GET(req: NextRequest) {

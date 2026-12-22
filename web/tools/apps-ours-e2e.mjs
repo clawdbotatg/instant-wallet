@@ -63,10 +63,10 @@ for (let i = 0; i < 200 && !frame; i++) {
 const approve = async what => {
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `${OUT}/ours-${MODE}-${what}-before.png` });
-  await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60000 });
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent === "Approve" && !b.disabled), null, { timeout: 60000 });
+  await page.getByRole("button", { name: "Sign", exact: true }).waitFor({ timeout: 60000 });
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent === "Sign" && !b.disabled), null, { timeout: 60000 });
   await page.screenshot({ path: `${OUT}/ours-${MODE}-${what}.png` });
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByRole("button", { name: "Sign", exact: true }).click();
 };
 
 if (MODE === "morpho") {

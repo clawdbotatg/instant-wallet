@@ -33,7 +33,12 @@ function safeOwners(chainId: number, a: Address): Promise<Address[] | null> {
   if (!p) {
     p = publicClient(chainId)
       .readContract({ address: a, abi: abi.safe, functionName: "getOwners" })
-      .then(o => [...(o as Address[])], () => null);
+      .then(o => [...(o as Address[])], (e: any) => {
+        // no contract there, or not a Safe: kept. A read that failed is asked again next time
+        const no = e?.walk?.((x: any) => x?.name === "ContractFunctionZeroDataError" || x?.name === "ContractFunctionRevertedError");
+        if (!no) ownersOf.delete(k);
+        return null;
+      });
     ownersOf.set(k, p);
   }
   return p;

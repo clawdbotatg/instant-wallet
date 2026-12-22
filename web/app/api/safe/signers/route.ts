@@ -35,6 +35,7 @@ async function read(safe: string): Promise<Friend[]> {
 }
 
 export async function GET(req: NextRequest) {
+  if (await tooMany(req, "friend-get", 3000, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   const safe = req.nextUrl.searchParams.get("safe") ?? "";
   if (!isAddress(safe)) return out({ error: "safe?" }, 400);
   try {

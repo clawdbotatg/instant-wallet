@@ -29,7 +29,8 @@ export async function GET(req: NextRequest) {
   const ck = `${wallet}:${all}`;
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < CACHE_MS) return NextResponse.json({ nfts: hit.v });
-  const late = () => new Promise<Nft[]>(r => setTimeout(() => r([]), 8_000));
+  // slow or failed: null, never "holds none". The page keeps its last rows for those, and nothing is cached
+  const slow = () => new Promise<null>(r => setTimeout(() => r(null), 8_000));
   // the local copy with your indexer: its networks from it only, never Alchemy (your address stays home). The first
   // look at a wallet takes a while (its whole history read): `indexing` says how far, 0 to 1, and the page shows a bar.
   // Other networks: Alchemy (no node of yours there)
@@ -43,9 +44,12 @@ export async function GET(req: NextRequest) {
     return [];
   };
   const shut = noExternal(); // Settings → No external traffic: only the networks you have a node for
-  const perChain = await Promise.all(CHAINS.filter(c => !shut || shut.nodes[c.id]).map(c => Promise.race([one(c.id).catch(() => [] as Nft[]), late()])));
-  const nfts = perChain.flat();
-  if (indexing !== null) return NextResponse.json({ nfts, indexing });
+  const asked = CHAINS.filter(c => !shut || shut.nodes[c.id]);
+  const perChain = await Promise.all(asked.map(c => Promise.race([one(c.id).catch(() => null), slow()])));
+  const nfts = perChain.flatMap(x => x ?? []);
+  const late = asked.filter((_, i) => perChain[i] === null).map(c => c.id);
+  if (indexing !== null) return NextResponse.json({ nfts, indexing, late });
+  if (late.length) return NextResponse.json({ nfts, late });
   cache.set(ck, { at: Date.now(), v: nfts });
   return NextResponse.json({ nfts });
 }
@@ -66,7 +70,12 @@ async function chainNfts(chainId: number, wallet: Address, all = false): Promise
   const net = alchemyNetwork(chainId);
   if (!key || !net) return [];
   const q = `owner=${wallet}&pageSize=100&withMetadata=true&excludeFilters[]=SPAM${all ? "" : "&excludeFilters[]=AIRDROPS"}`;
-  const j = await fetch(`https://${net}.g.alchemy.com/nft/v3/${key}/getNFTsForOwner?${q}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).then(r => r.json());
+  const j = await fetch(`https://${net}.g.alchemy.com/nft/v3/${key}/getNFTsForOwner?${q}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).then(async r => {
+    const j = await r.json();
+    if (r.status === 400 && /isn't enabled/.test(String(j?.error?.message))) return null; // no NFT API there yet (HyperEVM, Plasma, Sonic)
+    if (!r.ok) throw new Error(`nfts ${chainId}: ${r.status}`);
+    return j;
+  });
   const out: Nft[] = [];
   for (const x of j?.ownedNfts ?? []) {
     const thumb = x.image?.thumbnailUrl || x.image?.cachedUrl;

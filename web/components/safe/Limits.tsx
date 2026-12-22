@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatUnits, parseUnits, zeroAddress } from "viem";
 import { amount as fmtAmount, usd } from "@/lib/format";
 import { chainById, ETH, nativeSymbol } from "@/lib/chains";
@@ -13,6 +13,9 @@ import type { Asset } from "@/lib/types";
 import { AmountBox, Net, TimedBar, Words, stageLabel, openFocus, Fee } from "../bits";
 import { friendly } from "@/lib/friendly";
 import { ErrorLine } from "./WedgieButton";
+import { useRequote } from "./Progress";
+import { WhatItDoes } from "./WhatItDoes";
+import { callsOf } from "@/lib/safe/describe";
 
 
 /**
@@ -31,6 +34,12 @@ export function ChainLimit({ account, st, assets, onRefresh, onPoll, toast, onCl
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState<{ p: Prepared; usdc: bigint; eth: bigint; close: () => Promise<void> } | null>(null);
   const [wait, setWait] = useState<{ ms: number; usdc: bigint; eth: bigint } | null>(null);
+
+  useRequote(ready?.p, p => setReady(r => r && { ...r, p }), busy);
+  // pulled down with a Sign waiting: let the wedgie go (its port stays taken otherwise)
+  const open = useRef(ready);
+  open.current = busy ? null : ready;
+  useEffect(() => () => void open.current?.close(), []);
 
   // sent: refresh until the chain read shows the new limit
   const settled = !!wait && b.usdcMax === wait.usdc && b.ethMax === wait.eth;
@@ -86,7 +95,7 @@ export function ChainLimit({ account, st, assets, onRefresh, onPoll, toast, onCl
     setBusy(true);
     setError(null);
     const ms = 2 * (chainById(chainId)?.chain.blockTime ?? 2_000) + 5_000;
-    ready.p.opts.onStage = s => s === "sending" && setWait({ ms, usdc: ready.usdc, eth: ready.eth });
+    ready.p.opts.onStage = s => (s === "sending" || s === "confirming") && setWait({ ms, usdc: ready.usdc, eth: ready.eth });
     try {
       await finishOwners(ready.p);
       setReady(null);
@@ -116,6 +125,9 @@ export function ChainLimit({ account, st, assets, onRefresh, onPoll, toast, onCl
             New daily limit: {fmtAmount(formatUnits(ready.usdc, 6))} USDC + {fmtAmount(formatUnits(ready.eth, 18))} {coin}
             {inUsd(ready.eth)}
           </b>
+          <div className="recess" style={{ fontSize: 15 }}>
+            <WhatItDoes chainId={chainId} safe={account.address} calls={callsOf(ready.p.t)} signs={ready.p.t} />
+          </div>
           {/* the same Fee and Signed by rows as Send and Swap */}
           <div className="card">
             <div className="line">

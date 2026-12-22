@@ -31,14 +31,6 @@ export function amount(formatted: string, max = 6): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 2 : max });
 }
 
-/** A relay fee in words, dollars beside the coin: "0.00004 ETH ($0.15)" or "0.03 USDC". The quote's feeUsdc is the
- * same fee in dollars (the relay prices it), so no other price is needed. */
-export function feeText(fee: { feeUsdc: string | bigint; feeEth: string | bigint; self?: boolean }, token: "usdc" | "eth", coin: string): string {
-  if (fee.self) return "None"; // your browser wallet executes it and pays the gas
-  const dollars = Number(BigInt(fee.feeUsdc)) / 1e6;
-  return feeWords(token === "usdc" ? dollars : Number(BigInt(fee.feeEth)) / 1e18, token === "usdc" ? "USDC" : coin, dollars);
-}
-
 /** A fee, the same wherever one shows: the coin, then dollars: "0.03 USDC ($0.03)", "0.00004 ETH ($0.15)". */
 export function feeWords(n: number, symbol: string, dollars?: number | null): string {
   const coin = symbol === "USDC" && n >= 0.01 ? n.toFixed(2) : amount(String(n));

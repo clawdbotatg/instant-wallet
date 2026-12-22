@@ -3,7 +3,6 @@ import {
   type Hex,
   createPublicClient,
   getAddress,
-  hexToBigInt,
   http,
   isAddress,
   isHex,
@@ -91,10 +90,15 @@ export async function GET(req: NextRequest) {
     if (!q && !dq) return out(req, { txs: [], dropped: [] });
     const n = await client(chainId).readContract({ address: getAddress(safe), abi: safeAbi, functionName: "nonce" });
     const left = live(q || {}, n);
-    if (q && !Object.keys(left).length) await drop(key(chainId, safe));
     const txs = Object.values(left).sort((a, b) => Number(BigInt(a.tx.nonce) - BigInt(b.tx.nonce)) || a.at - b.at);
     const dropped = Object.entries(dq || {}).filter(([, nn]) => BigInt(nn) >= n).map(([h]) => h);
-    if (dq && !dropped.length) await drop(dkey(chainId, safe));
+    // nothing left in them: gone, read again under the lock (someone may have shared one since)
+    if ((q && !Object.keys(left).length) || (dq && !dropped.length))
+      await withLock(lockKey(chainId, safe), async () => {
+        const [q2, dq2] = (await unstashAll([key(chainId, safe), dkey(chainId, safe)])) as [Queue | null, Dropped | null];
+        if (q2 && !Object.keys(live(q2, n)).length) await drop(key(chainId, safe));
+        if (dq2 && !Object.values(dq2).some(nn => BigInt(nn) >= n)) await drop(dkey(chainId, safe));
+      }, 1000).catch(() => {});
     return out(req, { txs, dropped });
   } catch (e: any) {
     return out(req, { error: e?.shortMessage || e?.message || String(e) }, 400);
@@ -104,7 +108,7 @@ export async function GET(req: NextRequest) {
 /** Who signed: the owner in r for a contract signature (v = 0), else the key that signed the hash. */
 async function signerOf(hash: Hex, sig: Hex): Promise<string> {
   const v = Number(BigInt(slice(sig, 64, 65)));
-  if (v === 0) return getAddress(slice(sig, 12, 32));
+  if (v === 0 || v === 1) return getAddress(slice(sig, 12, 32)); // 1: that owner approved the hash on chain (checkNSignatures looks)
   if (v > 30) return recoverMessageAddress({ message: { raw: hash }, signature: (slice(sig, 0, 64) + (v - 4).toString(16)) as Hex });
   if (v === 27 || v === 28) return recoverAddress({ hash, signature: sig });
   throw new Error("that kind of signature isn't kept here");
@@ -135,22 +139,27 @@ export async function POST(req: NextRequest) {
     const tx: Tx = { to: args[0], value: String(args[1]), data: args[2], operation: args[3], safeTxGas: String(args[4]), baseGas: String(args[5]),
       gasPrice: String(args[6]), gasToken: args[7], refundReceiver: args[8], nonce: String(args[9]) };
     const given: { owner: string; signature: Hex }[] = [];
+    let refused: unknown;
     for (const s of Array.isArray(b.sigs) ? b.sigs.slice(0, 10) : []) {
-      if (!isHex(s?.signature) || (s.signature.length - 2) / 2 < 65) throw new Error("sig?");
-      const owner = await signerOf(hash, s.signature);
-      // a real owner's signature of exactly this transaction, or it isn't kept
-      await pc.readContract({ address: safe, abi: safeAbi, functionName: "checkNSignatures", args: [hash, data, s.signature, 1n] }).catch(() => {
-        throw new Error(`the signature from ${owner} doesn't check out`);
-      });
-      given.push({ owner, signature: s.signature });
+      try {
+        if (!isHex(s?.signature) || (s.signature.length - 2) / 2 < 65) throw new Error("sig?");
+        const owner = await signerOf(hash, s.signature);
+        // a real owner's signature of exactly this transaction, or it isn't kept
+        await pc.readContract({ address: safe, abi: safeAbi, functionName: "checkNSignatures", args: [hash, data, s.signature, 1n] }).catch(() => {
+          throw new Error(`the signature from ${owner} doesn't check out`);
+        });
+        given.push({ owner, signature: s.signature });
+      } catch (e) {
+        refused ??= e; // one that isn't good (a signer since removed) doesn't keep the good ones out
+      }
     }
-    if (!given.length) throw new Error("sigs?");
+    if (!given.length) throw refused ?? new Error("sigs?");
     // read, add, write as one step: two owners signing at the same moment must both be kept
     const count = await withLock(lockKey(chainId, safe), async () => {
       const q = live((await unstash<Queue>(key(chainId, safe))) || {}, n);
       const h = hash.toLowerCase();
       const e: Entry = q[h] || { tx, hash, sigs: [], origin: typeof b.origin === "string" ? b.origin.slice(0, 100) : undefined, at: Date.now() };
-      for (const s of given) if (!e.sigs.some((x) => x.owner.toLowerCase() === s.owner.toLowerCase())) e.sigs.push(s);
+      e.sigs = [...e.sigs.filter((x) => !given.some((s) => x.owner.toLowerCase() === s.owner.toLowerCase())), ...given]; // signed again: the new one, just checked
       q[h] = e;
       if (Object.keys(q).length > MAX) throw new Error("this Safe's queue is full");
       await stash(key(chainId, safe), q, TTL);

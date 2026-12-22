@@ -4,7 +4,6 @@
 import { ethUsd } from "@/lib/price";
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
-import { chainById } from "@/lib/chains";
 import { type DropInfo, clearStash, dropAmount, dropSig, normCode, stashCode, stashedCode } from "@/lib/dropClient";
 import { usd } from "@/lib/format";
 import { type SafeAccount, loadAccount, saveAccount } from "@/lib/safe/state";
@@ -19,6 +18,7 @@ import { bio } from "@/lib/passkey";
 export function Drop() {
   const [code, setCode] = useState<string | null | undefined>(undefined);
   const [typed, setTyped] = useState("");
+  const [tries, setTry] = useState(0);
   const [info, setInfo] = useState<DropInfo | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const [acct, setAccount] = useState<SafeAccount | null | undefined>(undefined);
@@ -47,7 +47,7 @@ export function Drop() {
       .then(async r => {
         const j = await r.json();
         if (!r.ok) {
-          clearStash();
+          if (r.status === 404) clearStash(); // no such code. Anything else (too many, our server) may pass
           setMissing(j.error || "That code didn't work.");
         } else {
           setInfo(j);
@@ -55,7 +55,7 @@ export function Drop() {
         }
       })
       .catch(() => setMissing("Couldn't reach Instant Wallet. Check your connection."));
-  }, [code, account]);
+  }, [code, account, tries]);
 
   if (code === undefined || account === undefined) return null;
 
@@ -68,6 +68,7 @@ export function Drop() {
         if (c.length < 4) return;
         stashCode(c);
         setCode(c);
+        setTry(n => n + 1); // the same code again is asked again
       }}
     >
       <input autoFocus className="mono center" placeholder="Your code" value={typed} onChange={e => setTyped(e.target.value)} autoCapitalize="characters" autoCorrect="off" spellCheck={false} />

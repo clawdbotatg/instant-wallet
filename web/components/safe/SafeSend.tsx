@@ -13,13 +13,13 @@ import { parse } from "@/lib/parse";
 import { openWalletConnect } from "@/lib/walletconnect";
 import { transfer } from "@/lib/safe/core";
 import type { Quote } from "@/lib/safe/fee";
-import { type FeeToken, type Signer, type Stage, Shared, asItself, budgetSend, feeCalls, feeCoinNames, getQuote, itselfSend, ownersSend, pickFee, plan, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Signer, type Stage, Late, Shared, asItself, budgetSend, feeCalls, feeCoinNames, getQuote, itselfSend, ownersSend, pickFee, plan, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
 import { hotAvailable } from "@/lib/safe/hot";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
 import { CoinChart } from "../CoinChart";
-import { Net, AddressInput, AmountBox, DoneBar, Money, NameMoved, Proven, SendOrSwap, TokenIcon, Who, FromMine, MineGo, stageLabel, useSheetBack, openFocus, useOfferMine, useRelayFunded, Fee } from "../bits";
+import { Net, AddressInput, AmountBox, DoneBar, Money, NameMoved, Proven, SendOrSwap, Who, FromMine, MineGo, stageLabel, useSheetBack, openFocus, useOfferMine, useRelayFunded, Fee } from "../bits";
 import { Scanner } from "../Scanner";
 import { Select, assetOpt } from "./Pick";
 import { friendly } from "@/lib/friendly";
@@ -76,7 +76,11 @@ export function SafeSend({
   const [hash, setHash] = useState<Hash>();
   const [error, setError] = useState<string | null>(null);
 
-  const asset = useMemo(() => assets.find(a => key(a) === pick) ?? null, [assets, pick]);
+  const found = useMemo(() => assets.find(a => key(a) === pick) ?? null, [assets, pick]);
+  // Max empties the coin: once sent it's off the list, and this screen still says which coin and network it was
+  const was = useRef<Asset | null>(null);
+  if (found) was.current = found;
+  const asset = found ?? (stage !== "form" && was.current && key(was.current) === pick ? was.current : null);
   useEffect(() => {
     if (!pick && assets.length) setPick(key(assets[0]));
   }, [assets, pick]);
@@ -147,18 +151,43 @@ export function SafeSend({
   // why Review is grey, on a hover (Austin 12-01: atg..eth looked right and nothing said it wasn't)
   const why = ready ? undefined : !toInput.trim() ? "Add who to send to." : !resolved ? `No address for ${toInput.trim()}. Check the spelling.` : !asset ? "Nothing to send yet." : tooMuch ? "More than you have." : "Add an amount.";
 
+  const asking = useRef(0); // the newest ask: an older one's fee (another network's, after Back) is dropped
+  const [early, setEarly] = useState(false);
   async function review() {
+    const n = ++asking.current;
     setError(null);
     setStage("review");
     setQuote(null);
     try {
-      if (!st || !asset || base === null) throw new Error("Still loading");
-      if (!itself) setQuote(await quoteFor(base));
+      if (itself) return;
+      if (!st || !asset || base === null) return setEarly(true); // Review before the wallet was read: asked as soon as it is
+      const q = await quoteFor(base);
+      if (asking.current === n) setQuote(q);
     } catch (e: any) {
-      setError(friendly(e));
+      if (asking.current === n) setError(friendly(e));
     }
   }
+  useEffect(() => {
+    if (!early || !st) return;
+    setEarly(false);
+    if (stage === "review" && !quote) review();
+  }, [early, !!st]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the fee couldn't be read: ask again in 5 s, as a site's request does. Never sit on "…" with Sign off
+  const noFee = stage === "review" && !quote && !!error && !itself;
+  useEffect(() => {
+    if (!noFee) return;
+    const n = asking.current;
+    const t = setInterval(() => {
+      if (document.hidden || base === null) return;
+      ask.current(base)
+        .then(q => asking.current === n && live.current.stage === "review" && (setQuote(q), setError(null)))
+        .catch(() => {});
+    }, 5_000);
+    return () => clearInterval(t);
+  }, [noFee]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const ask = useRef(quoteFor); // today's, not the one from when the timer was set (that one never saw the wallet's state)
+  ask.current = quoteFor;
   async function quoteFor(amount: bigint) {
     if (!st || !asset) throw new Error("Still loading");
     // a first guess at the path (the budget check needs a fee), then the quote for that exact kind of send
@@ -176,6 +205,8 @@ export function SafeSend({
 
   // Max: the whole balance, less the fee when the fee is paid in this same token
   const [maxing, setMaxing] = useState(false);
+  const picked = useRef(pick);
+  picked.current = pick;
   async function max() {
     if (!asset) return;
     setError(null);
@@ -186,6 +217,7 @@ export function SafeSend({
       setMaxing(true);
       try {
         const q = await quoteFor(amt);
+        if (picked.current !== pick) return setMaxing(false); // another coin was picked meanwhile: not its amount
         amt -= BigInt(sendingUsdc ? q.feeUsdc : q.feeEth);
       } catch (e: any) {
         setMaxing(false);
@@ -267,7 +299,7 @@ export function SafeSend({
     } catch (e: any) {
       if (e instanceof Shared) return; // its page has the sheet now
       setError(friendly(e));
-      setStage("review");
+      if (!(e instanceof Late)) setStage("review"); // it's out: no second Sign, it could pay twice
     } finally {
       await wedgie?.close();
     }
@@ -351,7 +383,7 @@ export function SafeSend({
         )}
         <Progress stage={stage} chainId={chainId} hash={hash} />
         {!busy && (
-          <button className="btn wide" onClick={() => setStage("form")}>
+          <button className="btn wide" onClick={() => (asking.current++, setStage("form"))}>
             Back
           </button>
         )}

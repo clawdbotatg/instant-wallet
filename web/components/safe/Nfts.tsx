@@ -3,7 +3,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { chainById } from "@/lib/chains";
 import { loadHiddenNfts, saveHiddenNfts } from "@/lib/store";
 import { viaHome } from "@/lib/local";
 import type { Nft } from "@/lib/types";
@@ -20,12 +19,14 @@ export function NftGrid({ address }: { address: string }) {
   const [indexing, setIndexing] = useState<number | null>(null);
   useEffect(() => {
     setHiddenState(loadHiddenNfts());
+    setNfts(null); // another wallet's stay with it
     let soon: ReturnType<typeof setTimeout> | undefined;
     const load = () =>
       fetch(`/api/nfts?address=${address}`, { cache: "no-store" })
         .then(r => r.json())
         .then(j => {
-          if (j?.nfts) setNfts(j.nfts);
+          // `late`: networks that didn't answer this time. Their rows stay as they were
+          if (j?.nfts) setNfts(was => [...j.nfts, ...(was ?? []).filter(n => j.late?.includes(n.chainId))]);
           setIndexing(typeof j?.indexing === "number" ? j.indexing : null);
           clearTimeout(soon);
           if (typeof j?.indexing === "number") soon = setTimeout(load, 3_000);

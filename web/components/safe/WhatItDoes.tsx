@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { type Address, type Hex, formatUnits, getAddress } from "viem";
-import { amount, short, usd } from "@/lib/format";
+import { type Address, type Hex, formatUnits } from "viem";
+import { usd } from "@/lib/format";
 import { Money, Raw, WhatFor, Who, Words, FeeOf } from "../bits";
 import { txRows } from "@/lib/safe/raw";
 import { WARN, describe, ours, relayFee } from "@/lib/safe/describe";

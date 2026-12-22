@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { chainById } from "@/lib/chains";
 import { callsOf, relayFee } from "@/lib/safe/describe";
 import { type FeeToken, type Prepared, Shared, finishOwners, own, ownerSigners, prepareOwners } from "@/lib/safe/send";
 import { passkeySign } from "@/lib/safe/sign";

@@ -17,6 +17,7 @@ const key = (id: string) => `iws:name:${id}`;
 const YEAR = 365 * 86400;
 
 export async function GET(req: NextRequest) {
+  if (await tooMany(req, "name-get", 1200, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!ID.test(id)) return NextResponse.json({ error: "id?" }, { status: 400 });
   return NextResponse.json({ box: await kv(["GET", key(id)]) }, { headers: { "Cache-Control": "no-store" } });

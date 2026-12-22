@@ -2,7 +2,7 @@ import { tooMany } from "@/lib/limit";
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, http, isAddress } from "viem";
 import { mainnet } from "viem/chains";
-import { avatarUrl, nameAddress, primaryName } from "clear-signing-safe-kit";
+import { nameAddress, primaryName } from "clear-signing-safe-kit";
 import { fullName, ourLabel } from "@/lib/names";
 import { nameOwner, namesOf } from "@/lib/namesStore";
 import { mustRpc } from "@/lib/rpcServer";
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
       const n = await primaryName(client as any, address, chain);
       // no name yet: kept 5 min, not a day, so a name just set shows up soon everywhere
       const brief = { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=300" } };
-      if (n) return NextResponse.json({ address, name: n, avatar: (await avatarUrl(client as any, n)) ? `/api/avatar?name=${encodeURIComponent(n)}` : null }, keep); // the picture comes through us (/api/avatar)
+      if (n) return NextResponse.json({ address, name: n, avatar: `/api/avatar?name=${encodeURIComponent(n)}` }, keep); // the picture comes through us (/api/avatar); a name with none gets a 404 there and shows its blockie
       // no ENS name of its own: its inst.eth name (it can be renamed, so brief)
       const mine = await namesOf(address).catch(() => null);
       if (mine) return NextResponse.json({ address, name: fullName(mine.n), avatar: null }, brief);

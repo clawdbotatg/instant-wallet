@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { tooMany } from "@/lib/limit";
 import { getAddress, isAddress } from "viem";
 import { type Signed, authorize } from "@/lib/alerts";
 import {
@@ -41,6 +42,7 @@ export const maxDuration = 120; // take-back is two sends, each up to 25 s in li
  * Any admin sees every drop; set and takeback are for the wallet that made it.
  */
 export async function POST(req: NextRequest) {
+  if (await tooMany(req, "drop-admin", 1200, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   const b = await req.json().catch(() => null);
   if (!b || typeof b.op !== "string") return NextResponse.json({ error: "bad request" }, { status: 400 });
   try {

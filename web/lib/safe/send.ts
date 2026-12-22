@@ -157,8 +157,20 @@ async function post(body: { chainId: number; [k: string]: unknown }): Promise<Ha
   return j.hash;
 }
 
+/** Sent, and not on chain after 3 minutes. It can still land: a screen never goes back to Sign on this (a daily-limit
+ * send signed again is a second payment). It used to say "Cancelled." with Sign live (review 12-21). */
+export class Late extends Error {
+  constructor(message = "Slow to land. Check Activity before you send it again.") {
+    super(message);
+  }
+}
+
 export async function waitFor(chainId: number, hash: Hash) {
-  const rc = await publicClient(chainId).waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 1500 });
+  const rc = await publicClient(chainId)
+    .waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 1500 })
+    .catch(e => {
+      throw e?.name === "WaitForTransactionReceiptTimeoutError" ? new Late() : e;
+    });
   if (rc.status !== "success") throw new Error("It failed on the network. Nothing moved.");
   // it may have set this wallet's ENS name (the ENS app): useName re-reads the wallet's own name, past every cache
   try {
@@ -212,11 +224,17 @@ export async function prepareOwners(opts: OwnersOpts): Promise<Prepared> {
     return { opts, t, h: safeTxHash(chainId, a.address, t), fee: selfQuote(chainId, kind) };
   }
   const have = feeCoins(chainId, a.address);
-  const q = opts.quote && opts.quote.kind === kind && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(chainId, kind, opts.swapGas ?? opts.dappGas);
+  const q = opts.quote && opts.quote.chainId === chainId && opts.quote.kind === kind && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(chainId, kind, opts.swapGas ?? opts.dappGas);
   const h = await have;
   // neither coin covers the fee: say so now, not as a failed send (Austin 11-16: "any time the wallet detects that
   // we don't have gas, show that clearly")
-  if (h && h.usdc + (opts.lands?.usdc ?? 0n) < BigInt(q.feeUsdc) && h.eth + (opts.lands?.eth ?? 0n) < BigInt(q.feeEth)) throw new Error(noFeeText(chainId, q));
+  if (h && h.usdc + (opts.lands?.usdc ?? 0n) < BigInt(q.feeUsdc) && h.eth + (opts.lands?.eth ?? 0n) < BigInt(q.feeEth)) throw new Error(noFeeText(chainId));
+  // the coin picked can't cover the fee and the other can (a speck of USDC, no ETH): that one pays. Every screen's pick ends here
+  if (h) {
+    const covers = (c: FeeToken) => h[c] + (opts.lands?.[c] ?? 0n) >= BigInt(c === "usdc" ? q.feeUsdc : q.feeEth);
+    const other: FeeToken = opts.feeToken === "usdc" ? "eth" : "usdc";
+    if (!covers(opts.feeToken) && covers(other)) opts = { ...opts, feeToken: other };
+  }
   const t: SafeTx = batch([...opts.calls, feeCall(q, opts.feeToken)], opts.nonce ?? (await freshNonce(chainId, a.address, st)));
   return { opts, t, h: safeTxHash(chainId, a.address, t), fee: q };
 }
@@ -238,7 +256,7 @@ async function feeCoins(chainId: number, safe: Address): Promise<{ usdc: bigint;
 
 /** The one way to say this wallet can't pay its fee. It pays in USDC or the network's coin, either one (a browser
  * wallet pays its own gas in the coin only: hot.ts says that). */
-export function noFeeText(chainId: number, q?: Quote): string {
+export function noFeeText(chainId: number): string {
   const c = chainById(chainId);
   const sym = c?.native.symbol ?? "ETH", net = c?.name ?? "this network";
   return `Not enough ${c?.usdc ? `USDC or ${sym}` : sym} on ${net} for the fee.`;
@@ -340,7 +358,7 @@ export async function finishOwners(p: Prepared): Promise<Hash> {
     openTx(w);
     throw new Shared(w);
   }
-  stage("sending");
+  stage(p.opts.self ? "signing-hot" : "sending");
   const signatures = encodeSignatures(sigs);
   // on Activity's top until it lands, even if the sheet is pulled down now
   const out = startSending(chainId, a.address, p.opts.calls);
@@ -498,13 +516,13 @@ export async function budgetSend(opts: {
   if (!opts.self && st.deployed && (await selfFirst(st.chainId))) opts = { ...opts, self: true };
   if (opts.self && !st.deployed) throw new Error("Execute one with the fee first on this network. That sets the wallet up there.");
   if (opts.self && !hotAvailable()) throw new Error("No browser wallet here to execute it.");
-  const q = opts.self ? null : opts.quote && opts.quote.kind === "roles" && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(st.chainId, "roles");
+  const q = opts.self ? null : opts.quote && opts.quote.chainId === st.chainId && opts.quote.kind === "roles" && opts.quote.until > Date.now() + 30_000 ? opts.quote : await getQuote(st.chainId, "roles");
   const call = rolesSpendCall(q ? [...opts.calls, feeCall(q, opts.feeToken)] : opts.calls);
   const s: Hex = salt();
   const h = moduleTxHash(st.chainId, rolesAddress(a.address), call, s);
   stage("signing");
   const signature = await passkeySignRaw(a.credentialId, h);
-  stage("sending");
+  stage(opts.self ? "signing-hot" : "sending");
   const out = startSending(st.chainId, a.address, opts.calls);
   try {
     const hash = opts.self
@@ -584,7 +602,8 @@ export function plan(st: ChainState, a: SafeAccount, token: Address, amount: big
     const left = isEth ? st.budget.eth : st.budget.usdc;
     // a USDC fee on its own allowance doesn't come off the limit: the full limit can be sent
     const feeApart = isUsdc && feeIsSameToken && st.budget.feeUsdc !== null && fee <= st.budget.feeUsdc;
-    if (amount + (feeIsSameToken && !feeApart ? fee : 0n) <= left) return { path: "budget" as const, signers: [a.burnerSigner] };
+    // the limit's one call moves one coin: a fee in the other coin needs the signers
+    if (feeIsSameToken && amount + (feeApart ? 0n : fee) <= left) return { path: "budget" as const, signers: [a.burnerSigner] };
   }
   // a big move: enough owners for the threshold
   return { path: "owners" as const, signers: ownerSigners(st, a) };

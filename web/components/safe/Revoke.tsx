@@ -106,7 +106,7 @@ export function Revoke({ account, assets, states, bare, onDone, onRefresh, onPol
       const usdcAddr = chainById(chainId)?.usdc;
       const feeToken: FeeToken | null =
         usdcAddr && held(usdcAddr) > BigInt(q.feeUsdc) ? "usdc" : held(zeroAddress) > BigInt(q.feeEth) ? "eth" : null;
-      if (!feeToken) throw new Error(noFeeText(chainId, q));
+      if (!feeToken) throw new Error(noFeeText(chainId));
       const prepared = await prepareOwners({ account, state: st, calls, signers, feeToken, quote: q, dappGas, nonce: prev?.t.nonce, label: "Revoke" });
       put({ stage: "ready", pick, prepared });
     } catch (e: any) {
@@ -169,7 +169,10 @@ export function Revoke({ account, assets, states, bare, onDone, onRefresh, onPol
           {s.allowances && <ChainRepeat kind="allowance" account={account} st={s} assets={assets} onRefresh={onRefresh} onPoll={onPoll} toast={toast} />}
         </div>
       ))}
-      {read === chains.length && all.length === 0 && !shown.length && !states.some(s => s.repeat || s.allowances) && <p className="fine">No app can spend your coins.</p>}
+      {read === chains.length && all.length === 0 && !shown.length && !states.some(s => s.repeat || s.allowances) && (
+        // only what was looked at: not a watched plain address (no Safe to read), nor a network with no way to list them
+        <p className="fine">{(account.watch && !chains.length) || chains.some(id => found[id] === UNCHECKED) ? "Couldn't check every network." : "No app can spend your coins."}</p>
+      )}
       {canMine && all.length > 0 && (
         <label className="row" style={{ gap: 8 }}>
           <input type="checkbox" checked={mine} onChange={e => (setMine(e.target.checked), setRows({}))} />

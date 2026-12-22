@@ -48,7 +48,8 @@ function allow(chainId: number, spender: string, token: string, amount: bigint |
 
 /** The message's fields, as its types name them (struct by struct, arrays by index). */
 function fields(types: Record<string, { name: string; type: string }[]>, type: string, value: any, label: string, out: string[], depth = 0) {
-  if (out.length >= MOST_LINES || depth > 6) return;
+  if (out.length >= MOST_LINES) return;
+  if (depth > 6) return void out.push(`${label}: ${show(value)}`);
   const arr = /^(.*)\[\d*\]$/.exec(type);
   if (arr) {
     if (!Array.isArray(value)) return void out.push(`${label}: ${show(value)}`);
@@ -81,6 +82,7 @@ export function typedCard(raw: any, chainId: number, site: string): TypedCard {
     lines: [],
   };
   fields(types, primary, m, "", card.lines);
+  if (card.lines.length >= MOST_LINES) card.lines.push("More fields not shown.");
 
   const spender = addr(m.spender);
   // a token's own permit (EIP-2612; DAI's has holder / allowed): the token is the contract the domain names

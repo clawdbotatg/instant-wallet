@@ -23,7 +23,7 @@ EIP-5792 batches, ENS, one balance across 14 networks.
 Bad: no audit, no bug bounty, no private sends, the DAO can replace your keys after 7 days by
 default, most sends need our relay, the passkey only works on instantwallet.io, our server sees IP and address
 together, no changelog or signed builds, only the wedgie as a direct hardware wallet, one address for every site,
-light client only on Ethereum and Gnosis and off by default.
+light client only on Ethereum and Gnosis.
 
 ## Things we could do
 

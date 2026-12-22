@@ -1,27 +1,26 @@
 import { nativeSymbol } from "@/lib/chains";
 
 /** ETH in dollars, from our price server (it asked Coinbase from the browser: one more host that saw every review
- * screen), once per page. 0: not known. */
-let ethPrice = 0;
-export async function ethUsd(): Promise<number> {
-  if (ethPrice) return ethPrice;
-  const j = await fetch("/api/price?chain=1").then(r => r.json()).catch(() => null);
-  return (ethPrice = Number(j?.usd) || 0);
-}
+ * screen). 0: not known. */
+export const ethUsd = (): Promise<number> => nativeUsd(1);
 
-/** Any chain's native coin in dollars (ETH, POL, BNB, …), once per chain per page. 0: not known. */
-const native = new Map<number, Promise<number>>();
-export function nativeUsd(chainId: number): Promise<number> {
-  if (nativeSymbol(chainId) === "ETH") return ethUsd();
-  if (!native.has(chainId))
-    native.set(
-      chainId,
-      fetch(`/api/price?chain=${chainId}`)
-        .then(r => r.json())
-        .then(j => Number(j?.usd) || 0, () => 0)
-        .then(v => (v || native.delete(chainId), v)), // a price we couldn't get isn't kept: the next ask tries again
-    );
-  return native.get(chainId)!;
+/** Any chain's native coin in dollars (ETH, POL, BNB, …), kept a minute (a page can stay open for days). 0: not known. */
+const native = new Map<number, { at: number; was: number; p: Promise<number> }>();
+export function nativeUsd(chain: number): Promise<number> {
+  const chainId = nativeSymbol(chain) === "ETH" ? 1 : chain; // one price for ETH everywhere
+  const had = native.get(chainId);
+  if (had && Date.now() - had.at < 60_000) return had.p;
+  const e = { at: Date.now(), was: had?.was ?? 0, p: Promise.resolve(0) };
+  e.p = fetch(`/api/price?chain=${chainId}`)
+    .then(r => r.json())
+    .then(j => Number(j?.usd) || 0, () => 0)
+    .then(v => {
+      if (v) return (e.was = v);
+      e.at = 0; // not answered: the last price stands, and the next ask tries again
+      return e.was;
+    });
+  native.set(chainId, e);
+  return e.p;
 }
 
 /** Tokens in dollars, by address (lowercase), from our price server. A token with no price is left out. */

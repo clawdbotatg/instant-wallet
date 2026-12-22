@@ -3,13 +3,8 @@
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WalletKitTypes } from "@reown/walletkit";
-import { type Hex, decodeFunctionData, erc20Abi, formatEther, formatUnits } from "viem";
-import { chainById, nativeSymbol, publicClient } from "@/lib/chains";
-import { nativeUsd } from "@/lib/price";
-import { short, usd } from "@/lib/format";
 import { serveExtension } from "@/lib/extension";
 import { serveApps } from "@/lib/safeapps";
-import type { Account } from "@/lib/types";
 import {
   type Kit,
   type Pending,
@@ -25,9 +20,8 @@ import {
   toPending,
   triage,
 } from "@/lib/walletconnect";
-import { Blockie, Sheet, SiteRow, Who, useToast } from "./bits";
+import { Sheet, SiteRow, useToast } from "./bits";
 import { ErrorLine } from "./safe/WedgieButton";
-import { WhatItDoes } from "./safe/WhatItDoes";
 import { Scanner } from "./Scanner";
 import { friendly } from "@/lib/friendly";
 import { bio } from "@/lib/passkey";
@@ -49,13 +43,11 @@ export type Session = { topic: string; name: string; url: string; icon?: string 
  */
 export function ConnectLayer({
   address,
-  pairUri,
   chainIds,
   request,
   onSessions,
 }: {
   address: string;
-  pairUri?: string;
   chainIds?: number[];
   /** `onBusy(true)` while it signs and sends: the sheet can't be closed then */
   request: (pending: Pending, onDone: () => void, onNo: () => void, onBusy: (b: boolean) => void) => React.ReactNode;
@@ -68,13 +60,13 @@ export function ConnectLayer({
   // a wc: link came in. A wallet that never connects a site never starts it.
   const [on, setOn] = useState(false);
   useEffect(() => {
-    if (sheet || pairUri) return setOn(true);
+    if (sheet) return setOn(true);
     let live = true;
     wcWanted().then(w => live && w && setOn(true));
     return () => {
       live = false;
     };
-  }, [sheet, pairUri]);
+  }, [sheet]);
   const [proposal, setProposal] = useState<WalletKitTypes.SessionProposal | null>(null);
   const [queue, setQueue] = useState<Pending[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -191,15 +183,6 @@ export function ConnectLayer({
     window.addEventListener("iw:walletconnect", open);
     return () => window.removeEventListener("iw:walletconnect", open);
   }, []);
-
-  // a /wc?uri=… link: pair once the client is up
-  useEffect(() => {
-    if (!kit || !pairUri) return;
-    pair(pairUri).catch(err => {
-      setSheet(true);
-      setError(friendly(err));
-    });
-  }, [kit, pairUri]);
 
   const current = queue[0];
   // signing or sending: closing the sheet then would tell the site "rejected" while the transaction still goes out

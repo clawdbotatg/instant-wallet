@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { dailySummary } from "@/lib/rpcWatch";
-import { forget, getContacts, notify, once, recoveryText, running, wallets } from "@/lib/alerts";
+import { forget, getContacts, notify, once, recoveryText, running, stash, wallets } from "@/lib/alerts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+const HOLD = 120;
+const KEEP = 120 * 24 * 3600; // longer than the longest wait (60 days)
 
 /**
  * The recovery watcher: every listed wallet, every chain. Hit every 5 minutes (.github/workflows/alerts.yaml).
@@ -27,8 +29,9 @@ export async function GET() {
     const id = `${r.chainId}:${r.wallet.toLowerCase()}:${r.executeAfter}`;
     const soon = r.executeAfter - now < 24 * 3600;
     // the first alert, then a last one in its final day (a recovery that starts with < 1 day left gets one)
-    const fresh = await once(`sent:${id}`, 30 * 24 * 3600);
-    const last = soon && !fresh && (await once(`soon:${id}`, 30 * 24 * 3600));
+    // held for 2 minutes, kept once it got through: a run that dies half way doesn't leave it marked sent
+    const fresh = await once(`sent:${id}`, HOLD);
+    const last = soon && !fresh && (await once(`soon:${id}`, HOLD));
     if (!fresh && !last) continue;
     const { subject, text } = recoveryText(r, !fresh);
     const reached = { n: 0 };
@@ -38,7 +41,10 @@ export async function GET() {
       // nobody got it: try again next run. (One channel down while another works is not retried: no repeats.)
       await forget(fresh ? `sent:${id}` : `soon:${id}`).catch(() => {});
       missed.push(id);
-    } else sent.push(id);
+    } else {
+      await stash(fresh ? `sent:${id}` : `soon:${id}`, "1", KEEP);
+      sent.push(id);
+    }
   }
   return NextResponse.json({ wallets: list.length, sent, missed, errors }, { status: missed.length || unread.length ? 500 : 200 });
 }

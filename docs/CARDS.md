@@ -28,7 +28,9 @@ Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The co
 ## Rules
 
 - One card at a time. None while a site is connected, a transaction waits, or a sheet is open.
-- x hides it 30 days. A second x: gone for good, still in Apps, ENS (not agreed yet).
+- x hides it 3 days. A second x: gone for good. Either time, "Changed your mind? Apps → ENS" takes its place for 8
+  seconds, a ring running out; a tap opens the app. The wallet tells the app its inst.eth name (`?name=`), or the app
+  couldn't find it.
 - Never on a watched wallet.
 
 ## Renames

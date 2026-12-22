@@ -2,7 +2,7 @@
 
 ## Built (2026-10-28)
 
-The **Apps** button (where Swap was) opens a list. Swap is first and opens our own sheet. Everything else is a Safe App
+The **Apps** button (where Swap was) opens a list. Swap is first (then ENS, Austin 12-22) and opens our own sheet. Everything else is a Safe App
 in a full-screen frame, talking to the wallet on one network (picker in the frame's top bar). There's also a box to
 paste any Safe App's link.
 

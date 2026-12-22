@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type Address, encodeFunctionData, parseAbi } from "viem";
 import { usd } from "@/lib/format";
 import { REVERSE_REGISTRAR, ourLabel } from "@/lib/names";
@@ -42,6 +42,31 @@ function HomeCard({ icon, say, name, go, onGo, onNo }: { icon: string; say: stri
   );
 }
 
+const LATER_MS = 8_000;
+/** Right after the ✕, in the card's place: where to find it later. A tap opens it. The ring runs out, then it's gone. */
+function LaterCard({ icon, app, onOpen, onEnd }: { icon: string; app: string; onOpen: () => void; onEnd: () => void }) {
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => {
+    const t = setTimeout(() => end.current(), LATER_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <button className="card home-card later" onClick={onOpen}>
+      <span className="row">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={icon} alt="" width={36} height={36} />
+        <span className="grow">
+          Changed your mind? <b style={{ whiteSpace: "nowrap" }}>Apps → {app}</b>
+        </span>
+        <svg className="ring" viewBox="0 0 24 24" width={28} height={28} aria-hidden>
+          <circle cx={12} cy={12} r={9} pathLength={1} style={{ animationDuration: `${LATER_MS}ms` }} />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
 /** What this browser remembers of a card: how often it was closed, when last, and when its transaction went out. */
 type Kept = { no: number; at: number; sent?: number };
 const DAY = 86_400_000;
@@ -57,8 +82,8 @@ const save = (k: string, v: Kept) => {
     localStorage.setItem(k, JSON.stringify(v));
   } catch {}
 };
-/** Closed once: back after 30 days. Twice: gone. Just sent: not offered again while it lands. */
-const quiet = (v: Kept) => v.no >= 2 || (v.no === 1 && Date.now() - v.at < 30 * DAY) || (!!v.sent && Date.now() - v.sent < 600_000);
+/** Closed once: back after 3 days. Twice: gone (Austin 12-22). Just sent: not offered again while it lands. */
+const quiet = (v: Kept) => v.no >= 2 || (v.no === 1 && Date.now() - v.at < 3 * DAY) || (!!v.sent && Date.now() - v.sent < 600_000);
 
 const MAX_FEE_USD = 1; // over this the card waits for cheaper gas
 
@@ -67,10 +92,11 @@ const MAX_FEE_USD = 1; // over this the card waits for cheaper gas
  * transaction on Ethereum, on the same signing card as a site's; the wallet pays the usual fee. Shown only when the
  * record isn't this name yet, the wallet can pay, and the fee is small. A wallet with an ENS name of its own: never.
  */
-export function OnchainCard({ account, state, name, feeToken, funds }: { account: SafeAccount; state: ChainState; name: string; feeToken: FeeToken; funds: string }) {
+export function OnchainCard({ account, state, name, feeToken, funds, onApp }: { account: SafeAccount; state: ChainState; name: string; feeToken: FeeToken; funds: string; onApp: () => void }) {
   const key = `iws.card.onchain.${account.address.toLowerCase()}.${name}`;
   const [kept, setKept] = useState<Kept | null>(null);
   const [wanted, setWanted] = useState(false); // the chain says another name, or none
+  const [closed, setClosed] = useState(false); // the ✕ was just tapped
   const [p, setP] = useState<Prepared | null>(null);
   const calls = useMemo(() => [{ to: REVERSE_REGISTRAR, value: 0n, data: encodeFunctionData({ abi: parseAbi(["function setName(string name)"]), functionName: "setName", args: [name] }) }], [name]);
   useEffect(() => setKept(load(key)), [key]);
@@ -109,6 +135,7 @@ export function OnchainCard({ account, state, name, feeToken, funds }: { account
   useRequote(p, setP, off);
 
   const fee = p && !p.opts.self ? Number(p.fee.feeUsdc) / 1e6 : null;
+  if (closed) return <LaterCard icon="/apps/ens.svg" app="ENS" onOpen={() => (setClosed(false), onApp())} onEnd={() => setClosed(false)} />;
   if (off || !wanted || fee === null || fee > MAX_FEE_USD) return null;
   const keep = (v: Kept) => (save(key, v), setKept(v));
   return (
@@ -123,7 +150,7 @@ export function OnchainCard({ account, state, name, feeToken, funds }: { account
           () => {}, // Reject: the card stays
         )
       }
-      onNo={() => keep({ no: kept!.no + 1, at: Date.now() })}
+      onNo={() => (setClosed(true), keep({ no: kept!.no + 1, at: Date.now() }))}
     />
   );
 }

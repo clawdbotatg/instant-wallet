@@ -16,6 +16,7 @@ export const APPS_URL = process.env.NEXT_PUBLIC_APPS_URL || "https://instant-wal
 
 const ALL: AppEntry[] = [
   { id: "swap", name: "Swap", what: "Best price from Uniswap, LI.FI or CoW, any network", chains: CHAINS.map(c => c.id) },
+  { id: "ens", name: "ENS", what: "Get a name like alice.eth", chains: [1], url: `${APPS_URL}/ens`, icon: "/apps/ens.svg" },
   { id: "revoke", name: "Revoke", what: "See and stop every app that can spend your coins", chains: CHAINS.map(c => c.id), icon: "/apps/revoke.svg" },
   { id: "earn", name: "Earn", what: "Best interest on USDC or ETH: Aave, Compound, Spark, Morpho", chains: [8453, 1], url: `${APPS_URL}/earn`, icon: "/apps/earn.svg" },
   { id: "borrow", name: "Borrow", what: "Borrow USDC, USDT or ETH: Aave, Compound, Morpho", chains: [8453, 1], url: `${APPS_URL}/borrow`, icon: "/apps/borrow.svg" },
@@ -24,7 +25,6 @@ const ALL: AppEntry[] = [
   { id: "daily", name: "Daily", what: "Buy a little ETH every day, or sell a little", chains: [8453, 1], url: `${APPS_URL}/daily`, icon: "/apps/daily.svg", needs: "repeat" },
   { id: "stop", name: "Stop loss", what: "Sell your ETH if its price drops to a line", chains: [8453, 1], url: `${APPS_URL}/stop`, icon: "/apps/stop.svg", needs: "repeat" },
   { id: "allowance", name: "Allowance", what: "Let another wallet take a set amount each day, week or month", chains: [8453, 1], url: `${APPS_URL}/allowance`, icon: "/apps/allowance.svg", needs: "allowance" },
-  { id: "ens", name: "ENS", what: "Get a name like alice.eth", chains: [1], url: `${APPS_URL}/ens`, icon: "/apps/ens.svg" },
   { id: "morpho", name: "Morpho", what: "Earn interest on USDC", chains: [8453, 1], url: `${APPS_URL}/morpho`, icon: "/apps/morpho.svg" },
   // tested in our frame on a Base fork, 10-28 (tools/apps-connect-probe.mjs): these connect. Aave, CoW Swap, Revoke,
   // LlamaPay, Lagoon only accept app.safe.global; Spark, Velora, DeFi Saver, Snapshot never ask.
@@ -60,6 +60,9 @@ const SITES: [RegExp, string, string?][] = [
   [/^aerodrome/i, "aerodrome"],
   [/^venus/i, "venus"],
 ];
+
+/** The ENS app told the wallet's inst.eth name: no index of ENS names has those, so it can't find it by itself. */
+export const withName = (a: AppEntry, name: string | null): AppEntry => (a.id === "ens" && a.url && name ? { ...a, url: `${a.url}?name=${encodeURIComponent(name)}` } : a);
 
 /**
  * The app a position opens in, on its network (Austin 11-20: a tap on a position went to the website, though the

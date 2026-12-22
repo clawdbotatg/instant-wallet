@@ -30,7 +30,7 @@ import { Revoke } from "./Revoke";
 import { SafeSwap } from "./SafeSwap";
 import { AppFrame, AppList } from "./Apps";
 import { ChainRepeat } from "./Repeat";
-import type { AppEntry } from "@/lib/apps";
+import { type AppEntry, APPS, withName } from "@/lib/apps";
 import { type Confirm, SafeWelcome, signIn } from "./SafeWelcome";
 import { ErrorLine, WedgieIcon, WedgieProgress } from "./WedgieButton";
 import { Progress, useSendProgress } from "./Progress";
@@ -832,6 +832,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
             state={eth1}
             name={instName}
             feeToken={feeTokenOn(1)}
+            onApp={() => setApp(withName(APPS.find(a => a.id === "ens")!, instName))}
             funds={assets.filter(a => a.chainId === 1).map(a => `${a.asset}:${a.balance}`).join()}
           />
         )}
@@ -924,7 +925,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           {view.kind === "tx" && <TxPage key={view.code} chainId={view.chainId} safe={view.safe} code={view.code} />}
           {view.kind === "sendAll" && <SendAll account={account} assets={assets} states={states} onDone={close} />}
           {view.kind === "recover" && <Recover account={account} parties={parties} newSigner={recoverTo} onRefresh={refresh} />}
-          {view.kind === "apps" && <AppList onOpen={a => (setApp(a), close())} />}
+          {view.kind === "apps" && <AppList onOpen={a => (setApp(withName(a, instName)), close())} />}
           {view.kind === "swap" && <SafeSwap account={account} assets={assets} states={states} start={view.asset} amount={view.amount} fund={view.fund} chart={view.chart} onSend={(asset, amount) => setView({ kind: "send", asset, amount, to: view.to ?? "", chart: view.chart })} onDone={close} />}
           {view.kind === "deposit" && <Deposit account={account} onReceive={() => setView({ kind: "receive" })} />}
           {view.kind === "receive" && (

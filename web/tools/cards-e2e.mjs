@@ -49,7 +49,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", {
 });
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").tap();
-const home = () => page.getByText("Deposit", { exact: true }).waitFor({ timeout: 25000 });
+const home = () => page.getByText("Apps", { exact: true }).waitFor({ timeout: 25000 });
 await home();
 const safe = (await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")))).address;
 

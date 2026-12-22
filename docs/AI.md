@@ -34,13 +34,26 @@ button. Later our own chat uses the same tools.
 - **"Why can't I move this?"** `GET /api/ai/why?wallet&chain&coin&to&amount`. It tries the transfer in the simulator and
   checks the usual reasons: no coin for the fee, over the daily limit, needs another signer, the coin is a position's
   receipt, the coin itself blocks it. It answers with the reason and the fix.
+- **Look inside any contract** (Austin 12-22: "why can't I send my FOLD?" must end at "it's locked, until then"). The
+  usual reasons above are a short list; this is for all the rest. The AI does the thinking, we give it the tools:
+  - `contract`: its verified source and functions (Sourcify, then Etherscan), through a proxy to the real one.
+  - `read`: call any read function on it.
+  - `try`: run any call as this wallet, nothing sent, and get the error by its name, not hex.
+  - `history`: the coin's transfers in and out of this wallet.
+  - `/skill.md` teaches the steps: try it, name the error, find it in the source, read the numbers behind it, say why
+    and when it ends.
+  - A contract's source and names are a stranger's words too (rule 4). No source: say so, never guess.
+  - Tried by hand on FOLD, 12-22: the transfer fails with `InsufficientUnlockedBalance`, the source has
+    `transferableBalanceOf`, `locks` and `lockPolicyOf`, and those give the amount free now and the end date. No code
+    of ours knows FOLD.
 - **`/skill.md`**: what the wallet is, what to ask, how to set things up, the rules above. `/llms.txt` points to it.
 - **An MCP server at `/mcp`**, for Claude, ChatGPT and Claude Code. The same functions, nothing of its own.
 - No token: an address is public and these reads are open already. Limited per IP. Cloud AIs share IPs, so the limit
   has to be checked against real use.
 
 **Done when:** a fresh Claude given only the skill link answers about 20 set questions on a test wallet correctly
-(how much, where, who signs, why won't this move). The questions become a check in `web/tools/`.
+(how much, where, who signs, why won't this move). FOLD is one of them, and so is a
+coin with a lock it has never seen. The questions become a check in `web/tools/`.
 
 ## 2. Find
 

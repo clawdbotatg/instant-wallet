@@ -14,15 +14,25 @@ import { useRequote } from "./Progress";
 /**
  * Home's one card, between Deposit / Apps and the coins (docs/CARDS.md): one thing to do onchain, on behalf of an app.
  * Built in, never sold, taps never counted. The app's logo, `say` (six words at most: same-check), one dark button,
- * the ✕. The control says it, not a sentence (EXPECTATIONS, Words).
+ * the ✕. `name`: the part of `say` that stands out, in the call-to-action green (Austin 12-22). The control says it, not a sentence (EXPECTATIONS, Words).
  */
-function HomeCard({ icon, say, go, onGo, onNo }: { icon: string; say: string; go: string; onGo: () => void; onNo: () => void }) {
+function HomeCard({ icon, say, name, go, onGo, onNo }: { icon: string; say: string; name?: string; go: string; onGo: () => void; onNo: () => void }) {
   return (
     <div className="card home-card">
       <div className="row">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={icon} alt="" width={36} height={36} />
-        <b className="grow">{say}</b>
+        <b className="grow">
+          {name && say.includes(name) ? (
+            <>
+              {say.slice(0, say.indexOf(name))}
+              <span className="home-card-name">{name}</span>
+              {say.slice(say.indexOf(name) + name.length)}
+            </>
+          ) : (
+            say
+          )}
+        </b>
         <RemoveX label="No thanks" onClick={onNo} />
       </div>
       <button className="btn btn-dark wide" onClick={onGo}>
@@ -105,6 +115,7 @@ export function OnchainCard({ account, state, name, feeToken, funds }: { account
     <HomeCard
       icon="/apps/ens.svg"
       say={`Show ${name} in other apps`}
+      name={name}
       go={`Set onchain ~${usd(fee)}`}
       onGo={() =>
         askCard({ name: "ENS", url: "https://ens.domains", icon: "/apps/ens.svg" }, 1, calls as { to: Address; value: bigint; data: `0x${string}` }[]).then(

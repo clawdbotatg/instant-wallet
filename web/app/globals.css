@@ -290,6 +290,7 @@ div.asset:active { background: none; }
 /* Home's one card (Cards.tsx) */
 .home-card { display: grid; gap: 12px; animation: fade .3s; }
 .home-card b { overflow-wrap: anywhere; }
+.home-card-name { color: var(--mint-d); }
 
 /* NFTs (Nfts.tsx) */
 .sites-head { padding: 6px 10px 4px; }

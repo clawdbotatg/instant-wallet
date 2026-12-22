@@ -20,7 +20,7 @@ Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The co
 
     (ENS logo)  Show atg.inst.eth in other apps   [Set onchain ~$0.05]   x
 
-- Those words are Austin's pick (12-22).
+- Those words are Austin's pick (12-22). The name is the call-to-action green.
 - One transaction, `setName` on ENS's reverse registrar, through the normal signing screen.
 - The button has the live fee, about (Austin 12-22). No fee yet: no card.
 - Only when the wallet has enough on Ethereum to pay and the fee is under $1.

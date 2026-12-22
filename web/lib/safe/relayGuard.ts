@@ -1,6 +1,6 @@
 import "server-only";
 import { type Address, type Hex, keccak256, size, slice } from "viem";
-import { MODULE_FACTORY, MULTICALL3, PASSKEY_FACTORY, RECOVERY_MODULES, ROLES_MASTERCOPY } from "./config";
+import { MODULE_FACTORY, PASSKEY_FACTORY, RECOVERY_MODULES, ROLES_MASTERCOPY } from "./config";
 import { type Call, rolesAddress } from "./core";
 import { POPULAR, approvesRouter, checkSwap, isSwapTarget } from "./swap";
 import { repeatCall } from "./repeat";
@@ -157,9 +157,6 @@ async function unlock(k: string, mine: string) {
     if ((await kv(["GET", k])) === mine) await kv(["DEL", k]);
   }
 }
-
-/** A per-chain lock around nonce pick + broadcast. */
-export const withChainLock = <T>(chainId: number, fn: () => Promise<T>, waitMs?: number) => withLock(`lock:${chainId}`, fn, waitMs);
 
 /** How long a key's last nonce is remembered, in seconds. */
 export const NONCE_MEMORY = 10;

@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
       edit = c => void (c.push = (c.push ?? []).filter(p => p.endpoint !== ch.endpoint));
       break;
     case "test":
+      if (old.email && (await tooManyOf("alertmail", old.email, 5, 86400))) return NextResponse.json({ error: "That address got enough mail from us today. Try tomorrow." }, { status: 429 });
       break;
     default:
       return NextResponse.json({ error: "unknown change" }, { status: 400 });

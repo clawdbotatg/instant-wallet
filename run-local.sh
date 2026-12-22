@@ -6,7 +6,8 @@
 #   ./run-local.sh --install  keep it running in the background, and start it at login (--uninstall: stop that)
 #   ./run-local.sh --remove   take local.instantwallet.io out of /etc/hosts (and --uninstall)
 #
-# The first run asks for your Mac password twice (the certificate, the hosts line) and for an Alchemy key.
+# The first run asks for your Mac password twice (the certificate, the hosts line), for your own node, and for an
+# Alchemy key (not needed with a node: Enter skips it).
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
@@ -25,7 +26,7 @@ LABEL=io.instantwallet.local
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 uninstall() { launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true; rm -f "$PLIST"; }
 if [ "${1:-}" = "--install" ]; then
-  grep -q '^ALCHEMY_API_KEY=.' "$ENV" 2>/dev/null && [ -f "$DIR/$NAME.pem" ] || { echo "Run ./run-local.sh once first (it asks for your password and your Alchemy key)."; exit 1; }
+  grep -qE '^(ALCHEMY_API_KEY=.|RPC_URL_)' "$ENV" 2>/dev/null && [ -f "$DIR/$NAME.pem" ] || { echo "Run ./run-local.sh once first (it asks for your password, and your node or an Alchemy key)."; exit 1; }
   uninstall
   mkdir -p "$HOME/Library/LaunchAgents"
   cat > "$PLIST" <<PL
@@ -36,6 +37,9 @@ if [ "${1:-}" = "--install" ]; then
   <key>ProgramArguments</key><array><string>$PWD/run-local.sh</string></array>
   <key>EnvironmentVariables</key><dict>
     <key>NO_OPEN</key><string>1</string>
+    <key>IW_PORT</key><string>$PORT</string>
+    <key>IW_APPS_PORT</key><string>${IW_APPS_PORT:-4174}</string>
+    <key>IW_APPS</key><string>${IW_APPS:-}</string>
     <key>PATH</key><string>$(dirname "$(command -v node)"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key><true/>
@@ -88,21 +92,14 @@ if ! grep -q "$NAME" /etc/hosts; then
   sudo killall -HUP mDNSResponder 2>/dev/null || true
 fi
 
-# 4. your own Alchemy key (reads balances and sends; free)
-if ! grep -q '^ALCHEMY_API_KEY=.' "$ENV" 2>/dev/null; then
-  say "An Alchemy key is needed: sign in at https://dashboard.alchemy.com, create an app, copy its API key."
-  read -r -p "Paste it here: " KEY
-  [ -n "$KEY" ] || { echo "No key, stopping."; exit 1; }
-  echo "ALCHEMY_API_KEY=$KEY" >> "$ENV"
-fi
-
-# 4b. your own node, if you run one (optional): it carries the chain reads and your relay's sends
+# 4. your own node, if you run one: it carries the chain reads and your relay's sends. With one, nothing below
+# needs Alchemy on its network
 if ! grep -q '^RPC_URL_' "$ENV" 2>/dev/null && [ -t 0 ]; then
   GUESS=""
   for u in http://127.0.0.1:8545 http://localhost:8545; do
     curl -sf -m 2 -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$u" >/dev/null && { GUESS=$u; break; }
   done
-  say "Your own node? Paste its URL, or press Enter to use Alchemy only.${GUESS:+ (Found one at $GUESS: type y to use it.)}"
+  say "Your own node? Paste its URL, or press Enter to use Alchemy.${GUESS:+ (Found one at $GUESS: type y to use it.)}"
   read -r -p "Node URL: " NODE
   [ "$NODE" = "y" ] && NODE=$GUESS
   if [ -n "$NODE" ]; then
@@ -111,8 +108,27 @@ if ! grep -q '^RPC_URL_' "$ENV" 2>/dev/null && [ -t 0 ]; then
       echo "RPC_URL_$((HEX))=$NODE" >> "$ENV"
       echo "Using your node for network $((HEX))."
     else
-      echo "That node didn't answer; using Alchemy. Add it later in web/.env.local as RPC_URL_<chainId>=<url>."
+      echo "That node didn't answer. Add it later in web/.env.local as RPC_URL_<chainId>=<url>."
     fi
+  fi
+fi
+
+# 4b. an Alchemy key (free): needed with no node. With a node it only adds the networks you have no node for, and
+# Enter skips it (an empty ALCHEMY_API_KEY= line is kept, so it isn't asked again)
+if ! grep -q '^ALCHEMY_API_KEY=' "$ENV" 2>/dev/null || { ! grep -q '^ALCHEMY_API_KEY=.' "$ENV" 2>/dev/null && ! grep -q '^RPC_URL_' "$ENV" 2>/dev/null; }; then
+  if grep -q '^RPC_URL_' "$ENV" 2>/dev/null; then
+    if [ -t 0 ]; then
+      say "An Alchemy key, for the networks you have no node for? Paste it, or press Enter for your node only."
+      read -r -p "Alchemy key: " KEY
+      echo "ALCHEMY_API_KEY=$KEY" >> "$ENV"
+    fi
+  else
+    say "No node, so an Alchemy key is needed: sign in at https://dashboard.alchemy.com, create an app, copy its API key."
+    read -r -p "Paste it here: " KEY
+    [ -n "$KEY" ] || { echo "No node and no key, stopping."; exit 1; }
+    # a line left empty by an earlier run goes
+    [ -f "$ENV" ] && sed -i '' '/^ALCHEMY_API_KEY=$/d' "$ENV"
+    echo "ALCHEMY_API_KEY=$KEY" >> "$ENV"
   fi
 fi
 
@@ -142,9 +158,10 @@ fi
 
 # 4d. your own indexer (github.com/clawdbotatg/iw-indexer): coins and prices from your node, not Alchemy, on the
 # networks you have a node for: set in Settings → Balances and prices (kept by the indexer), each RPC_URL_<chainId>
-# in web/.env.local, and an Ethereum node on this computer (127.0.0.1:8545) found by itself. A node on this computer
-# may not search history fast (a light client: 512 blocks at a time), so the history search goes to Alchemy
-# (LOGS_URL_<chainId>). Always started (with no node it reads nothing: Alchemy, until one is set). Needs Node 22.18+.
+# in web/.env.local, and an Ethereum node on this computer (127.0.0.1:8545) found by itself. The history search
+# goes to your node too when it can do it (asked below: a wide search, and logs from half the chain ago). A node
+# that can't (a light client: 512 blocks at a time; a node that threw old logs away) has it done by Alchemy
+# (LOGS_URL_<chainId>), if there is a key. Always started (with no node it reads nothing: Alchemy, until one is set). Needs Node 22.18+.
 IXDIR="$DIR/iw-indexer"
 IX=""
 IXENV="$( (grep '^RPC_URL_' "$ENV" 2>/dev/null || true) | xargs)"
@@ -152,7 +169,18 @@ if ! grep -q '^RPC_URL_1=' "$ENV" 2>/dev/null && curl -sf -m 2 -H 'content-type:
   IXENV="$IXENV RPC_URL_1=http://127.0.0.1:8545"
   echo "Found your Ethereum node at 127.0.0.1:8545: your indexer reads from it."
 fi
-AK="$( (grep '^ALCHEMY_API_KEY=' "$ENV" || true) | cut -d= -f2-)"
+AK="$( (grep '^ALCHEMY_API_KEY=' "$ENV" || true) | tail -1 | cut -d= -f2-)"
+# can this node search history by itself? A search 5,000 blocks wide must be answered, and three blocks from half
+# the chain ago must still have their logs.
+ask() { curl -sf -m 20 -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$2\",\"params\":$3}" "$1"; }
+searches() {
+  local head h
+  head=$(ask "$1" eth_blockNumber '[]' | grep -oE '"result":"0x[0-9a-fA-F]+"' | grep -oE '0x[0-9a-fA-F]+') || return 1
+  h=$((head))
+  [ "$h" -gt 10000 ] || return 0
+  ask "$1" eth_getLogs "[{\"fromBlock\":\"$(printf '0x%x' $((h - 5000)))\",\"toBlock\":\"$(printf '0x%x' "$h")\",\"address\":\"0x000000000000000000000000000000000000dEaD\"}]" | grep -q '"result"' || return 1
+  ask "$1" eth_getLogs "[{\"fromBlock\":\"$(printf '0x%x' $((h / 2)))\",\"toBlock\":\"$(printf '0x%x' $((h / 2 + 2)))\"}]" | grep -q '"logIndex"'
+}
 # your node's consensus side (its beacon API), on Ethereum and Gnosis: with it the light client in your browser
 # builds its own proofs from your node and asks no prover (web/app/api/beacon). Looked for beside the node, on the
 # usual ports (Lighthouse 5052, Prysm 3500, Teku 5051, Lodestar 9596, Nimbus 5052); or set BEACON_URL_<chainId>
@@ -178,7 +206,16 @@ done
 for kv in $IXENV; do
   id="${kv%%=*}"; id="${id#RPC_URL_}"; url="${kv#*=}"
   case "$id" in 1) net=eth;; 8453) net=base;; 10) net=opt;; 42161) net=arb;; *) net="";; esac
-  case "$url" in http://127.0.0.1*|http://localhost*) [ -n "$net" ] && [ -n "$AK" ] && IXENV="$IXENV LOGS_URL_$id=https://$net-mainnet.g.alchemy.com/v2/$AK";; esac
+  if searches "$url"; then
+    echo "Your node for network $id searches its own history: Alchemy isn't asked."
+  elif [ -n "$net" ] && [ -n "$AK" ]; then
+    IXENV="$IXENV LOGS_URL_$id=https://$net-mainnet.g.alchemy.com/v2/$AK"
+    echo "Your node for network $id can't search its history (a light client, or old logs thrown away): Alchemy does that search."
+  elif [ -n "$AK" ]; then
+    echo "Your node for network $id can't search its history: old Activity may be missing."
+  else
+    echo "Your node for network $id can't search its history, and there's no Alchemy key: old Activity may be missing."
+  fi
 done
 if node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)'; then
   if [ -d "$IXDIR" ]; then
@@ -220,6 +257,30 @@ else
   echo "Your simulator needs Node 24 or newer (brew upgrade node); sim.instantwallet.io runs your transactions for now."
 fi
 
+# 4g. your own positions service (github.com/clawdbotatg/iw-positions): Aave, Spark, Compound, Morpho and Uniswap v3
+# positions, read from the chain, not Zerion. On Ethereum, Base, Arbitrum and Optimism: from your node where you
+# have one (web/.env.local, or set in Settings: it follows your indexer), from Alchemy on the rest if there is a key.
+# With Settings → No external traffic on, only your nodes. Its log: ~/.instantwallet-local/positions.log. Needs
+# Node 22.18+.
+PXDIR="$DIR/iw-positions"
+PX=""
+PXENV="$( (grep '^RPC_URL_' "$ENV" 2>/dev/null || true) | xargs)"
+for pair in 1:eth 8453:base 42161:arb 10:opt; do
+  id="${pair%%:*}"; net="${pair#*:}"
+  case " $PXENV " in *" RPC_URL_$id="*) ;; *) [ -n "$AK" ] && PXENV="$PXENV RPC_URL_$id=https://$net-mainnet.g.alchemy.com/v2/$AK";; esac
+done
+if node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)'; then
+  if [ -d "$PXDIR" ]; then
+    (git -C "$PXDIR" fetch -q --depth 1 origin HEAD && git -C "$PXDIR" reset -q --hard FETCH_HEAD) 2>/dev/null || echo "Couldn't update the positions service (offline?); using the copy you have."
+  else
+    say "Getting your positions service"
+    git clone -q --depth 1 https://github.com/clawdbotatg/iw-positions.git "$PXDIR" || echo "Couldn't get the positions service; positions come from Zerion if you have its key."
+  fi
+  [ -f "$PXDIR/package.json" ] && (cd "$PXDIR" && npm install -s --omit=dev --no-audit --no-fund) && PX=1
+else
+  echo "Your positions service needs Node 22.18 or newer (brew upgrade node); positions come from Zerion if you have its key."
+fi
+
 # 4f. your own copy of the apps (github.com/clawdbotatg/instant-wallet-apps): Earn, Borrow, Stake ETH, ENS, Morpho.
 # Built here and served at https://local.instantwallet.io:4174: another address than the wallet's, so an app's page
 # can't reach into the wallet's. They read the chain through the wallet (your node). With Settings → No external
@@ -248,34 +309,11 @@ if [ "${IW_APPS:-}" != "hosted" ] && [ -f "$APPSDIR/tools/serve.mjs" ]; then
     else echo "The apps didn't build; they come from instant-wallet-apps.vercel.app."; fi
   fi
 fi
-# a busy port never stops the wallet: the apps come from the hosted copy then
-if [ -n "$APPS" ]; then
-  for p in "$APPS_PORT" "$APPS_IN"; do
-    if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "Port $p is in use, so the apps come from instant-wallet-apps.vercel.app (another port: IW_APPS_PORT=4274 ./run-local.sh)."
-      APPS=""
-    fi
-  done
-fi
-
-# 5. build
-for p in "$PORT" 443 ${SIM:+8645}; do
+# the wallet's own ports first: a copy already running keeps everything it has
+for p in "$PORT" 443; do
   if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "Port $p is in use. Stop what's on it (or IW_PORT=3001 ./run-local.sh)."; exit 1; fi
 done
-# build only when the code changed since the last build (git's commit and any edits)
-# the apps' address is built into the page, so a change of it is a new build
-[ -n "$APPS" ] && export NEXT_PUBLIC_APPS_URL="https://$NAME:$APPS_PORT"
-STAMP="$(git rev-parse HEAD 2>/dev/null)-$(git status --porcelain -- web 2>/dev/null | shasum | cut -c1-12)${APPS:+-apps$APPS_PORT}"
-if [ -f web/.next/BUILD_ID ] && [ "$(cat "$DIR/built" 2>/dev/null)" = "$STAMP" ]; then
-  say "Already built"
-else
-  say "Building (a few minutes the first time)"
-  (cd web && npm install --no-audit --no-fund && npm run build)
-  echo "$STAMP" > "$DIR/built"
-fi
-
-# 6. run: the app on $PORT, https on 443 in front of it
-# An indexer, simulator or apps server left by an earlier run makes way (seen 12-01 in Free Trapper: last night's
+# An indexer, simulator, positions service or apps server left by an earlier run makes way (seen 12-01 in Free Trapper: last night's
 # indexer still held port 4100, so the new one logged EADDRINUSE and ran beside it on the same database). Its
 # restart loop goes first, or it would start it again.
 makeway() {
@@ -291,10 +329,35 @@ makeway() {
 }
 [ -n "$IX" ] && makeway 4100
 [ -n "$SIM" ] && makeway 8645
-[ -n "${APPS:-}" ] && makeway "$APPS_IN"
+[ -n "$PX" ] && makeway 4200
+[ -n "$APPS" ] && makeway "$APPS_IN"
+# a busy port never stops the wallet: the apps come from the hosted copy then
+if [ -n "$APPS" ]; then
+  for p in "$APPS_PORT" "$APPS_IN"; do
+    if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "Port $p is in use, so the apps come from instant-wallet-apps.vercel.app (another port: IW_APPS_PORT=4274 ./run-local.sh)."
+      APPS=""
+    fi
+  done
+fi
+
+# 5. build
+# build only when the code changed since the last build (git's commit and any edits)
+# the apps' address is built into the page, so a change of it is a new build
+[ -n "$APPS" ] && export NEXT_PUBLIC_APPS_URL="https://$NAME:$APPS_PORT"
+STAMP="$(git rev-parse HEAD 2>/dev/null)-$({ git diff HEAD -- web; git ls-files -o --exclude-standard -z -- web | xargs -0 cat; } 2>/dev/null | shasum | cut -c1-12)${APPS:+-apps$APPS_PORT}"
+if [ -f web/.next/BUILD_ID ] && [ "$(cat "$DIR/built" 2>/dev/null)" = "$STAMP" ]; then
+  say "Already built"
+else
+  say "Building (a few minutes the first time)"
+  (cd web && npm install --no-audit --no-fund && npm run build)
+  echo "$STAMP" > "$DIR/built"
+fi
+
+# 6. run: the app on $PORT, https on 443 in front of it
 say "Starting"
 # the store (shared tx queue, names, limits) in a file, so a restart keeps it
-(cd web && exec env KV_FILE="$DIR/store.json" $CLEAR ${IX:+INDEXER_URL=http://127.0.0.1:4100} ${SIM:+SIM_URL=http://127.0.0.1:8645} npx next start -p "$PORT") &
+(cd web && exec env IW_LOCAL=1 KV_FILE="$DIR/store.json" $CLEAR ${IX:+INDEXER_URL=http://127.0.0.1:4100} ${SIM:+SIM_URL=http://127.0.0.1:8645} ${PX:+POSITIONS_URL=http://127.0.0.1:4200} npx next start -p "$PORT") &
 APP=$!
 IXP=""
 if [ -n "$IX" ]; then
@@ -307,6 +370,11 @@ if [ -n "$SIM" ]; then
   (cd "$SIMDIR" && while :; do env $SIMENV ${AK:+ALCHEMY_API_KEY=$AK} ${IX:+PRICES_URL=http://127.0.0.1:4100} NO_EXTERNAL_FILE="$DIR/no-external.json" PORT=8645 node server.ts; sleep 1; done) >"$DIR/sim.log" 2>&1 &
   SIMP=$!
 fi
+PXP=""
+if [ -n "$PX" ]; then
+  (cd "$PXDIR" && while :; do env $PXENV ${IX:+INDEXER_URL=http://127.0.0.1:4100} STATE="$DIR/positions.json" NO_EXTERNAL_FILE="$DIR/no-external.json" POSITIONS_PORT=4200 node src/main.ts; sleep 1; done) >"$DIR/positions.log" 2>&1 &
+  PXP=$!
+fi
 APPSP=""; APPSX=""
 if [ -n "$APPS" ]; then
   (cd "$APPSDIR" && while :; do env PORT="$APPS_IN" FRAMED_BY="https://$NAME" NO_EXTERNAL_FILE="$DIR/no-external.json" node tools/serve.mjs; sleep 1; done) >"$DIR/apps.log" 2>&1 &
@@ -316,7 +384,8 @@ if [ -n "$APPS" ]; then
 fi
 npx -y local-ssl-proxy@2.0.5 --source 443 --target "$PORT" --cert "$DIR/$NAME.pem" --key "$DIR/$NAME-key.pem" >/dev/null 2>&1 &
 PROXY=$!
-trap '[ -n "$IXP" ] && pkill -P $IXP 2>/dev/null; [ -n "$SIMP" ] && pkill -P $SIMP 2>/dev/null; [ -n "$APPSP" ] && pkill -P $APPSP 2>/dev/null; kill $APP $PROXY $IXP $SIMP $APPSP $APPSX 2>/dev/null; echo; echo "Stopped."' EXIT INT TERM
+trap '[ -n "$IXP" ] && pkill -P $IXP 2>/dev/null; [ -n "$SIMP" ] && pkill -P $SIMP 2>/dev/null; [ -n "$PXP" ] && pkill -P $PXP 2>/dev/null; [ -n "$APPSP" ] && pkill -P $APPSP 2>/dev/null; kill $APP $PROXY $IXP $SIMP $PXP $APPSP $APPSX 2>/dev/null; echo; echo "Stopped."' EXIT
+trap 'exit 130' INT TERM
 
 for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT/api/version" >/dev/null && break; sleep 1; done
 say "Running at https://$NAME   (Ctrl+C to stop)"

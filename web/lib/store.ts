@@ -1,5 +1,4 @@
-import { KIND_WEBAUTHN, walletAddress } from "./address";
-import type { Account, Portfolio } from "./types";
+import type { Portfolio } from "./types";
 
 /** localStorage, wrapped: private windows and blocked storage throw, and the app must still render. */
 function get<T>(k: string): T | null {
@@ -18,14 +17,6 @@ function set(k: string, v: unknown) {
     // storage unavailable: this session only
   }
 }
-
-/** The address is recomputed, never trusted from storage: it changes when the Factory does (v3 → v3.1). */
-export const loadAccount = (): Account | null => {
-  const a = get<Account>("iw3.account");
-  return a ? { ...a, address: walletAddress(a.qx, a.qy, KIND_WEBAUTHN, a.credentialIdHash) } : null;
-};
-export const saveAccount = (a: Account | null) => set("iw3.account", a);
-
 
 /** The last balance this phone saw, per wallet: shown at launch while the fresh one loads. */
 export const loadPortfolio = (address: string): Portfolio | null => get<Portfolio>(`iw3.portfolio.${address.toLowerCase()}`);

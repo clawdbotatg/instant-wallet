@@ -1,4 +1,4 @@
-# Own node (idea, not built)
+# Own node (the first plan; mostly built, see `docs/LOCAL-FULL.md`)
 
 One setting for people who don't want to depend on us or Alchemy: **"My node: <URL>"** per network. Point it at a
 node you run, and the app reads everything from it directly: balances, tokens, previews, prices. Alchemy through
@@ -14,7 +14,7 @@ our server stays the default.
 | Prices | Alchemy Prices API, DexScreener for the long tail | same |
 | Swap quotes | Uniswap quoter on chain, LI.FI | `app/api/swap` |
 | Send a transaction | our relay (`/api/safe/relay`) pays gas | `app/api/safe` |
-| Preview before signing | the simulator (clear-sim, sim.wedgie.dev) | `lib/safe/sim.ts` |
+| Preview before signing | the simulator (clear-sim, sim.instantwallet.io) | `lib/safe/sim.ts` |
 
 ## With your own node
 

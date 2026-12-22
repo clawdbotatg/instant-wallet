@@ -1,4 +1,4 @@
-import type { Address, Hex } from "viem";
+import type { Address } from "viem";
 
 export type Asset = {
   chainId: number;
@@ -26,16 +26,6 @@ export function keepLate(next: Portfolio, prev: Portfolio | null): Portfolio {
   const assets = [...next.assets, ...kept].sort((x, y) => (y.usd ?? -1) - (x.usd ?? -1) || Number(y.formatted) - Number(x.formatted) || (was.get(k(x)) ?? 1e9) - (was.get(k(y)) ?? 1e9));
   return { totalUsd: (next.totalUsd ?? 0) + kept.reduce((t, a) => t + (a.usd ?? 0), 0), assets, late: next.late };
 }
-
-/** This device's wallet: the passkey and the address it owns (same on every chain). */
-export type Account = {
-  credentialId: string; // base64url
-  credentialIdHash: Hex;
-  qx: Hex;
-  qy: Hex;
-  signerId: Address;
-  address: Address;
-};
 
 export type Nft = {
   chainId: number;

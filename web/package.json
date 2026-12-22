@@ -14,7 +14,6 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@adraffy/ens-normalize": "^1.11.1",
     "@anon-rpc/browser-harness": "0.4.0",
     "@coinbase/cdp-sdk": "^1.58.0",
     "@corpus-core/colibri-stateless": "3.0.3",

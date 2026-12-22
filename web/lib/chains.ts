@@ -86,7 +86,6 @@ const every: ChainInfo[] = xdai ? [...enabled.filter(c => c.id === 100), ...enab
 const shut = typeof window !== "undefined" ? noExt() : null;
 export const CHAINS: ChainInfo[] = shut && every.some(c => shut.chains.includes(c.id)) ? every.filter(c => shut.chains.includes(c.id)) : every;
 if (typeof window !== "undefined") void syncNoExt(undefined, mountain());
-export const DEFAULT_CHAIN = CHAINS[0];
 
 /** Where Settings opens with no money anywhere, and who wins a tie: Ethereum (Gnosis on xdai.io). */
 export const HOME_CHAIN = (CHAINS.find(c => c.id === (xdai ? 100 : mainnet.id)) ?? CHAINS[0]).id;
@@ -114,9 +113,6 @@ export function chainByShort(short: string): ChainInfo | undefined {
     (s === "ethereum" || s === "mainnet" ? chainById(1) : undefined);
 }
 
-/** InstantWallet v3.1 + its Factory: CREATE2 through the deterministic deployer, the same on every chain (anvil too). */
-export const FACTORY: Address = "0x896c8D40022A79FC1228dB800FD3aaf7f21d7469";
-export const IMPLEMENTATION: Address = "0xBd1569c8978fB403079b75eBAcc369F0E7244B6F";
 /** Chains with the v3.1 contracts and Circle Paymaster: the only ones a send can go out on today. */
 export const SENDABLE = new Set([8453]);
 

@@ -19,10 +19,10 @@ and the server may only reach your node (and localhost).
 | NFTs (`/api/nfts`) | Alchemy NFT API | **indexer** |
 | Prices | Alchemy prices, Coinbase, DexScreener, DefiLlama | **indexer** (from the chain) |
 | A coin's price over time (`/api/chart`: its chart, the 24-hour move) | Alchemy's price history | **indexer** (`/history`): its own prices, written down every 5 minutes since it started. Nothing from before that; an archive node could fill it in (not built) |
-| Positions (`/api/positions`) | Zerion | **positions service** |
+| Positions (`/api/positions`) | Zerion | **positions service** (`POSITIONS_URL`, 0.1 built 12-12): Aave, Spark, Compound, Morpho, Uniswap v3 on Ethereum, Base, Arbitrum, Optimism. Not yet: Aerodrome, Uniswap v4, Curve |
 | Coin names, decimals | `alchemy_getTokenMetadata` | `eth_call` on the coin (already the fallback in `/api/explain`) |
 | Simulation (coins in and out) | clear-sim | your node: `eth_simulateV1` / `debug_traceCall` |
-| Swap quotes | Uniswap API, LI.FI | Uniswap's Quoter contract on your node; cross-chain stays LI.FI (off when local) |
+| Swap quotes | Uniswap's QuoterV2 on chain, LI.FI | Uniswap's Quoter contract on your node; cross-chain stays LI.FI (off when local) |
 | Earn, Borrow, Stake, ENS, Morpho apps | instant-wallet-apps.vercel.app | your own copy at `https://local.instantwallet.io:4174` (run-local.sh, built 11-25). Still outside, and blocked when No external traffic is on: Morpho's API, LI.FI (cbETH, rETH), ENS's index |
 | Apps icons, coin logos | debank, GitHub raw, coingecko... | packed into the repo, fetched once by run-local.sh |
 | Balance proofs | Colibri | not needed: it's your node |
@@ -35,13 +35,13 @@ extension connects sites without it).
 
 Open source, MIT, one job each, the same JSON the app's routes give today. Anyone can run them; we run our own too,
 and instantwallet.io moves onto them (in place of Alchemy and Zerion) once they're good. The app only knows URLs:
-`INDEXER_URL`, `POSITIONS_URL`, `QUOTES_URL`. Without one, it works as now.
+`INDEXER_URL`, `POSITIONS_URL`. Without one, it works as now.
 
 | Repo | Replaces |
 |---|---|
 | `iw-indexer` | Alchemy balances, transfers, NFTs, prices |
 | `iw-positions` | Zerion |
-| `iw-quotes` | Uniswap API (same-chain quotes from the Quoter contracts) |
+| `iw-quotes` (not built) | nothing yet: same-chain quotes already come from Uniswap's QuoterV2 on chain |
 | clear-sim (exists) | pointed at your node |
 | instant-wallet-apps (exists) | run beside the wallet: run-local.sh clones, builds and serves it (its `tools/serve.mjs`) |
 
@@ -75,7 +75,15 @@ way the app tells the relay today), per chain.
 Size: a wallet's history is small (thousands of logs), so backfill is minutes, not days. `eth_getLogs` over big
 ranges needs a node that allows it (reth, erigon, geth with a raised limit); the indexer pages by block range.
 
-## New repo 2: positions (`clawdbotatg/iw-positions`)
+## New repo 2: positions (`clawdbotatg/iw-positions`): 0.1 built 12-12
+
+Built: Aave V3 (Core, Lido, EtherFi) and Spark, Compound V3, Morpho vaults and Morpho Blue markets, Uniswap V3 pool
+positions, on Ethereum, Base, Arbitrum and Optimism. `/api/positions` asks it first (`POSITIONS_URL`), Zerion only
+for the networks it doesn't read; run-local.sh starts it on port 4200. Against Zerion on 91 wallets (its
+`test/compare.ts`): 47 lines agree, 11 differ (6 where Zerion's rows are days old and Aave's own total matches ours,
+4 Uniswap positions held by another contract, 1 coin too thin to price). Those protocols hold 28% of the dollars
+Zerion shows on those wallets; most of the rest is Aerodrome, next. It finds Morpho markets and vaults by searching
+the wallet's history itself, not from the indexer's token list. Staked ETH (stETH, cbETH, rETH) stays a coin.
 
 Zerion's job, for the protocols our apps use. Its own repo: other wallets can use it too. One adapter per protocol, each a few `eth_call`s:
 
@@ -93,12 +101,12 @@ holds), so nothing is scanned blind. Same JSON as `/api/positions` today: `POSIT
 ## New repo 3: quotes (`clawdbotatg/iw-quotes`)
 
 Same-chain swap prices from the chain: Uniswap v3 / v4 Quoter contracts (and Aerodrome on Base), best route over a
-few pools, built into the same Universal Router call the Swap sheet signs today. Cross-chain stays LI.FI (off when
+few pools, built into the same SwapRouter02 call the Swap sheet signs today. Cross-chain stays LI.FI (off when
 local).
 
 ## In this repo
 
-1. **Only-your-node mode**: `LOCAL_ONLY=1` (set by run-local.sh when you give a node and no Alchemy key). Every
+1. **Only-your-node mode** (not built; what works today is Settings → No external traffic): `LOCAL_ONLY=1` (set by run-local.sh when you give a node and no Alchemy key). Every
    route that calls a service checks it and uses the local source or says "off on this copy".
 2. **The test**: `tools/local-e2e.mjs` with `LOCAL_ONLY=1` blocks every request that isn't localhost or the node
    (browser: Playwright route; server: a fetch guard) and fails on any. Then: balances, Activity, a price, a send,

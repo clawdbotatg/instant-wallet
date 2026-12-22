@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isLocalHost } from "@/lib/local";
+import { fromLocalCopy } from "@/lib/local";
 
 export const dynamic = "force-dynamic";
 
@@ -9,9 +9,7 @@ export const dynamic = "force-dynamic";
  * it then reads only your nodes, and prices from your indexer (run-local.sh: PRICES_URL, NO_EXTERNAL_FILE).
  */
 const local = (req: NextRequest) =>
-  !process.env.VERCEL &&
-  !!process.env.SIM_URL &&
-  isLocalHost((req.headers.get("host") || "").split(":")[0]);
+  !!process.env.SIM_URL && fromLocalCopy(req);
 const pass = (r: Response) =>
   new NextResponse(r.body, {
     status: r.status,

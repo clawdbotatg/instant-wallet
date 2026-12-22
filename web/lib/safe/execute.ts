@@ -1,7 +1,7 @@
 import type { Hash, Hex } from "viem";
 import { relayJson } from "./relayFund";
 import { callsOf } from "./describe";
-import { selfFirst, waitFor } from "./send";
+import { nonceUsed, selfFirst, waitFor } from "./send";
 import { execData } from "./core";
 import { hotSend } from "./hot";
 import { startSending } from "./sending";
@@ -28,13 +28,14 @@ export async function executeWaiting(w: Waiting, sigs: Waiting["sigs"], wedgie: 
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ chainId: w.chainId, kind: "exec", safe: w.safe, tx: w.tx, signatures, wedgie }, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
       });
-      if (!ok) throw new Error(j.error || `relay: ${status}`);
+      if (!ok) throw new Error(j.error === "fee too low" ? "Gas went up since it was signed. Try again when it's lower." : j.error || `relay: ${status}`);
       hash = j.hash;
     }
     sentOut(w.hash, hash);
     out.hash(hash);
     onStage("confirming", hash);
     await waitFor(w.chainId, hash);
+    nonceUsed(w.chainId, w.safe, w.tx.nonce);
     return hash;
   } finally {
     out.done();

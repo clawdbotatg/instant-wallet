@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAddress } from "viem";
+import { createPublicClient, http, isAddress } from "viem";
+import { mainnet } from "viem/chains";
+import { primaryName } from "clear-signing-safe-kit";
+import { mustRpc } from "@/lib/rpcServer";
 import { tooMany } from "@/lib/limit";
 import { fullName, labelIn, labelProblem, labelShape, nameChallenge } from "@/lib/names";
 import { claimName, nameOwner, namesOf } from "@/lib/namesStore";
@@ -11,6 +14,7 @@ export const dynamic = "force-dynamic";
  * A wallet's public name, alice.inst.eth (lib/names.ts). Free, first come.
  *   GET  ?name=alice[&address=0x…] → { label, name, free, yours, problem }   as someone types
  *   GET  ?address=0x…              → { name, names }                          the one it shows, and all it holds
+ *        &onchain=1 → also { onchain }: the name Ethereum says this address has, null for none, absent when it couldn't be read
  *   POST { label, address, ts, qx, qy, r, s, authenticatorData, clientDataJSON } → { name, names }
  *        Face ID over nameChallenge(address, label, ts), from the wallet's own passkey. Takes a free name, or
  *        switches back to one the wallet already holds. A name never moves to another wallet and is never freed.
@@ -29,9 +33,11 @@ export async function GET(req: NextRequest) {
     const problem = yours ? null : owner ? "Taken" : labelProblem(label);
     return NextResponse.json({ label, name: fullName(label), free: !owner && !problem, yours, problem }, none);
   }
+  if (await tooMany(req, "names-get", 3000, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   if (!isAddress(address)) return NextResponse.json({ error: "name or address required" }, { status: 400 });
   const mine = await namesOf(address);
-  return NextResponse.json({ name: mine ? fullName(mine.n) : null, names: (mine?.all ?? []).map(fullName) }, none);
+  const onchain = q.has("onchain") ? await primaryName(createPublicClient({ chain: mainnet, transport: http(mustRpc(1)) }) as any, address).then(n => n ?? null, () => undefined) : undefined;
+  return NextResponse.json({ onchain, name: mine ? fullName(mine.n) : null, names: (mine?.all ?? []).map(fullName) }, none);
 }
 
 export async function POST(req: NextRequest) {

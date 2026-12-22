@@ -2,10 +2,9 @@ import "server-only";
 import { keyAndSig } from "./sigShape";
 import { p256 } from "@noble/curves/nist.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { type Address, type Hex, createPublicClient, getAddress, http, isAddress, isHex } from "viem";
-import { base } from "viem/chains";
-import { mustRpc } from "./rpcServer";
-import { abi, safeAddress, signerAddress } from "./safe/core";
+import { type Address, type Hex, getAddress, isAddress, isHex } from "viem";
+import { passkeyOwns } from "./passkeyOwns";
+import { signerAddress } from "./safe/core";
 import { once } from "./safe/relayGuard";
 import { P256_N, base64urlToBytes, hexToBytes, passkeyDomain } from "./webauthn";
 
@@ -14,8 +13,7 @@ const MAX_AGE_S = 120;
 /**
  * "This request came from that wallet's own passkey": a Face ID signature (body: address, ts, qx, qy, r, s,
  * authenticatorData, clientDataJSON) over the challenge the route expects, made on this site in the last two
- * minutes, used once, from a passkey whose Safe signer owns `address` on Base (or, for a Safe not deployed yet,
- * whose counterfactual Safe IS `address`). `want` builds the challenge from the address and time in the body.
+ * minutes, used once, from a passkey that still speaks for `address` (lib/passkeyOwns.ts). `want` builds the challenge from the address and time in the body.
  * `use` keeps one route's signatures apart from another's.
  */
 export async function passkeyOwner(req: Request, b: any, use: string, want: (address: Address, ts: number) => Hex): Promise<{ address: Address } | { error: string; status: number }> {
@@ -50,18 +48,9 @@ export async function passkeyOwner(req: Request, b: any, use: string, want: (add
   }
 
   // ...and that passkey is this wallet's owner
-  const signer = signerAddress(b.qx, b.qy);
-  try {
-    const client = createPublicClient({ chain: base, transport: http(mustRpc(8453)) });
-    const code = await client.getCode({ address });
-    const owns =
-      code && code !== "0x"
-        ? (await client.readContract({ address, abi: abi.safe, functionName: "getOwners" })).some(o => o.toLowerCase() === signer.toLowerCase())
-        : safeAddress(signer) === address;
-    if (!owns) return bad("This passkey isn't a signer on that wallet.", 403);
-  } catch {
-    return bad("Couldn't check the wallet. Try again.", 502);
-  }
+  const owns = await passkeyOwns(address, signerAddress(b.qx, b.qy));
+  if (owns === "unknown") return bad("Couldn't check the wallet. Try again.", 502);
+  if (owns === "no") return bad("This passkey isn't a signer on that wallet.", 403);
   return { address };
 }
 

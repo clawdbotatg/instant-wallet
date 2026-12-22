@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isLocalHost } from "@/lib/local";
+import { fromLocalCopy } from "@/lib/local";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ p: string[] }> }) {
   const no = () => NextResponse.json({ error: "not here" }, { status: 404 });
-  if (process.env.VERCEL || !isLocalHost((req.headers.get("host") || "").split(":")[0])) return no();
+  if (!fromLocalCopy(req)) return no();
   const p = (await params).p;
   if (!p.length || p.some(s => !/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(s)) || !p[p.length - 1].endsWith(".json")) return no();
   const dir = process.env.WEDGIE_CLEAR_DIR;

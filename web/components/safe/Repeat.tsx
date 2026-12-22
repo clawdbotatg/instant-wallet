@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { zeroAddress } from "viem";
-import { feeText } from "@/lib/format";
+
 import { chainById, nativeSymbol } from "@/lib/chains";
 import { allowanceCalls, repeatCalls } from "@/lib/safe/repeat";
 import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners, signerLabel, usesWedgie } from "@/lib/safe/send";
 import { type ChainState, type SafeAccount, readChain } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
-import { Net, TimedBar, Words, stageLabel } from "../bits";
+import { Net, TimedBar, Words, stageLabel, Fee } from "../bits";
 import { friendly } from "@/lib/friendly";
 import { ErrorLine } from "./WedgieButton";
+import { useRequote } from "./Progress";
+import { WhatItDoes } from "./WhatItDoes";
+import { callsOf } from "@/lib/safe/describe";
 
 /**
  * One network's standing orders or allowances, on or off (lib/safe/repeat.ts says what each changes). Not in
@@ -43,6 +46,12 @@ export function ChainRepeat({ kind = "repeat", account, st, assets, onRefresh, o
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState<{ p: Prepared; on: boolean; close: () => Promise<void> } | null>(null);
   const [wait, setWait] = useState<{ ms: number; on: boolean } | null>(null);
+
+  useRequote(ready?.p, p => setReady(r => r && { ...r, p }), busy);
+  // pulled down with a Sign waiting: let the wedgie go (its port stays taken otherwise)
+  const open = useRef(ready);
+  open.current = busy ? null : ready;
+  useEffect(() => () => void open.current?.close(), []);
 
   // sent: refresh until the chain read shows it
   const settled = !!wait && isOn === wait.on;
@@ -88,7 +97,7 @@ export function ChainRepeat({ kind = "repeat", account, st, assets, onRefresh, o
     setBusy(true);
     setError(null);
     const ms = 2 * (chainById(chainId)?.chain.blockTime ?? 2_000) + 5_000;
-    ready.p.opts.onStage = s => s === "sending" && setWait({ ms, on: ready.on });
+    ready.p.opts.onStage = s => (s === "sending" || s === "confirming") && setWait({ ms, on: ready.on });
     try {
       await finishOwners(ready.p);
       setReady(null);
@@ -104,7 +113,7 @@ export function ChainRepeat({ kind = "repeat", account, st, assets, onRefresh, o
     }
   }
 
-  const fee = ready && feeText(ready.p.fee, ready.p.opts.feeToken, nativeSymbol(chainId));
+  const fee = ready && <Fee fee={ready.p.fee} token={ready.p.opts.feeToken} coin={nativeSymbol(chainId)} />;
   return (
     <>
       {wait ? (
@@ -116,6 +125,9 @@ export function ChainRepeat({ kind = "repeat", account, st, assets, onRefresh, o
         <div className="stack" style={{ gap: 8 }}>
           <b>Turn {ready.on ? "on" : "off"} {W.name.toLowerCase()}</b>
           <p className="fine">{ready.on ? W.on : W.off}</p>
+          <div className="recess" style={{ fontSize: 15 }}>
+            <WhatItDoes chainId={chainId} safe={account.address} calls={callsOf(ready.p.t)} signs={ready.p.t} />
+          </div>
           {/* the same Fee and Signed by rows as Send and Swap */}
           <div className="card">
             <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>

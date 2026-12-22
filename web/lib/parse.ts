@@ -51,12 +51,13 @@ function eip681(s: string): Parsed {
     if (!isAddress(target) || !to) return { kind: "unknown", text: s }; // a transfer to nobody isn't a payment
     return { kind: "pay", to, chainId, asset: getAddress(target), amountBase: amt ? bigFrom(amt) : undefined };
   }
+  if (fn) return { kind: "unknown", text: s }; // another call (an approve…): not a payment to that contract
   const value = q.get("value");
   return { kind: "pay", to: target, chainId, asset: ETH, amountBase: value ? bigFrom(value) : undefined };
 }
 
 function pathForm(s: string): Parsed {
-  let rest = s.replace(/^\/+/, "");
+  let rest = s.replace(/^\/+/, "").replace(/^send\/+/i, ""); // /send/<who>: our link to pay them
   let chainId: number | undefined;
   const net = rest.match(/^([a-z0-9-]+):(.*)$/i);
   if (net && !/^0x/i.test(net[1])) {

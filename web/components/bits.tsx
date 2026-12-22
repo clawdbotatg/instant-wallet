@@ -9,7 +9,7 @@ import { blo } from "blo";
 import QRCode from "qrcode";
 import { type Address, formatUnits, getAddress, isAddress } from "viem";
 import { CHAINS, chainById } from "@/lib/chains";
-import { amount as fmtAmount, short, usd as fmtUsd, addressIn, nameIn } from "@/lib/format";
+import { amount as fmtAmount, short, usd as fmtUsd, addressIn, nameIn, feeWords } from "@/lib/format";
 import { movedFrom, nameTyped } from "@/lib/names";
 import { parse } from "@/lib/parse";
 import { homeOf } from "@/lib/safe/state";
@@ -122,6 +122,7 @@ export function Who({ address: given, chain, size = 22, plain, label, link, inli
   const signer = givenSigner ?? (home ? given : undefined);
   const { name, avatar } = useName(plain ? null : address, chain);
   const [bad, setBad] = useState(false);
+  useEffect(() => setBad(false), [avatar]);
   const face = avatar && !bad ? (
     <img className="blockie" src={avatar} width={size} height={size} alt="" style={{ objectFit: "cover" }} onError={() => setBad(true)} />
   ) : (
@@ -391,7 +392,11 @@ export function Sheet({ onClose, children }: { onClose: () => void; children: Re
         dismissRef.current();
       } else {
         el.style.transform = "translateY(100%)";
-        setTimeout(() => dismissRef.current(), 180);
+        setTimeout(() => {
+          dismissRef.current();
+          // still up (it's signing, or the next request took the sheet): back into view, not left off the screen
+          setTimeout(() => ref.current && (ref.current.style.transform = "translateY(0)"), 50);
+        }, 180);
       }
     } else el.style.transform = "translateY(0)";
   };
@@ -538,7 +543,7 @@ export function AmountBox({
   const [usdIn, setUsdIn] = useState("");
   const dollars = inUsd && !!price; // no price: only the coin amount makes sense
   const toUsd = (t: string) => (t && price && isFinite(Number(t)) ? (Math.floor(Number(t) * price * 100 + 1e-6) / 100).toFixed(2) : "");
-  const toCoin = (u: string) => (u && price && isFinite(Number(u)) ? (Number(u) / price).toFixed(Math.min(decimals, 8)).replace(/\.?0+$/, "") : "");
+  const toCoin = (u: string) => (u && price && isFinite(Number(u)) ? (Number(u) / price).toFixed(Math.min(decimals, 8)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : "");
   // an amount this box didn't type (Max, a filled-in request, a limit as it stands): its dollars follow it
   const own = useRef<string | null>(null);
   useEffect(() => {
@@ -995,6 +1000,7 @@ export function TokenIcon({
     .filter((s): s is string => !!s)
     .map(s => viaHome(s)!); // No external traffic: through this copy, over Tor
   const [i, setI] = useState(0);
+  useEffect(() => setI(0), [sources.join()]); // another coin in the same place: its own logo
   const badge = Math.round(size * 0.42);
   return (
     <span className="token" style={{ width: size, height: size }}>
@@ -1153,13 +1159,16 @@ export function AddressInput({
     if (!lookup) return;
     if (v.includes(".") && !before) setLooking(true); // a word alone is tried quietly: no "Looking up…" on the way to nick.eth
     let live = true; // a late answer for older text must never land on newer text
-    const t = setTimeout(async () => {
+    let t: ReturnType<typeof setTimeout>;
+    const look = async () => {
       const j = await fetch(`/api/ens?name=${encodeURIComponent(lookup)}`).then(r => r.json()).catch(() => null);
       if (!live) return;
+      if (!j) return void (t = setTimeout(look, 3_000)); // no answer: ask again, it isn't "no such name"
       setLooking(false);
       if (j?.address) (lookedUp.set(lookup, getAddress(j.address)), set(getAddress(j.address), lookup));
       else if (j) (lookedUp.delete(lookup), set(null, null), setMissed(v.includes(".") && (!j.error || j.error === "not an ENS name"))); // not on "Too many"; a word alone stays quiet, like "Looking up…"
-    }, 350);
+    };
+    t = setTimeout(look, 350);
     return () => {
       live = false;
       clearTimeout(t);
@@ -1401,4 +1410,19 @@ export function TimedBar({ ms }: { ms: number }) {
       <div style={{ width: go ? "95%" : "2%", transitionDuration: `${ms}ms` }} />
     </div>
   );
+}
+
+/** A fee of this many dollars or more is drawn big and yellow (Austin 12-12: "make it clear that you're spending a
+ * lot of money on gas. But don't ever stop them"). It is only said: no send is refused for its fee. */
+export const BIG_FEE_USD = 5;
+/** A fee, the one way to draw one: the coin, then dollars; big and yellow from BIG_FEE_USD up. */
+export function FeeOf({ n, symbol, dollars }: { n: number; symbol: string; dollars?: number | null }) {
+  const text = feeWords(n, symbol, dollars);
+  return dollars !== null && dollars !== undefined && dollars >= BIG_FEE_USD ? <b className="big-fee">⚠ {text} · big fee</b> : <>{text}</>;
+}
+/** The relay's fee from its quote. "None" when your browser wallet executes it and pays the gas. */
+export function Fee({ fee, token, coin }: { fee: { feeUsdc: string | bigint; feeEth: string | bigint; self?: boolean }; token: "usdc" | "eth"; coin: string }) {
+  if (fee.self) return <>None</>;
+  const dollars = Number(BigInt(fee.feeUsdc)) / 1e6;
+  return <FeeOf n={token === "usdc" ? dollars : Number(BigInt(fee.feeEth)) / 1e18} symbol={token === "usdc" ? "USDC" : coin} dollars={dollars} />;
 }

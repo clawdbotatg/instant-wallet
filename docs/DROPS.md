@@ -67,6 +67,7 @@ key when the new key is unset or has no gas. It doesn't make the drop itself fas
 | var | what |
 |---|---|
 | `DROP_SECRET` | derives every pot key. Set in Vercel production. |
+| `DROP_RELAYER_PRIVATE_KEY` | optional: the key that pays gas for drops. Without it, the relay's own key. |
 | `DROP_ADMINS` | wallet addresses that can use `/drops`, comma-separated. Unset in production = nobody. Set: atg.eth `0x34aA3F359A9D614239015126635CE7732c18fDF3`. |
 
 ## Code

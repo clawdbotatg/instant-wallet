@@ -115,7 +115,7 @@ function Row({ wallet, p, via, newKey, onRefresh }: { wallet: Address; p: Party;
     try {
       if ("wallet" in via) {
         // the recovery address is this browser wallet: it sends it and pays the gas
-        setStage("sending");
+        setStage("signing-hot");
         const h = await hotCall(p.chainId, via.wallet, call);
         setHash(h);
         setStage("confirming");

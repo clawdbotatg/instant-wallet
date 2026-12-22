@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { type Address, type Hex, formatUnits, getAddress } from "viem";
-import { amount, feeWords, short, usd } from "@/lib/format";
-import { Money, Raw, WhatFor, Who, Words } from "../bits";
+import { type Address, type Hex, formatUnits } from "viem";
+import { usd } from "@/lib/format";
+import { Money, Raw, WhatFor, Who, Words, FeeOf } from "../bits";
 import { txRows } from "@/lib/safe/raw";
 import { WARN, describe, ours, relayFee } from "@/lib/safe/describe";
 import { type Line, type Src, type Told, heardAll, intents, srcOf, warnsOf } from "@/lib/safe/intents";
@@ -205,7 +205,7 @@ export function WhatItDoes({ chainId, safe, calls, tx, signs, same, quiet, else:
           {sim.get.map((m, i) => <Money key={`g${i}`} amount={m.amount} symbol={m.symbol} usd={m.usd} size={said.length ? 14 : 17} get />)}
           {fees.map((f, i) => (
             <span key={`f${i}`} className="fine">
-              Fee {feeWords(Number(formatUnits(f.amount, f.decimals)), f.symbol, res?.feeUsd[f.token])}
+              Fee <FeeOf n={Number(formatUnits(f.amount, f.decimals))} symbol={f.symbol} dollars={res?.feeUsd[f.token]} />
             </span>
           ))}
         </div>

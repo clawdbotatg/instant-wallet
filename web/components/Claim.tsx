@@ -8,6 +8,7 @@ import { isXdai, retireBurnerKey } from "@/lib/brand";
 import { type OldSafe, findOldSafes, sweepOldSafe } from "@/lib/oldSafes";
 import { CHAINS, nativeSymbol, publicClient, rpcTransport } from "@/lib/chains";
 import { AUTH_TYPES, type ClaimAuth, claimKey, usdc3009 } from "@/lib/claim";
+import { ETH_DUST } from "@/lib/claimBatch";
 import { amount as fmtAmount, usd } from "@/lib/format";
 import { abi } from "@/lib/safe/core";
 import { getQuote, waitFor } from "@/lib/safe/send";
@@ -20,8 +21,7 @@ import { ErrorLine } from "./safe/WedgieButton";
 import { SafeWelcome } from "./safe/SafeWelcome";
 import { friendly } from "@/lib/friendly";
 
-type OnChain = { chainId: number; usdc: bigint; eth: bigint };
-const ETH_DUST = 50_000_000_000_000n; // 0.00005 ETH: less than it costs to send, left on the card (shown as empty)
+type OnChain = { chainId: number; usdc: bigint; eth: bigint; unread?: boolean }; // unread: that network didn't answer, its zeros mean nothing
 const STORE = "iw.claim"; // the key survives a reload while the passkey is made, never the address bar
 
 /** What's on a card: USDC and ETH on each network. */
@@ -30,10 +30,11 @@ async function read(addr: Address): Promise<OnChain[]> {
     CHAINS.map(async c => {
       const pc = publicClient(c.id);
       const [usdc, eth] = await Promise.all([
-        c.usdc ? (pc.readContract({ address: c.usdc, abi: abi.erc20, functionName: "balanceOf", args: [addr] }) as Promise<bigint>).catch(() => 0n) : 0n,
-        pc.getBalance({ address: addr }).catch(() => 0n),
+        c.usdc ? (pc.readContract({ address: c.usdc, abi: abi.erc20, functionName: "balanceOf", args: [addr] }) as Promise<bigint>).catch(() => null) : 0n,
+        // Arc's native balance is its USDC again: count it once
+        c.nativeIsUsdc ? 0n : pc.getBalance({ address: addr }).catch(() => null),
       ]);
-      return { chainId: c.id, usdc, eth: eth < ETH_DUST ? 0n : eth };
+      return { chainId: c.id, usdc: usdc ?? 0n, eth: !eth || eth < ETH_DUST ? 0n : eth, ...(usdc === null || eth === null ? { unread: true } : {}) };
     }),
   );
 }
@@ -195,10 +196,11 @@ export function Claim({ burner }: { burner?: { key: Hex; onDone: () => void } } 
   const account = acct;
   const [onChain, setOnChain] = useState<OnChain[] | null>(null);
   const [tokens, setTokens] = useState<Asset[]>([]);
-  const [nfts, setNfts] = useState<Nft[]>([]);
-  const [safes, setSafes] = useState<OldSafe[]>([]);
-  const [uni, setUni] = useState<UniClaim | null>(null); // xdai.io: an unclaimed 2020 UNI airdrop on the old key // xdai.io: the old Burner's optional Safes this key owns (lib/oldSafes.ts) // xdai.io: the old key's NFTs (Burner badges and the like)
+  const [nfts, setNfts] = useState<Nft[]>([]); // xdai.io: the old key's NFTs (Burner badges and the like)
+  const [safes, setSafes] = useState<OldSafe[]>([]); // xdai.io: the old Burner's optional Safes this key owns (lib/oldSafes.ts)
+  const [uni, setUni] = useState<UniClaim | null>(null); // xdai.io: an unclaimed 2020 UNI airdrop on the old key
   const [nativeUsd, setNativeUsd] = useState<Record<number, number> | null>(null);
+  const [looked, setLooked] = useState(false); // NFTs, old Safes and the airdrop are in (or didn't answer)
   const [busy, setBusy] = useState(false);
   const [sweeping, setSweeping] = useState(false); // past Face ID, the coins are moving: the progress bar runs
   const [done, setDone] = useState<number | null>(null); // the $ claimed
@@ -229,14 +231,16 @@ export function Claim({ burner }: { burner?: { key: Hex; onDone: () => void } } 
     if (!key || busy || over) return; // not while it's moving, not once it's done
     const addr = privateKeyToAccount(key).address;
     const load = () => {
-      read(addr).then(setOnChain).catch(() => {});
+      // a network that didn't answer keeps what it showed
+      read(addr).then(l => setOnChain(was => l.map(c => (c.unread ? { ...(was?.find(x => x.chainId === c.chainId) ?? c), unread: true } : c)))).catch(() => {});
       if (burner || isXdai()) {
-        oldNfts(addr).then(setNfts);
-        findOldSafes(addr).then(setSafes).catch(() => {});
-        fetch(`/api/uni?address=${addr}`)
-          .then(r => r.json())
-          .then(j => setUni(j?.index !== undefined ? j : null))
-          .catch(() => {});
+        Promise.allSettled([
+          oldNfts(addr).then(setNfts),
+          findOldSafes(addr).then(setSafes),
+          fetch(`/api/uni?address=${addr}`)
+            .then(r => r.json())
+            .then(j => setUni(j?.index !== undefined ? j : null)),
+        ]).then(() => setLooked(true));
       }
       others(addr).then(o => {
         if (!o) return;
@@ -251,9 +255,9 @@ export function Claim({ burner }: { burner?: { key: Hex; onDone: () => void } } 
 
   // an old Burner key with nothing on it (once the token list is in too): straight on to the wallet
   const burnerEmpty =
-    !!burner && onChain !== null && nativeUsd !== null && tokens.length === 0 && nfts.length === 0 && safes.length === 0 && !uni && onChain.every(c => c.usdc === 0n && c.eth === 0n);
+    !!burner && looked && onChain !== null && nativeUsd !== null && tokens.length === 0 && nfts.length === 0 && safes.length === 0 && !uni && onChain.every(c => c.usdc === 0n && c.eth === 0n);
   useEffect(() => {
-    if (burnerEmpty && done === null && !busy) burner!.onDone();
+    if (burnerEmpty && done === null && !busy) burner!.onDone(); // the key stays: anything not read shows on the next visit
   }, [burnerEmpty, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (key === undefined || account === undefined) return null;
@@ -322,8 +326,9 @@ export function Claim({ burner }: { burner?: { key: Hex; onDone: () => void } } 
         }
         if (c.eth > 0n) got += nativeValue(c.chainId, await claimEth(key, c.chainId, account.address));
       }
-      if (burner && !stuck.length && !nftsStuck.length && !safesStuck.length && !uniStuck) retireBurnerKey(key); // still holding stuck tokens: the move screen comes back
-      else
+      const all = !fresh.some(c => c.unread); // a network that didn't answer may still hold some: the key stays where it is
+      if (all && burner && !stuck.length && !nftsStuck.length && !safesStuck.length && !uniStuck) retireBurnerKey(key); // still holding stuck tokens: the move screen comes back
+      else if (all)
         try {
           sessionStorage.removeItem(STORE);
         } catch {}
@@ -428,7 +433,7 @@ export function Claim({ burner }: { burner?: { key: Hex; onDone: () => void } } 
       <div className="app">
         <div className="welcome">
           {header}
-          <p>Nothing on it: it was claimed already, or it hasn&apos;t been filled yet.</p>
+          {onChain!.some(c => c.unread) ? <p>Couldn&apos;t check every network. Still trying.</p> : <p>Nothing on it: it was claimed already, or it hasn&apos;t been filled yet.</p>}
           <a className="btn btn-green wide" href="/">Open Instant Wallet</a>
         </div>
       </div>

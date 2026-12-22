@@ -153,6 +153,10 @@ export function describe(chainId: number, safe: Address, c: Call): string {
     const days = RECOVERY_DAYS[getAddress(c.to)];
     if (g?.functionName === "addGuardianWithThreshold") return `Add recovery address ${addr(g.args[0])} (${days}-day wait)`;
     if (g?.functionName === "revokeGuardianWithThreshold") return `Remove recovery address ${addr(g.args[1])} (${days}-day wait)`;
+    // this wallet is the recovery address of another one: whose, and who gets it
+    if (g?.functionName === "confirmRecovery") return `Start recovery of ${addr(g.args[0])}: its new ${g.args[1].length === 1 ? "signer" : `signers (${g.args[2]} needed)`} ${g.args[1].map(addr).join(", ")} (${days}-day wait)`;
+    if (g?.functionName === "finalizeRecovery") return `Finish recovery of ${addr(g.args[0])}`;
+    if (g?.functionName === "cancelRecovery") return "Cancel the recovery of this wallet";
   }
 
   return `Call ${addr(c.to)} (${sel})${c.value ? ` with ${formatUnits(c.value, 18)} ${sym}` : ""}`;
@@ -180,7 +184,7 @@ function roles(c: Call, sym: string, usdc?: Address): string {
     case "assignRoles": {
       const [mod, keys, on] = a as [Address, Hex[], boolean[]];
       if (keys.length !== 1 || on.length !== 1 || !ours(keys[0])) return `${WARN}Changes roles: can't read it`;
-      return on[0] ? `Let ${addr(mod)} spend the daily limit` : `${WARN}Stop ${addr(mod)} spending the daily limit`;
+      return on[0] ? `${WARN}Let ${addr(mod)} spend the daily limit` : `${WARN}Stop ${addr(mod)} spending the daily limit`;
     }
     case "enableModule":
       return `Turn on the daily limit for ${addr(a[0])}`;

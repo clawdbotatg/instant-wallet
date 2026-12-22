@@ -106,7 +106,8 @@ export async function shareTx(w: Waiting): Promise<{ safe: boolean; queue: boole
   const { chainId: c, safe: a, tx: t, hash: h } = w;
   const l = loadLocal(c, a);
   const m = l[h.toLowerCase()] ?? { tx: wire(t), sigs: [], label: w.label };
-  for (const s of w.sigs) if (!m.sigs.some(x => eq(x.owner, s.owner))) m.sigs.push(s);
+  // signed again: the new one counts (the old one may be why)
+  m.sigs = [...m.sigs.filter(x => !w.sigs.some(s => eq(x.owner, s.owner))), ...w.sigs];
   l[h.toLowerCase()] = m;
   saveLocal(c, a, l);
   // Home's waiting card shows it now, before any network call (it only re-reads the queue every few minutes)
@@ -233,7 +234,11 @@ export async function checkSigs(w: Waiting): Promise<Waiting["sigs"]> {
       pc
         .readContract({ address: w.safe, abi: abi.safeTxData, functionName: "checkNSignatures", args: [w.hash, data, s.signature, 1n] })
         .then(() => true)
-        .catch(() => false),
+        .catch((e: any) => {
+          // the Safe said no. A read that failed says nothing about the signature
+          if (e?.walk?.((x: any) => x?.name === "ContractFunctionRevertedError")) return false;
+          throw e;
+        }),
     ),
   );
   return w.sigs.filter((_, i) => ok[i]);

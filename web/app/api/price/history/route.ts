@@ -32,6 +32,7 @@ export async function GET(req: Request) {
   const range = RANGES[q.get("range") ?? "1d"] ? (q.get("range") ?? "1d") : "1d";
   const { sec, interval } = RANGES[range];
   const out: Record<string, Points> = {};
+  let failed = false;
   const key = process.env.ALCHEMY_API_KEY;
   const asked = [...new Set((q.get("coins") ?? "").toLowerCase().split(",").filter(Boolean))].slice(0, MAX_COINS);
   if (!key || noExternal()) return NextResponse.json({ range, coins: out });
@@ -66,7 +67,7 @@ export async function GET(req: Request) {
       })
         .then(r => (r.ok ? r.json() : null))
         .catch(() => null);
-      if (!j) return; // a failed ask isn't kept: the next one tries again
+      if (!j) return void (failed = true); // a failed ask isn't kept: the next one tries again
       const all: Points = (Array.isArray(j.data) ? j.data : [])
         .map((p: any): [number, number] => [Math.floor(Date.parse(p?.timestamp) / 1000), Number(p?.value)])
         .filter(([t, v]: [number, number]) => Number.isFinite(t) && Number.isFinite(v) && v > 0);
@@ -77,5 +78,5 @@ export async function GET(req: Request) {
       if (v.length) out[coin] = v;
     }),
   );
-  return NextResponse.json({ range, coins: out }, { headers: { "Cache-Control": "public, max-age=300" } });
+  return NextResponse.json({ range, coins: out }, { headers: { "Cache-Control": failed ? "no-store" : "public, max-age=300" } });
 }

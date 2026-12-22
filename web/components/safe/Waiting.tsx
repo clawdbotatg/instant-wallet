@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { chainById } from "@/lib/chains";
 import { callsOf, relayFee } from "@/lib/safe/describe";
 import { type FeeToken, type Prepared, Shared, finishOwners, own, ownerSigners, prepareOwners } from "@/lib/safe/send";
 import { passkeySign } from "@/lib/safe/sign";
@@ -31,13 +30,16 @@ export function WaitingCards({
   states,
   feeTokenOn,
   can = true,
+  onCount,
 }: {
   account: SafeAccount;
   states: ChainState[];
   feeTokenOn: (chainId: number) => FeeToken;
   can?: boolean; // this browser holds one of the wallet's signers (lib/safe/send.ts canSign): else no Reject, no ✕
+  onCount?: (n: number) => void; // how many wait: Home's card gives way to them
 }) {
   const [list, setList] = useState<{ w: Waiting; need: number; next: bigint }[]>([]);
+  useEffect(() => onCount?.(list.length), [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [removing, setRemoving] = useState<string | null>(null);
   // Reject: a transaction of just the fee, at the same number, so the waiting one can never run (wedgie.dev's Reject).
   // Two taps: get it ready, then sign (Face ID must start straight from a tap).

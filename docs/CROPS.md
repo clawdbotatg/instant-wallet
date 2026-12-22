@@ -62,7 +62,7 @@ The sheet's test: block our domains, make the RPC and relay refuse your address,
 
 ### Revoke (level 2)
 - **Why:** an old approval is a standing permission to take your coins.
-- **Now:** you can Reject a waiting tx. No screen for token approvals or permits.
+- **Now:** you can Reject a waiting tx. Apps → Revoke lists and revokes token approvals.
 - **Should:** one list of everything still allowed to move your money, each with a red ✕, and "Revoke all".
 - **How:** list = the browser record (above) plus `Approval` logs from your node. Revoke = one batch of
   `approve(spender, 0)`; Permit2 `lockdown`; a signed-but-unsent tx dies by using its nonce (Reject does this).
@@ -80,10 +80,9 @@ The sheet's test: block our domains, make the RPC and relay refuse your address,
 ### Recover (level 6)
 - **Why:** if one outside party can take over or block recovery, it isn't your wallet.
 - **Now:** Candide recovery, the BuidlGuidl DAO after 7 or 60 days, you can cancel, alerts by email/Telegram/push.
-  Own recovery addresses can't be added any more (removed 10-28, `docs/CUSTODY.md`).
-- **Should:** bring back your own recovery: a paper key, a second wedgie, or 2 of 3 friends. At level 6 the DAO
-  is removed.
-- **How:** Candide already takes several guardians with a threshold. Add the screen back; `/paper` already prints
+  Your own recovery addresses too (14 days; Settings → Recovery → Edit).
+- **Should:** 2 of 3 friends. At level 6 the DAO is removed.
+- **How:** Candide already takes several guardians with a threshold; `/paper` already prints
   seed cards. Alerts: say how to run your own watcher (`/api/alerts/check` is one job).
 
 ### Prove (level 5)
@@ -124,7 +123,7 @@ the guesses below with what it finds.
 
 ### Content: what you ask (level 5)
 - **Why:** a server that sees your queries knows your holdings and what you're about to do.
-- **Now:** our server and Alchemy see every address and call. The simulator (sim.wedgie.dev) sees every tx before
+- **Now:** our server and Alchemy see every address and call. The simulator (sim.instantwallet.io) sees every tx before
   you sign, unless you run your own or use the light client. Token logos load straight from debank, coingecko and
   others, so they see your IP and which tokens you hold.
 - **Should:** with privacy on, no outside server gets your address, tokens or unsigned tx in the clear.
@@ -145,7 +144,7 @@ the guesses below with what it finds.
 - **How:** crops-lab test: two fresh installs, restart both, diff every request.
 
 ### Data collection (level 1)
-- **Now:** no analytics, crash reports or tracking code found. This one likely passes today.
+- **Now:** Plausible counts page visits on the site (no cookies; to be removed later). A local copy loads none.
 - **How:** add a check to `same-check.mjs` that fails if an analytics package or host appears.
 
 ### Privacy protocol (level 5)
@@ -180,7 +179,7 @@ the guesses below with what it finds.
 
 - **Why:** you can't check or fork what you can't read.
 - **Now:** MIT, all of it, and a fork runs. Node and simulator can be swapped. The relay can't be swapped in the
-  app. Swap quotes (LI.FI), onramps (Coinbase, MoonPay) and Alchemy are closed services, but not core.
+  app. Swap quotes (LI.FI), onramps (Coinbase) and Alchemy are closed services, but not core.
 - **Should:** every server we run can be replaced in Settings. Each release has a tag that builds.
 - **How:** Settings → Relay URL (same as Exit). Tag releases. A CI job: licence check on every dependency, no
   binaries without source.
@@ -191,8 +190,8 @@ the guesses below with what it finds.
 
 - **Why:** a lying node can show you a fake balance or a fake preview and you'd sign.
 - **Now:** on Ethereum and Gnosis the browser can run the tx itself on proven state (Colibri, `lib/safe/light.ts`).
-  A failed proof shows red, never the unchecked answer. It's off by default.
-  Home's coin balances there can be proven too (Settings → Your node, off by default, `lib/safe/proven.ts`): faded
+  A failed proof shows red, never the unchecked answer. On by default: strict on a local copy, soft on the site.
+  Home's coin balances there can be proven too (Settings → Your node, `lib/safe/proven.ts`; on by default on a local copy, off on the site): faded
   until proven, red with the chain's number when our server's is wrong. Other networks are drawn as always. The token list,
   prices, positions and history are taken on trust. Header proofs come from one prover (Colibri's); on a local copy that reaches your node's consensus side, from your node and no prover (`docs/MODES.md`).
 - **Should:** balances and allowances proven too. On by default where it works. A clear mark on every network
@@ -245,8 +244,8 @@ the guesses below with what it finds.
    running list of leaks and what's left to make local.
 2. **Send without our relay + the exit drill** (gas key, relay URL). The biggest Must we miss.
 3. **Light client on by default, balances proven, unverified mark.**
-4. **Revoke screen** and the browser record of approvals.
-5. **Own recovery back; delay on key changes.**
+4. **The browser record of approvals** (the Revoke screen is built).
+5. **Delay on key changes.**
 6. **The level ladder in the app**: where you are, your next step.
 7. **Tokens and prices from your own node; logos shipped in the app.**
 8. **Privacy protocol** (Kohaku), then hiding the IP.

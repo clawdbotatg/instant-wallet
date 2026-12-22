@@ -64,7 +64,7 @@ ok(afterA > 2_000_000n && usdcOf(c1) === 0n, `A: card 1's USDC is in that wallet
 
 // B. the wallet's scan button
 await page.getByText("Open my wallet").click();
-await page.getByLabel("Scan to send").click();
+await page.getByLabel("Send or scan").click();
 await page.waitForURL(/\/claim$/, { timeout: 30000 }).catch(async e => { await page.screenshot({ path: `${OUT}/scan-b-fail.png` }); console.log(page.url(), (await page.evaluate(() => document.body.innerText)).slice(0, 400)); throw e; });
 ok(new URL(page.url()).host === new URL(APP).host, "B: a card from another host opens the claim on this wallet's host");
 await page.getByText("Claim it").waitFor({ timeout: 20000 });

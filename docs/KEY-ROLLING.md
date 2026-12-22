@@ -6,7 +6,7 @@ been shown is safer. So: use each wedgie key once, and replace it in the same tr
 
 ## Today
 
-- The wedgie is one P-256 key added as **two** Safe owners (two `SafeWebAuthnSignerProxy` contracts, same x/y,
+- Since 10-28 a wedgie is **one** signer (`docs/CUSTODY.md`). Older wallets: one P-256 key added as **two** Safe owners (two `SafeWebAuthnSignerProxy` contracts, same x/y,
   different verifier slots), so it carries 2 votes. Instant 1, hot wallet 1, threshold 3 with all three keys:
   every big move needs the wedgie.
 - Each owner address is a CREATE2 hash of the key, but we deploy the proxy when the wedgie is added

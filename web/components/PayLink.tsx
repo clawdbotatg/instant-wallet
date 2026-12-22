@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
 import { ETH, chainById } from "@/lib/chains";
 import { claimKey } from "@/lib/claim";
-import { amount, short } from "@/lib/format";
+import { short } from "@/lib/format";
 import { parse } from "@/lib/parse";
 import { loadAccount } from "@/lib/safe/state";
 import { CopyAddress, Money, Net, Qr, Who } from "./bits";
@@ -32,7 +32,7 @@ export function PayLink() {
     if (k) return void window.location.replace(`/pk#${k}`);
     // /send/<who>: pay them (what a bare /<who> meant before it became that wallet's own page)
     const send = /^\/+send\//i.test(window.location.pathname);
-    const here = send ? `${window.location.origin}/${window.location.pathname.replace(/^\/+send\/+/i, "")}${window.location.search}${window.location.hash}` : window.location.href;
+    const here = window.location.href; // parse() reads /send/ too
     const p = parse(here);
     if (p.kind !== "pay" || !(p.to.startsWith("0x") || p.to.endsWith(".eth"))) return void window.location.replace("/");
     const path = decodeURIComponent(window.location.pathname).replace(/^\/+/, "");
@@ -40,9 +40,6 @@ export function PayLink() {
     setHref(here);
     setHasWallet(!!loadAccount());
   }, []);
-  useEffect(() => {
-    // the wallet takes over (it puts its own address in the address bar)
-  }, [hasWallet]);
   const [ethPx, setEthPx] = useState(0); // the request's chain's own coin in dollars
   const payChain = href ? (() => { const q = parse(href); return q.kind === "pay" ? q.chainId : undefined; })() : undefined;
   useEffect(() => {

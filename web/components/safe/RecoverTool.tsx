@@ -5,6 +5,7 @@ import { type Address, type Hex, encodeFunctionData } from "viem";
 import { CHAINS, chainById, explorerTx, publicClient } from "@/lib/chains";
 import { DAO, RECOVERY_7D, RECOVERY_DAYS, RECOVERY_MODULES, SAFE_FACTORY } from "@/lib/safe/config";
 import { abi, deploySafeCall, safeAddress } from "@/lib/safe/core";
+import { waitFor } from "@/lib/safe/send";
 import { Eject, Net, AddressInput, Band, Who, Words, copy, useToast } from "../bits";
 import { when as when_ } from "@/lib/format";
 import { ErrorLine } from "./WedgieButton";
@@ -26,7 +27,7 @@ async function sendFromWallet(chainId: number, to: Address, data: Hex): Promise<
  * The recovery address's tool. Three steps, each one transaction from the recovery address's own wallet:
  *   0. (only if the wallet was never deployed on this chain) deploy it from its first setup: needs the wallet card's burner signer
  *   1. start: confirmRecovery(wallet, [new key], 1, true) on the module the recovery address is on — the wait starts
- *      (7 days; with a wedgie 14 for the owner's own address, 60 for the DAO); the owner gets an alert and can cancel
+ *      (14 days for the owner's own address; the DAO 7, or 60 with a wedgie); the owner gets an alert and can cancel
  *   2. after the wait, anyone: finalizeRecovery(wallet)
  * The DAO is a Safe: it pastes the calldata shown here into Safe{Wallet}'s transaction builder.
  */
@@ -55,7 +56,7 @@ export function RecoverTool() {
     let live = true; // switching chain or wallet mid-read must not show the old one's state
     setInfo(null);
     (async () => {
-      const code = await pc.getCode({ address: w }).catch(() => undefined);
+      const code = await pc.getCode({ address: w }); // a failed read is not "no wallet here"
       const deployed = !!code && code !== "0x";
       if (!deployed) return live && setInfo({ deployed, mods: [{ module: RECOVERY_7D, guardians: [DAO], executeAfter: 0, newOwners: [] }] });
       const mods = await Promise.all(
@@ -69,7 +70,7 @@ export function RecoverTool() {
         }),
       );
       if (live) setInfo({ deployed, mods: mods.filter(m => m.on && m.guardians.length) });
-    })();
+    })().catch(e => live && setError(friendly(e)));
     return () => {
       live = false;
     };
@@ -87,7 +88,7 @@ export function RecoverTool() {
       const hash = await sendFromWallet(chainId, to, data);
       setMsg(`${what}: executing…`);
       setTxUrl(explorerTx(chainId, hash) ?? null);
-      await publicClient(chainId).waitForTransactionReceipt({ hash });
+      await waitFor(chainId, hash); // throws when it failed on the network
       setMsg(`${what}: ✓ Executed`);
       setTick(t => t + 1);
     } catch (e: any) {
@@ -111,7 +112,7 @@ export function RecoverTool() {
   return (
     <div className="app">
       <h1>Recover a wallet</h1>
-      <p className="fine">For a wallet&apos;s recovery address: the DAO, a paper seed opened in a wallet, a friend. You swap in their new signer after 7 days (with a wedgie: 14 from their own recovery address, 60 from the DAO). Any signer they still have can cancel it.</p>
+      <p className="fine">For a wallet&apos;s recovery address: the DAO, a paper seed opened in a wallet, a friend. You swap in their new signer after 14 days (the DAO: 7, or 60 with a wedgie). Any signer they still have can cancel it.</p>
       <Band />
       <ChainSelect value={chainId} onChange={setChainId} />
       <div className="field">

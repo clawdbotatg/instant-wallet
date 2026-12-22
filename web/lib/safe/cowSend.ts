@@ -1,7 +1,8 @@
 import { type Hash, zeroAddress } from "viem";
+import { codeOnce } from "../chains";
 import { COW_SETTLEMENT, COW_VALID_S, cowAppData, cowApproveTx, cowDigest, cowToken, cowUrl } from "./cow";
 import { type Sig, encodeSignatures, execData, safeMessageHash, safeTxHash } from "./core";
-import { type Signer, type Stage, Stale, freshNonce, howSigns, nonceUsed } from "./send";
+import { type Signer, type Stage, Late, Stale, freshNonce, howSigns, nonceUsed } from "./send";
 import { passkeySign } from "./sign";
 import type { ChainState, SafeAccount } from "./state";
 import type { SwapRoute, Token } from "./swap";
@@ -47,6 +48,9 @@ export async function cowSend(o: { account: SafeAccount; state: ChainState; rout
   const { account: a, state: st, route } = o;
   const chainId = st.chainId, stage = o.onStage ?? (() => {});
   const amount = BigInt(route.fromAmount);
+  // CoW checks the order against this phone's signer on chain: a wallet set up from another device may not have it here
+  const code = await codeOnce(chainId, a.burnerSigner);
+  if (!code || code === "0x") throw new Error("Execute one with the fee first on this network. That sets the wallet up there.");
   const nonce = await freshNonce(chainId, a.address, st);
   const t = cowApproveTx(route.from.address, amount, nonce);
   const h = safeTxHash(chainId, a.address, t);
@@ -75,6 +79,8 @@ export async function cowSend(o: { account: SafeAccount; state: ChainState; rout
       return s.hash as Hash;
     }
     // not filled in time: the approval never ran, nothing moved
-    if (s?.status === "expired" || s?.status === "cancelled" || Date.now() / 1000 > order.validTo + 60) throw new Stale("The price moved before it filled. Nothing was swapped.");
+    if (s?.status === "expired" || s?.status === "cancelled") throw new Stale("The price moved before it filled. Nothing was swapped.");
+    // CoW can't be reached, or it filled and has no transaction to show yet: never "nothing was swapped" on a guess
+    if (Date.now() / 1000 > order.validTo + 60) throw new Late("CoW didn't say if it filled. Check Activity before you swap again.");
   }
 }

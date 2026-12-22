@@ -6,10 +6,14 @@ import { type Call, abi } from "./core";
  * The relay's fee: the user's own signed batch ends with a payment to the relayer, in USDC or ETH. No refund
  * mechanism, no paymaster: the relayer only sends what pays it (docs/PLAN.md "Sending").
  *
- * Gas budgets are upper bounds per kind of send (Base: P-256 precompile; the wedgie's second slot verifies in
- * Solidity, ~350k). The quote = typical gas × gas price × 1.5, plus the L2 data-fee allowance (relayCore.ts quote()); the relay re-checks with
- * the real estimate.
+ * Gas budgets are what each kind of send should stay under (Base: P-256 precompile; the wedgie's second slot verifies
+ * in Solidity, ~350k). They are not a limit: a send that needs more goes out when its fee covers it (Austin 12-12: an
+ * SLH-DSA Safe's execute, ~2.9M gas, was refused as "bigger than a normal Instant Wallet send" while the wallet was
+ * ready to pay). The quote = typical gas × gas price × 1.5, plus the L2 data-fee allowance (relayCore.ts quote());
+ * the relay re-checks with the real estimate.
  */
+/** The most gas one send's estimate may need: it goes out with 1.3x this, under Ethereum's 16.7M a transaction. */
+export const MAX_GAS = 12_000_000n;
 export type SendKind = "first" | "exec" | "roles" | "exec-wedgie" | "setup" | "first-setup" | "swap" | "first-swap" | "swap-wedgie" | "claim" | "dapp" | "first-dapp" | "dapp-wedgie";
 export const GAS_BUDGET: Record<SendKind, bigint> = {
   first: 900_000n, // deploy signer + Safe (setup with Candide) + the first tx

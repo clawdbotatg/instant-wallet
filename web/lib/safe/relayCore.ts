@@ -4,7 +4,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { chainById } from "@/lib/chains";
 import { upstreamRpc } from "@/lib/rpcServer";
 import { nodeTransport } from "@/lib/torServer";
-import { GAS_BUDGET, GAS_TYPICAL, type Quote, type SendKind } from "@/lib/safe/fee";
+import { GAS_TYPICAL, MAX_GAS, type Quote, type SendKind } from "@/lib/safe/fee";
 import { RELAY } from "@/lib/safe/describe";
 import { indexerChains } from "@/lib/indexer";
 
@@ -126,7 +126,7 @@ export async function quote(chainId: number, kind: SendKind, extra = 0n, node?: 
   const gasPrice = (await pc.getGasPrice()) + tipFloor(chainId); // what a tx pays now (base fee + tip), not the 2× max fee cap
   const usd = await nativeUsd(chainId);
   // typical gas × 1.5, + the L1 data fee on an L2 (~$0.0002 on Base today; this allows ~2.5×)
-  const gas = GAS_TYPICAL[kind] + (extra > 0n ? (extra < GAS_BUDGET[kind] ? extra : GAS_BUDGET[kind]) : 0n);
+  const gas = GAS_TYPICAL[kind] + (extra > 0n ? (extra < MAX_GAS ? extra : MAX_GAS) : 0n);
   const feeEth = (gas * gasPrice * 15n) / 10n + (chainId === 1 ? 0n : L1_ALLOWANCE);
   const feeUsdc = BigInt(Math.ceil((Number(feeEth) / 1e18) * usd * 1e6));
   return {

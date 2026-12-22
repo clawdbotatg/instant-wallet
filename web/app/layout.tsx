@@ -40,7 +40,7 @@ export const viewport: Viewport = {
 };
 
 // If the app never draws (an old browser it can't run on), say so on screen with the error and the browser, instead of
-// a blank page. Plain ES5 in <head>, ahead of Next's own scripts, so it catches their errors too.
+// a blank page. Slow, and it draws after all: the cover goes away. Plain ES5 in <head>, ahead of Next's own scripts, so it catches their errors too.
 const CRASH_SCRIPT = `(function(){var errs=[];function rec(m){errs.push(String(m).slice(0,300))}
 addEventListener("error",function(e){var t=e.target;rec(t&&t.src?"failed to load "+t.src:e.message+(e.filename?" @ "+e.filename.split("/").pop()+":"+e.lineno+":"+e.colno:""))},true);
 addEventListener("unhandledrejection",function(e){var r=e.reason;rec("promise: "+(r&&r.message||r))});
@@ -49,7 +49,8 @@ function show(){if(drawn()||document.getElementById("iw-crash"))return;var d=doc
 var esc=function(t){return t.replace(/[<>&]/g,function(c){return {"<":"&lt;",">":"&gt;","&":"&amp;"}[c]})};
 var btn="<p><button onclick=location.reload() style='font:inherit;font-size:18px;padding:10px 22px;border-radius:12px;border:0;background:#1fa045;color:#fff'>Reload</button></p>";
 var why=errs.length?"<p style=font-size:12px;color:#777;text-align:left;word-break:break-all>"+esc(errs.slice(0,3).join(" \u00b7 "))+"<br>"+esc(navigator.userAgent)+"</p>":"";
-d.innerHTML=(old?(ios?"<b>Update your iPhone to use the new version.</b><p style=font-size:17px;color:#aaa>Settings \u2192 General \u2192 Software Update</p>":"<b>Update your browser to use the new version.</b>"):errs.length?"<b>The app didn't load.</b>":"<b>Still loading\u2026</b><p style=font-size:17px;color:#aaa>Slow connection? Try again.</p>")+btn+why;document.body.appendChild(d)}
+d.innerHTML=(old?(ios?"<b>Update your iPhone to use the new version.</b><p style=font-size:17px;color:#aaa>Settings \u2192 General \u2192 Software Update</p>":"<b>Update your browser to use the new version.</b>"):errs.length?"<b>The app didn't load.</b>":"<b>Still loading\u2026</b><p style=font-size:17px;color:#aaa>Slow connection? Try again.</p>")+btn+why;document.body.appendChild(d);
+var w=setInterval(function(){var n=document.body.querySelectorAll("svg,img,canvas,input,button");for(var i=0;i<n.length;i++)if(!d.contains(n[i])){clearInterval(w);if(d.parentNode)d.parentNode.removeChild(d);return}},500)}
 setTimeout(function(){if(errs.length)show()},6000);setTimeout(show,15000)})();`;
 
 // Plausible: page visits only, no cookies. The URL it gets is the page's kind, never what's in it: no query or #,
@@ -58,7 +59,7 @@ setTimeout(function(){if(errs.length)show()},6000);setTimeout(show,15000)})();`;
 const PLAUSIBLE_SCRIPT = `if(!/^local\\.|^localhost$|^127\\.0\\.0\\.1$/.test(location.hostname)){var ps=document.createElement("script");ps.async=true;ps.src="https://plausible.io/js/pa-GFtCLbOE4UoerqR3ISRki.js";document.head.appendChild(ps);
 window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
 plausible.init({transformRequest:function(p){try{var u=new URL(p.u),s=u.pathname.split("/")[1]||"";
-var known=["","claim","d","drops","join","paper","pk","pq","privacy","recover","terms","tx"];
+var known=["","claim","d","drops","install","join","paper","pk","pq","privacy","recover","terms","tx"];
 p.u=u.origin+"/"+(known.indexOf(s)<0?"link":s==="claim"&&u.pathname.indexOf("/claim/new")===0?"claim/new":s)}catch(e){return null}return p}})}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

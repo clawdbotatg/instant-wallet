@@ -9,6 +9,8 @@ export const NAME_PARENT = "inst.eth";
 export const fullName = (label: string) => `${label}.${NAME_PARENT}`;
 /** Where .eth names live since ENSv2 (2026-10-27): its ETHRegistry. inst.eth's owner sets the resolver here. */
 export const ENS_REGISTRY: Address = "0xf60aba43e1f7f3dab1186ff03b561401c9df85e2";
+/** ENS's address → name record on Ethereum (addr.reverse): a wallet sets its own with setName. What other apps show. */
+export const REVERSE_REGISTRAR: Address = "0xa58E81fe9b61B5c3fE2AFD33CF304c454AbFc7Cb";
 /** inst.eth's own address (what it pointed at before our resolver took over): the gateway keeps answering it. */
 export const ROOT_ADDRESS: Address = "0x34aA3F359A9D614239015126635CE7732c18fDF3";
 

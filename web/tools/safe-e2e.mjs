@@ -50,6 +50,7 @@ let wedgieSigns = 0;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+ctx.setDefaultNavigationTimeout(120000); // a dev server under load compiles slowly
 // every screenshot also reads the page: never a doubled warning sign, never a raw amount ("Amount: 300000000")
 const ugly = new Set();
 const watch = c =>
@@ -165,12 +166,13 @@ const setUsdc = (who, amt) => cast(`rpc anvil_setStorageAt ${USDC} ${execSync(`c
 setUsdc(acct.address, 2000_000_000n);
 cast(`rpc anvil_setBalance ${acct.address} 0x2386f26fc10000`); // 0.01 ETH
 void slot;
-await page.waitForTimeout(13000);
+await page.locator('.asset[aria-label="Send USDC"]').first().waitFor({ timeout: 90000 }); // an empty wallet's coins are read every 30 s or more
+await page.waitForTimeout(3000);
 await page.screenshot({ path: `${OUT}/s2-home-funded.png` });
 
 async function send(to, pickText, amount, shot, keys) {
   // the green send button on that asset's row (it skips the scanner and picks the asset)
-  await page.locator(".asset", { has: page.locator(".sym", { hasText: new RegExp(`^${pickText}$`) }) }).first().tap();
+  await page.locator(`.asset[aria-label="Send ${pickText}"]`).first().tap();
   await page.getByPlaceholder("0x… or name.eth").fill(to);
   await page.locator("input.amount").fill(amount);
   await page.getByText("Review").tap();
@@ -185,7 +187,7 @@ async function send(to, pickText, amount, shot, keys) {
   await page.screenshot({ path: `${OUT}/${shot}-review.png` });
   // the chosen way to sign (a pressed-in pill when there's a choice)
   const signedBy = (await line.locator(".pill.on").count()) ? await line.locator(".pill.on").textContent() : (await line.textContent()).replace(/^Signed by/, "");
-  await go.tap();
+  await go.tap({ timeout: 90000 }); // Sign is off until the fee is read
   await page.getByRole("heading", { name: "Executed", exact: true }).waitFor({ timeout: 90000 }).catch(async e => {
     console.log("on screen:", await page.locator(".err").allTextContents());
     await page.screenshot({ path: `${OUT}/${shot}-error.png` });
@@ -287,11 +289,12 @@ async function addWedgie(p, both, who = acct.address) {
   const sign = p.getByRole("button", { name: "Sign", exact: true });
   await sign.waitFor({ timeout: 60000 });
   await p.waitForTimeout(2500); // WhatItDoes lands
-  ok((await p.getByText("It must be the one on the wedgie").count()) > 0, "add wedgie: the confirm shows its address, to check against the wedgie's screen");
+  ok((await p.getByText("On its screen:").count()) > 0, "add wedgie: the confirm shows its address, to check against the wedgie's screen");
   await p.screenshot({ path: `${OUT}/s4b-add-wedgie-confirm.png`, fullPage: true });
   await sign.tap();
   await until(() => owners(who).length > n0, 90000);
-  await p.waitForTimeout(6000); // the page reads it
+  await p.getByText("It isn't a signer on this network yet.").waitFor({ state: "hidden", timeout: 90000 }); // the page reads it
+  await p.waitForTimeout(6000);
 }
 // a waiting tx's sheet (Face ID has signed): the wedgie signs, then Execute
 async function wedgieThenExecute(p) {
@@ -304,7 +307,7 @@ async function wedgieThenExecute(p) {
 }
 // a send over the daily budget on a 2 of 2 wallet: Face ID on the Send sheet, then the tx's own sheet
 async function sendBig(p, to, amount, shot) {
-  await p.locator(".asset", { has: p.locator(".sym", { hasText: /^USDC$/ }) }).first().tap();
+  await p.locator('.asset[aria-label="Send USDC"]').first().tap();
   await p.getByPlaceholder("0x… or name.eth").fill(to);
   await p.locator("input.amount").fill(amount);
   await p.getByText("Review").tap();
@@ -403,6 +406,7 @@ await page.screenshot({ path: `${OUT}/s11-relogin.png` });
 
 // ---------------------------------------------------------------- the phone is lost: a new device recovers the wallet
 const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+ctx2.setDefaultNavigationTimeout(120000); // a dev server under load compiles slowly
 watch(ctx2);
 await ctx2.addInitScript(fakeKeys, hot.address);
 const page2 = await ctx2.newPage();
@@ -419,9 +423,9 @@ await cdp2.send("WebAuthn.addVirtualAuthenticator", {
   options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
 });
 await page2.goto(`${APP}/`);
-await page2.getByText("Lost my phone: recover a wallet").tap();
+await page2.getByText("Recover a wallet").tap();
 await page2.getByPlaceholder("Your wallet: 0x… or name.eth").fill(acct.address);
-await page2.getByText("Make my new key").tap();
+await page2.getByText("Make a new signer").tap();
 await page2.getByText("Waiting for recovery").waitFor({ timeout: 30000 });
 await page2.screenshot({ path: `${OUT}/s12-waiting-for-recovery.png` });
 const acct2 = await page2.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
@@ -438,13 +442,13 @@ ok(cast(`call ${acct.address} "getOwners()(address[])"`).toLowerCase() === `[${a
 await page2.waitForTimeout(14000);
 ok(!(await page2.getByText("Waiting for recovery").isVisible()), "the new phone sees it's an owner");
 const FRANK = rand();
-await page2.locator(".asset", { has: page2.locator(".sym", { hasText: /^USDC$/ }) }).first().tap();
+await page2.locator('.asset[aria-label="Send USDC"]').first().tap();
 await page2.getByPlaceholder("0x… or name.eth").fill(FRANK);
 await page2.locator("input.amount").fill("7");
 await page2.getByText("Review").tap();
 await page2.locator(".confirm .btn-green").waitFor({ timeout: 15000 });
 await page2.waitForTimeout(1500);
-await page2.locator(".confirm .btn-green").tap();
+await page2.locator(".confirm .btn-green").tap({ timeout: 90000 });
 await page2.getByRole("heading", { name: "Executed", exact: true }).waitFor({ timeout: 90000 }).catch(async e => {
   console.log("on screen:", await page2.locator(".err").allTextContents());
   throw e;

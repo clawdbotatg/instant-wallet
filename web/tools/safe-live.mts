@@ -2,9 +2,11 @@
 // WebAuthn envelope a browser does). Funds the counterfactual Safe with a little ETH from FUNDER_KEY, then sends
 // some back with the fee paid in ETH: the relay deploys the signer + Safe and runs the tx in one transaction.
 //   APP=https://… RPC=<chain rpc> CHAIN=8453 FUNDER_KEY=0x… npx tsx tools/safe-live.mts
+// BIG=70: a send that needs a lot of gas (70 USDC approvals of 1 unit, about 3M gas, like an SLH-DSA Safe's execute):
+// the relay must take it when the fee covers it (12-12: it refused anything over 1.5M).
 import { createHash } from "node:crypto";
 import { p256 } from "@noble/curves/nist.js";
-import { createPublicClient, createWalletClient, formatEther, http, type Hex, zeroAddress } from "viem";
+import { createPublicClient, createWalletClient, encodeFunctionData, formatEther, http, type Hex, parseAbi, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base, mainnet } from "viem/chains";
 import { batch, encodeSignatures, encodeWebAuthn, safeAddress, safeTxHash, signerAddress, transfer } from "../lib/safe/core";
@@ -25,7 +27,14 @@ const signer = signerAddress(x, y);
 const safe = safeAddress(signer);
 console.log("burner signer", signer, "safe", safe);
 
-const q = await fetch(`${APP}/api/safe/relay?chainId=${CHAIN}&kind=first`).then(r => r.json());
+const BIG = Number(process.env.BIG || 0);
+const USDC = CHAIN === 1 ? "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" : "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const big = Array.from({ length: BIG }, (_, i) => ({
+  to: USDC as Hex,
+  value: 0n,
+  data: encodeFunctionData({ abi: parseAbi(["function approve(address,uint256)"]), functionName: "approve", args: [`0x${(i + 1).toString(16).padStart(40, "1")}`, 1n] }),
+}));
+const q = await fetch(`${APP}/api/safe/relay?chainId=${CHAIN}&kind=${BIG ? `first-dapp&extra=${BIG * 60_000}` : "first"}`).then(r => r.json());
 if (q.error) throw new Error(q.error);
 console.log("quote", formatEther(BigInt(q.feeEth)), "ETH /", Number(q.feeUsdc) / 1e6, "USDC; relayer", q.relayer);
 const back = 10_000_000_000_000n; // 0.00001 ETH
@@ -35,7 +44,7 @@ await pc.waitForTransactionReceipt({ hash: fh });
 console.log("funded", formatEther(fund), "ETH", fh);
 await new Promise(r => setTimeout(r, 8000)); // let the relay's RPC node see the funding
 
-const t = batch([transfer(zeroAddress, funder.address, back), transfer(zeroAddress, q.relayer, BigInt(q.feeEth))], 0n);
+const t = batch([...big, transfer(zeroAddress, funder.address, back), transfer(zeroAddress, q.relayer, BigInt(q.feeEth))], 0n);
 const h = safeTxHash(CHAIN, safe, t);
 const authData = new Uint8Array([...sha(new TextEncoder().encode("instantwallet.io")), 5, 0, 0, 0, 1]);
 const fields = '"origin":"https://instantwallet.io","crossOrigin":false';

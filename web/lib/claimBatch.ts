@@ -37,7 +37,7 @@ export async function cardBalances(addrs: Address[]): Promise<Record<string, Car
       const r = await pc.multicall({ contracts: calls, multicallAddress: MULTICALL3 }).catch(() => null);
       const step = c.usdc ? 2 : 1;
       return addrs.map((_, i) => {
-        if (!r) return { name: c.name, coin: c.native.symbol, usdc: 0n, eth: 0n, failed: true };
+        if (!r || r.slice(i * step, i * step + step).some(x => x.status === "failure")) return { name: c.name, coin: c.native.symbol, usdc: 0n, eth: 0n, failed: true };
         const usdc = c.usdc ? ((r[i * step].result as bigint | undefined) ?? 0n) : 0n;
         // Arc's native balance is its USDC again: count it once
         const eth = c.nativeIsUsdc ? 0n : ((r[i * step + step - 1].result as bigint | undefined) ?? 0n);

@@ -5,7 +5,7 @@ import { type Hex, createPublicClient, http } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { CHAINS } from "@/lib/chains";
 import { upstreamRpc } from "@/lib/rpcServer";
-import { isLocalHost, nodeOf } from "@/lib/local";
+import { fromLocalCopy, nodeOf } from "@/lib/local";
 import { clients } from "@/lib/safe/relayCore";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  * The key never leaves this server. Same as `npm run relay-key`.
  */
 
-const local = (req: NextRequest) => !process.env.VERCEL && isLocalHost((req.headers.get("host") || "").split(":")[0]);
+const local = (req: NextRequest) => fromLocalCopy(req);
 const address = () => {
   const pk = process.env.RELAYER_PRIVATE_KEY as Hex | undefined;
   return pk ? privateKeyToAccount(pk).address : null;

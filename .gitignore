@@ -1,14 +1,6 @@
 # dependencies
 node_modules
 
-# yarn
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
-
 # eslint
 .eslintcache
 
@@ -22,7 +14,4 @@ node_modules
 # cli
 dist
 
-# renders and shots
-firmware/shots/
-packages/nextjs/shots/
 .vercel/

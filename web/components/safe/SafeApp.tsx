@@ -2,8 +2,8 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Address, getAddress, isAddress, zeroAddress } from "viem";
-import { CHAINS, chainById, moneyChain } from "@/lib/chains";
+import { type Address, getAddress, isAddress } from "viem";
+import { CHAINS, chainById } from "@/lib/chains";
 import { amount, compactUsd, short, usd, nameIn } from "@/lib/format";
 import { coinKey, dayAgo, dayAgoKept } from "@/lib/price";
 import { type ChainState, type SafeAccount, loadStatesWas, saveStatesWas, signerGroups, forgetKnown, hasPasskey, knownAccounts, loadAccount, loadWalletName, readAll, saveAccount, saveWalletName, watchAccount, watchWith, wedgieSigners } from "@/lib/safe/state";
@@ -14,7 +14,7 @@ import { type Prepared, Shared, canSign, finishOwners, ownerSigners, prepareOwne
 import { connectHot, hotAvailable, hotHas } from "@/lib/safe/hot";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { friendly } from "@/lib/friendly";
-import { AppsIcon, BioSigner, Blockie, ChainIcon, Net, DepositIcon, GearIcon, SendIcon, SendScanIcon, Change, Fold, Proven, ProvenMark, provenCoin, Sheet, sheetOpen, TokenIcon, TrashIcon, CopyLink, SiteRow, Who, named, useName, useToast } from "../bits";
+import { AppsIcon, BioSigner, ChainIcon, Net, DepositIcon, GearIcon, SendIcon, SendScanIcon, Change, Fold, Proven, ProvenMark, provenCoin, Sheet, sheetOpen, TokenIcon, TrashIcon, CopyLink, SiteRow, Who, named, useName, useToast } from "../bits";
 import { see, useProven } from "@/lib/safe/proven";
 import { Receive } from "../Receive";
 import { onSending, sendingNow } from "@/lib/safe/sending";
@@ -36,6 +36,7 @@ import { ErrorLine, WedgieIcon, WedgieProgress } from "./WedgieButton";
 import { Progress, useSendProgress } from "./Progress";
 import { TxPage } from "./TxPage";
 import { WaitingCards } from "./Waiting";
+import { OnchainCard } from "./Cards";
 import { Activity, type Just } from "./Activity";
 import { SafeConnectLayer } from "./SafeConnect";
 import { AndroidWidget } from "./AndroidWidget";
@@ -89,6 +90,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   const [shown, setShownState] = useState<string[]>([]);
   const [showHidden, setShowHidden] = useState(false); // the hidden tokens, under the coin list
   const [sites, setSites] = useState<Session[]>([]); // WalletConnect sites connected to this wallet
+  const [waiting, setWaiting] = useState(0); // transactions waiting for signatures
   const [posUsd, setPosUsd] = useState<number | null>(null); // DeFi positions, added to the big total (null: loading)
   const [receipts, setReceipts] = useState<string[]>([]); // "chainId:address" of tokens a position stands for (aBasUSDC): not shown or counted as coins
   const [dropCode, setDropCode] = useState<string | null>(null); // a drop code scanned before this wallet existed
@@ -255,7 +257,8 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     const full = wantAll.current || Date.now() < fastUntil.current || Date.now() - lastAll.current >= ALL_MS;
     if (!full && !heldOn.current.length) return; // holds nothing anywhere: the 30 s read of everything is the only one
     busy.current = true;
-    const ask = (wantScan.current ? "&scan=1" : "") + (full ? "" : `&only=${heldOn.current.join(",")}`);
+    const scanning = wantScan.current;
+    const ask = (scanning ? "&scan=1" : "") + (full ? "" : `&only=${heldOn.current.join(",")}`);
     wantScan.current = false;
     if (full) {
       wantAll.current = false;
@@ -281,7 +284,11 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
         return m;
       });
       setFresh(true);
-    } else if (full) wantAll.current = true; // it didn't land: the next round reads everything again
+    } else {
+      // it didn't land: the next round asks for the same again
+      if (full) wantAll.current = true;
+      if (scanning) wantScan.current = true;
+    }
   }, [account]);
   const stAsked = useRef(0);
   const stShownOn = useRef(new Map<number, number>());
@@ -339,6 +346,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
     const off = onSending(landed => {
       if (!landed) return;
       loadBalance(true);
+      loadStates(); // the wallet's number too: with the old one, a tx that just ran came back as waiting
       clearTimeout(t);
       t = setTimeout(() => loadBalance(true), 20_000);
     });
@@ -346,7 +354,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
       off();
       clearTimeout(t);
     };
-  }, [loadBalance]);
+  }, [loadBalance, loadStates]);
 
   useEffect(() => {
     if (!account) return;
@@ -638,6 +646,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   // until one is connected. A plain address (no Safe anywhere) is its own browser wallet's: each sheet's green
   // button connects it (<MineGo>).
   const isSafe = states.some(s => s.deployed);
+  const eth1 = states.find(s => s.chainId === 1);
   const can = account.watch && !states.length ? false : !isSafe || canSign(account, states);
   const signsAs = account.watch && account.me && states.some(s => s.deployed && s.owners.some(o => o.toLowerCase() === account.me!.toLowerCase())) ? account.me : null;
   const groups = signerGroups(states, assets, !!account.watch); // readChain drops a network whose code isn't a Safe: 7702 too
@@ -733,7 +742,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           <div className="card stack">
             <b>Waiting for recovery</b>
             <p className="fine">
-              Send this link to your recovery address. Takes 7 days after they start (with a wedgie: 14, or 60 from the DAO).
+              Send this link to your recovery address. Takes 14 days after they start (the DAO: 7, or 60 with a wedgie).
             </p>
             <span className="fine">
               new signer <Who plain inline size={18} address={account.burnerSigner} />
@@ -748,7 +757,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
               {portfolio ? (showUsd ? usd(total ?? 0) : "******") : <span className="loading-bar" aria-label="Loading" />}
             </div>
             {portfolio && (!fresh || pulling) && <span className="spinner" aria-label="Updating" />}
-            {fresh && !pulling && can && assets.length > 0 && (
+            {fresh && !pulling && can && !(account.watch && !isSafe) && assets.length > 0 && (
               <button className="send-all" aria-label="Send everything" onClick={() => setView({ kind: "sendAll" })}>
                 <SendIcon size={16} />
               </button>
@@ -804,7 +813,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           )}
         </div>
 
-        <WaitingCards account={account} states={states} feeTokenOn={feeTokenOn} can={can} />
+        <WaitingCards account={account} states={states} feeTokenOn={feeTokenOn} can={can} onCount={setWaiting} />
 
         {sites.length > 0 && (
           <div className="card assets sites">
@@ -813,6 +822,18 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
               <SiteRow key={x.topic} name={x.name} url={x.url} icon={x.icon} onDrop={() => disconnect(x.topic).catch(() => {})} />
             ))}
           </div>
+        )}
+
+        {/* one card at a time, and only when nothing else asks for attention here (docs/CARDS.md) */}
+        {fresh && can && !account.watch && !ownEns && instName && eth1 && !sites.length && !waiting && !account.recovered && !states.some(s => s.recoveries.some(r => r.request)) && (
+          <OnchainCard
+            key={`${account.address}${instName}`}
+            account={account}
+            state={eth1}
+            name={instName}
+            feeToken={feeTokenOn(1)}
+            funds={assets.filter(a => a.chainId === 1).map(a => `${a.asset}:${a.balance}`).join()}
+          />
         )}
 
         {(!portfolio || assets.length > 0 || hiddenAssets.length > 0) && <div className={portfolio && !fresh ? "card assets stale" : "card assets"}>
@@ -908,8 +929,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           {view.kind === "deposit" && <Deposit account={account} onReceive={() => setView({ kind: "receive" })} />}
           {view.kind === "receive" && (
             <Receive
-              account={{ address: account.address } as any}
-              toast={setToast}
+              account={account}
               got={got}
               onSeen={() => setGot([])}
               name={title ?? (ens === undefined ? "…" : null)}
@@ -942,7 +962,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
         </Sheet>
       )}
       {app && (
-        <AppFrame app={app} account={account} states={states} onClose={closeApp} need={st => <ChainRepeat kind={app.needs} account={account} st={st} assets={assets} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}>
+        <AppFrame key={`${app.id}:${app.url ?? ""}:${app.chainId ?? ""}`} app={app} account={account} states={states} onClose={closeApp} need={st => <ChainRepeat key={`${app.needs}:${st.chainId}`} kind={app.needs} account={account} st={st} assets={assets} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}>
           {app.id === "swap" && <SafeSwap account={account} assets={assets} states={states} onDone={closeApp} />}
           {app.id === "revoke" && <Revoke account={account} assets={assets} states={states} bare onDone={closeApp} onRefresh={refresh} onPoll={pollStates} toast={setToast} />}
         </AppFrame>

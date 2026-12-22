@@ -6,13 +6,13 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { chainById, explorerTx, nativeSymbol, publicClient } from "@/lib/chains";
 import { claimUrl } from "@/lib/claim";
 import { cardsPdfBlob } from "@/lib/claimBatch";
-import { amount as fmtAmount, feeText, usd } from "@/lib/format";
+import { amount as fmtAmount, usd } from "@/lib/format";
 import { transfer } from "@/lib/safe/core";
-import { type FeeToken, type Stage, Shared, budgetSend, feeCalls, getQuote, ownersSend, plan, sendKind, signerLabel, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Stage, Late, Shared, budgetSend, feeCalls, getQuote, ownersSend, plan, sendKind, signerLabel, usesWedgie } from "@/lib/safe/send";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
-import { Net, AmountBox, DoneBar, ExecutedLine, Proven, Qr, Words, stageLabel, openFocus } from "../bits";
+import { Net, AmountBox, DoneBar, ExecutedLine, Proven, Qr, Words, stageLabel, openFocus, Fee } from "../bits";
 import { WhatItDoes } from "./WhatItDoes";
 import { ChainSelect, Select, assetOpt } from "./Pick";
 import { ErrorLine } from "./WedgieButton";
@@ -194,7 +194,7 @@ export function Share({ account, states, assets, chainId: startChain, onDone }: 
     } catch (e: any) {
       if (e instanceof Shared) return; // its page has the sheet now
       setError(friendly(e));
-      setStep("unfunded");
+      if (!(e instanceof Late)) setStep("unfunded"); // it's out: a second tap could fund the card twice
     } finally {
       await wedgie?.close();
     }
@@ -241,7 +241,7 @@ export function Share({ account, states, assets, chainId: startChain, onDone }: 
         ) : (
           <p>✓ Card written</p>
         )}
-        {step === "unfunded" && error && <ErrorLine text={error} />}
+        {(step === "unfunded" || funding) && error && <ErrorLine text={error} />}
         {funded ? (
           <>
             <ExecutedLine />
@@ -258,7 +258,7 @@ export function Share({ account, states, assets, chainId: startChain, onDone }: 
                 </div>
                 <div className="line">
                   <span>Fee</span>
-                  <span>{feeText(pre.q, pre.feeToken, nativeSymbol(chainId))}</span>
+                  <span><Fee fee={pre.q} token={pre.feeToken} coin={nativeSymbol(chainId)} /></span>
                 </div>
                 <div className="line">
                   <span>Signed by</span>

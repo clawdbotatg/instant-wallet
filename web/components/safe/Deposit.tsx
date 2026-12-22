@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { assertChallenge, bio } from "@/lib/passkey";
+import { assertChallenge } from "@/lib/passkey";
 import { onrampChallenge } from "@/lib/onramp";
 import type { SafeAccount } from "@/lib/safe/state";
 import { Net, ReceiveIcon, TokenIcon, stageLabel } from "../bits";

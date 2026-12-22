@@ -15,7 +15,7 @@ import { type Address, type Hex, encodeFunctionData, formatUnits, zeroAddress } 
 import { brainKey, isXdai, oldBurnerKey } from "@/lib/brand";
 import { claimKey } from "@/lib/claim";
 import { HOME_CHAIN, chainById, moneyChain, explorerAddress, ETH, nativeSymbol, publicClient } from "@/lib/chains";
-import { amount, short, feeText, usd } from "@/lib/format";
+import { amount, usd } from "@/lib/format";
 import { DAO, FEE_ALLOWANCE, RECOVERY_14D, RECOVERY_60D, VERIFIERS, VERIFIERS_SLOT2 } from "@/lib/safe/config";
 import { type Call, DEFAULT_BUDGET, abi, signerAddress, budgetCalls, deploySignerCall, guardianListCalls, recoveryLayoutCalls, selfCall } from "@/lib/safe/core";
 import { openTx } from "@/lib/safe/share";
@@ -23,9 +23,10 @@ import { type FeeToken, type Prepared, Shared, type Signer, canSign, finishOwner
 import { type ChainState, type SafeAccount, type SignerInfo, daoDays, hasPasskey, keyFromCode, loadSigners, signerGroups, signersKey, loadWalletName, passkeyHome, readChain, rememberHome, saveSigner, wedgieHome, wedgieSigners, shownAs } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
+import { useRequote } from "./Progress";
 import { WhatItDoes } from "./WhatItDoes";
 import { callsOf } from "@/lib/safe/describe";
-import { Net, AddressInput, ChainIcon, CopyIcon, BioIcon, BioSigner, Blockie, CopyAddress, CopyLink, PencilIcon, RemoveX, Sheet, TimedBar, Who, Words, copy, stageLabel } from "../bits";
+import { Net, AddressInput, ChainIcon, CopyIcon, BioIcon, BioSigner, CopyAddress, CopyLink, PencilIcon, RemoveX, Sheet, TimedBar, Who, Words, copy, stageLabel, Fee } from "../bits";
 import { Alerts } from "./Alerts";
 import { ChainSelect } from "./Pick";
 import { ChainLimit } from "./Limits";
@@ -136,6 +137,11 @@ export function Keys({
   // The confirm replaces the step's own button, in place.
   type Ready = { label: ReactNode; note?: ReactNode; p: Prepared; after?: () => void; close?: () => Promise<void>; settled?: (s: ChainState) => boolean };
   const [pending, setPending] = useState<({ what: string } & Ready) | null>(null);
+  useRequote(pending?.p, p => setPending(r => r && { ...r, p }), !!busy);
+  // closed with a Sign waiting: let the wedgie go (its port stays taken otherwise)
+  const open = useRef(pending);
+  open.current = busy ? null : pending;
+  useEffect(() => () => void open.current?.close?.(), []);
   // the confirm can land below the fold (Austin: you couldn't tell there was a Yes to tap): scroll it to the middle
   const confirmRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -197,7 +203,7 @@ export function Keys({
     const on = pending.p.opts.state.chainId; // the network it was built on: the picker may have moved since
     const bt = chainById(on)?.chain.blockTime ?? 2_000;
     const w = { what: pending.what, chainId: on, since: 0, ms: 2 * bt + 5_000, settled: pending.settled ?? (() => true) };
-    pending.p.opts.onStage = s => s === "sending" && setWait({ ...w, since: Date.now() });
+    pending.p.opts.onStage = s => (s === "sending" || s === "confirming") && setWait(was => was ?? { ...w, since: Date.now() });
     try {
       await finishOwners(pending.p);
       pending.after?.();
@@ -253,12 +259,13 @@ export function Keys({
     try {
       l = JSON.parse(localStorage.getItem(IKEY) || "[]");
     } catch {}
-    setInvites(l);
+    setInvites(l.filter(i => Date.now() - i.at < 7 * 86400_000)); // the server keeps an invite 7 days
   }, [IKEY]);
   const waiting = invites.filter(i => !i.answer).map(i => i.id).join();
   useEffect(() => {
     if (!waiting) return;
     const look = async () => {
+      if (document.hidden) return;
       const got = await Promise.all(
         invites.map(async i => (i.answer ? i : { ...i, answer: (await fetch(`/api/safe/invite?id=${i.id}`).then(r => r.json()).catch(() => null))?.answer })),
       );
@@ -514,7 +521,7 @@ export function Keys({
           <div className="card">
             <div className="line">
               <span>Fee</span>
-              <span>{feeText(pending.p.fee, pending.p.opts.feeToken, nativeSymbol(pending.p.opts.state.chainId))}</span>
+              <span><Fee fee={pending.p.fee} token={pending.p.opts.feeToken} coin={nativeSymbol(pending.p.opts.state.chainId)} /></span>
             </div>
             <div className="line">
               <span>Signed by</span>
@@ -1037,12 +1044,12 @@ function Summary({ account, st, assets, onRefresh, onPoll, toast, copy, children
   );
 }
 
-function Step({ title, done, children }: { title: React.ReactNode; done?: boolean; children: React.ReactNode }) {
+function Step({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={`card step ${done ? "done" : ""}`}>
+    <div className="card step">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <b>{title}</b>
-        <span className={`led ${done ? "on" : ""}`} />
+        <span className="led" />
       </div>
       {children}
     </div>

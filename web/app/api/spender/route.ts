@@ -14,16 +14,20 @@ export const dynamic = "force-dynamic";
  */
 const WHOIS = "https://whois.revoke.cash/generated/spenders/";
 const REG = "https://raw.githubusercontent.com/ethereum/clear-signing-erc7730-registry/master/";
-const get = (u: string) => fetch(u, { signal: AbortSignal.timeout(6000) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+// null: it isn't there. undefined: not answered, so nothing is kept
+const get = (u: string) => fetch(u, { signal: AbortSignal.timeout(6000) }).then(r => (r.ok ? r.json() : r.status === 404 ? null : undefined)).catch(() => undefined);
 
-let index: { at: number; p: Promise<Record<string, string> | null> } | null = null;
+let index: { at: number; p: Promise<Record<string, string> | null | undefined> } | null = null;
 function regIndex() {
-  if (!index || Date.now() - index.at > 3600_000) index = { at: Date.now(), p: get(REG + "index.calldata.json") };
+  if (!index || Date.now() - index.at > 3600_000) {
+    const mine = (index = { at: Date.now(), p: get(REG + "index.calldata.json") });
+    mine.p.then(v => v || (index === mine && (index = null)));
+  }
   return index.p;
 }
 const owners = new Map<string, Promise<string | null>>();
 const ownerOf = (path: string) => {
-  if (!owners.has(path)) owners.set(path, get(REG + path).then(d => d?.metadata?.owner || null));
+  if (!owners.has(path)) owners.set(path, get(REG + path).then(d => (d === undefined && owners.delete(path), d?.metadata?.owner || null)));
   return owners.get(path)!;
 };
 // "RainbowRouter" -> "Rainbow Router"
@@ -44,5 +48,6 @@ export async function GET(req: NextRequest) {
   const s = await get(`https://sourcify.dev/server/v2/contract/${chain}/${address}?fields=compilation.name,proxyResolution`);
   const impl = s?.proxyResolution?.implementations?.[0]?.name;
   const n = impl || s?.compilation?.name;
+  if (!n && [w, idx, s].includes(undefined)) return NextResponse.json({ name: null, sure: false }, { headers: { "Cache-Control": "no-store" } });
   return NextResponse.json({ name: n ? spaced(String(n)).slice(0, 40) : null, sure: false }, keep);
 }

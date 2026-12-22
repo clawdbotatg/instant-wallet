@@ -2,17 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { type Address, encodeFunctionData } from "viem";
-import { chainById, explorerAddress } from "@/lib/chains";
+import { explorerAddress } from "@/lib/chains";
 import { abi } from "@/lib/safe/core";
 import { DAO } from "@/lib/safe/config";
-import { type Prepared, Shared, finishOwners, ownerSigners, prepareOwners } from "@/lib/safe/send";
+import { type Prepared, Shared, canSign, finishOwners, own, ownerSigners, prepareOwners } from "@/lib/safe/send";
 import type { ChainState, RecoveryOn, SafeAccount } from "@/lib/safe/state";
 import { SAFE_SVC } from "@/lib/safe/share";
 import { Net, Eject, Who, stageLabel } from "../bits";
 import { when as when_ } from "@/lib/format";
 import { friendly } from "@/lib/friendly";
 import { ErrorLine } from "./WedgieButton";
-import { Progress, useSendProgress } from "./Progress";
+import { Progress, useRequote, useSendProgress } from "./Progress";
 
 /** A recovery is running on this wallet: say so loudly, with the date it lands and a Cancel. */
 export function RecoveryAlert({
@@ -34,8 +34,9 @@ export function RecoveryAlert({
   const when = new Date(r.executeAfter);
   // only "mine" when it hands the wallet to exactly this phone (a recovery to [this phone, someone else] is not)
   const mine = !!account.recovered && r.newOwners.length === 1 && r.newOwners[0].toLowerCase() === account.burnerSigner.toLowerCase();
-  const canCancel = !mine && state.owners.some(o => o.toLowerCase() === account.burnerSigner.toLowerCase()); // only a signer can
+  const canCancel = !mine && (!!own(account, state) || (!!account.watch && canSign(account, [state]))); // only a signer can: this phone's passkey, or a Safe's signer found here
   const [ready, setReady] = useState<Prepared | null>(null);
+  useRequote(ready, setReady, busy);
   const bar = useSendProgress();
   // two taps: get it ready, then sign (Face ID must start straight from a tap)
   async function prepare() {

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type Address, formatUnits } from "viem";
-import { chainById, explorerTx } from "@/lib/chains";
+import { explorerTx } from "@/lib/chains";
 import { cardsPdf } from "@/lib/claimBatch";
 import { type DropInfo, dropAmount, dropUrl } from "@/lib/dropClient";
 import { Net, CopyAddress, CopyLink, Eject, Qr, TimedBar, When, Who, copy, useToast, openFocus } from "./bits";
@@ -240,7 +240,21 @@ function DropCard({ id, toast, onClose }: { id: string; toast: (m: string) => vo
   const [present, setPresent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => api("get", { id }).then(setD).catch(e => setError(friendly(e))), [id]);
+  const missed = useRef(false); // the error on screen is a failed look: gone when the next one lands
+  const load = useCallback(
+    () =>
+      api("get", { id })
+        .then(j => {
+          setD(j);
+          if (missed.current) setError(null);
+          missed.current = false;
+        })
+        .catch(e => {
+          missed.current = true;
+          setError(friendly(e));
+        }),
+    [id],
+  );
   useEffect(() => {
     load();
     const t = setInterval(() => document.hidden || load(), 8_000); // shows the money arriving and the claims
@@ -329,7 +343,7 @@ function DropCard({ id, toast, onClose }: { id: string; toast: (m: string) => vo
         </>
       )}
 
-      {drop.kind === "cards" && (
+      {drop.kind === "cards" && d.mine && (
         <>
           <b>The cards</b>
           <p className="fine">PDF: 10 cards a page (Avery 8371, or plain paper). Links file: for a print shop.</p>
@@ -401,9 +415,9 @@ function DropCard({ id, toast, onClose }: { id: string; toast: (m: string) => vo
 function Present({ drop, onClose }: { drop: Drop; onClose: () => void }) {
   const [info, setInfo] = useState<DropInfo | null>(null);
   useEffect(() => {
-    const get = () => fetch(`/api/drop?code=${drop.code}`).then(r => r.json()).then(setInfo).catch(() => {});
+    const get = () => fetch(`/api/drop?code=${drop.code}`).then(r => (r.ok ? r.json().then(setInfo) : undefined)).catch(() => {});
     get();
-    const t = setInterval(get, 3_000);
+    const t = setInterval(() => document.hidden || get(), 10_000);
     return () => clearInterval(t);
   }, [drop.code]);
   const host = window.location.host.replace(/^www\./, "");

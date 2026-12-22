@@ -18,7 +18,7 @@ export function CoinChart({ a }: { a: Asset }) {
   const [range, setRange] = useState<ChartRange>("d");
   const k = `${coinKey(a)}:${range}`;
   const [got, setGot] = useState<{ k: string; v: [number, number][] } | null>(null);
-  const [at, setAt] = useState<number | null>(null); // the point under the finger
+  const [spot, setAt] = useState<number | null>(null); // the point under the finger
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let gone = false;
@@ -38,6 +38,7 @@ export function CoinChart({ a }: { a: Asset }) {
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
   const pts = got?.k === k ? got.v : null;
   if (pts && pts.length < 2 && range === "d") return null; // a coin nobody has a history for
+  const at = spot !== null && pts?.length ? Math.min(spot, pts.length - 1) : null; // a new line can be shorter than the one under the finger
   const lo = pts?.length ? Math.min(...pts.map(p => p[1])) : 0;
   const hi = pts?.length ? Math.max(...pts.map(p => p[1])) : 1;
   const x = (i: number) => (pts!.length > 1 ? (i / (pts!.length - 1)) * W : 0);

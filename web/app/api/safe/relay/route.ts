@@ -2,12 +2,9 @@ import { NextRequest, NextResponse, after } from "next/server";
 import {
   type Address,
   type Hex,
-  createPublicClient,
-  createWalletClient,
   concat,
   encodeFunctionData,
   getAddress,
-  http,
   isAddress,
   isHex,
   keccak256,
@@ -26,7 +23,7 @@ import {
   signedRolesCalldata,
   signerAddress,
 } from "@/lib/safe/core";
-import { GAS_BUDGET, type SendKind, feePaid, rolesCalls, unpackMultiSend } from "@/lib/safe/fee";
+import { GAS_BUDGET, MAX_GAS, type SendKind, feePaid, rolesCalls, unpackMultiSend } from "@/lib/safe/fee";
 import { authCall, validAuth } from "@/lib/claim";
 import { MAX_DATA, l1Fee, l1Owed } from "@/lib/safe/l1fee";
 import { L1_ALLOWANCE, clients, nativeUsd, quote, relayFunded, relayShort, relayShortOf, tipFloor } from "@/lib/safe/relayCore";
@@ -50,14 +47,14 @@ import {
 } from "@/lib/safe/relayGuard";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // after the answer, waits for the receipt (Ethereum ~12 s) so a revert is caught and the wallet refused
+export const maxDuration = 120; // after the answer, waits for the receipt (Ethereum ~12 s) so a revert is caught and the wallet refused
 
 /**
  * The relay: it submits a user's signed Safe transaction (or the burner's signed Roles spend) and pays the gas;
  * the user's own batch ends with the relay's fee. It never holds user funds and has no power over any Safe.
  *
  *   GET  /api/safe/relay?chainId=8453&kind=first      → a Quote (fee in USDC and in ETH)
- *        &extra=<gas>  a swap's own gas on top of the kind's (its route's estimate; capped by the kind's budget)
+ *        &extra=<gas>  a swap's own gas on top of the kind's (its route's estimate; the fee covers it)
  *   POST /api/safe/relay  { chainId, kind: "exec", safe, tx, signatures, burner?: { x, y } }  (deploys the Safe / signer if missing)
  *   POST /api/safe/relay  { chainId, kind: "roles", safe, call, signer, signature, salt }
  *   POST /api/safe/relay  { chainId, kind: "claim", auths: [toWallet, fee] }  a claim card's two USDC EIP-3009 transfers
@@ -65,6 +62,7 @@ export const maxDuration = 60; // after the answer, waits for the receipt (Ether
  */
 
 export async function GET(req: NextRequest) {
+  if (await tooMany(req, "relay-quote", 3000, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   try {
     const chainId = Number(req.nextUrl.searchParams.get("chainId"));
     const kind = (req.nextUrl.searchParams.get("kind") || "exec") as SendKind;
@@ -256,8 +254,10 @@ export async function POST(req: NextRequest) {
         if (bal < top) throw relayShort(chainId, me, bal, top, q.ethUsd);
         throw new Error(`it would fail on chain: ${e?.shortMessage || e?.message || e}`);
       });
-    if (gas > GAS_BUDGET[kind]) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
-    if ((data.length - 2) / 2 > MAX_DATA) throw new RelayRefused("That's bigger than a normal Instant Wallet send.", 400);
+    // no limit per kind, and none in dollars: a send that needs more gas pays more (the fee check below) and is never
+    // stopped for it (Austin 12-12: "don't ever stop them"); the wallet shows a big fee big (<Fee>). Only what no
+    // network takes in one transaction is refused
+    if (gas > MAX_GAS || (data.length - 2) / 2 > MAX_DATA) throw new RelayRefused("That's too big for one transaction.", 400);
     // the L1 data fee: the flat allowance for a normal send, the chain's own number for one padded far past it
     const l1 = chainId === 1 ? 0n : l1Owed(await l1Fee(pc, chainId, data), L1_ALLOWANCE);
     const costEth = (gas * BigInt(q.gasPrice) * 105n) / 100n + l1; // gas price may tick up a little before inclusion

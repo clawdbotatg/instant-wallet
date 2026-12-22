@@ -1,10 +1,10 @@
 "use client";
 
 import { Eject, Net } from "../bits";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Hash, formatGwei } from "viem";
 import { chainById, publicClient } from "@/lib/chains";
-import type { Stage } from "@/lib/safe/send";
+import { type Prepared, type Stage, requote } from "@/lib/safe/send";
 import { type Pool, poolEveryMs, poolWords, readPool, watchesPool } from "@/lib/mempool";
 
 // rough seconds to land: Ethereum's ~12 s blocks (often 2), ~2 s on the rest
@@ -100,6 +100,27 @@ export function useSendProgress() {
     },
     end: () => set({ stage: null }),
   };
+}
+
+/**
+ * The fee follows gas while a prepared tx waits for its Sign (EXPECTATIONS #6): every 15 s, the same calls and number
+ * with the fee as it is now; never once signing has started.
+ */
+export function useRequote(p: Prepared | null | undefined, put: (p: Prepared) => void, busy: boolean) {
+  const now = useRef({ p, put, busy });
+  now.current = { p, put, busy };
+  const on = !!p && !busy;
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => {
+      const was = now.current.p;
+      if (document.hidden || !was) return;
+      requote(was)
+        .then(q => q !== was && now.current.p === was && !now.current.busy && now.current.put(q))
+        .catch(() => {});
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [on]);
 }
 
 /**

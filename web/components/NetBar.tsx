@@ -24,6 +24,7 @@ function slowAfter(input: unknown, init?: RequestInit): number {
     const path = new URL(url, location.origin).pathname;
     const post = (init?.method ?? (input as Request)?.method ?? "GET").toUpperCase() === "POST";
     if (path === "/api/swap/quote") return 30_000;
+    if (path === "/api/positions") return 25_000; // your own service reads a new wallet's whole history first
     if (post && (path === "/api/safe/relay" || path === "/api/drop" || path === "/api/drop/admin")) return 75_000;
   } catch {}
   return SLOW_MS;

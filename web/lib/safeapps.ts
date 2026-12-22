@@ -1,4 +1,4 @@
-import { type Address, type Hash, getAddress, numberToHex, zeroAddress } from "viem";
+import { type Address, type Hash, type Hex, getAddress, numberToHex, zeroAddress } from "viem";
 import { chainById, publicClient } from "./chains";
 import { FALLBACK_HANDLER, SAFE_L2 } from "./safe/config";
 import type { ChainState } from "./safe/state";
@@ -20,6 +20,7 @@ export type AppRequest = { topic: string; method: string; params: unknown[]; cha
 const VERSION = "9.1.0";
 const listeners = new Set<(r: AppRequest) => void>();
 const open = new Map<string, { win: Window; origin: string; id: string; method: string }>();
+const cards = new Map<string, { ok: (r: unknown) => void; no: (e: Error) => void }>(); // Home's own cards (askCard)
 let rid = 0;
 
 export const isApp = (topic: string) => topic.startsWith("app:");
@@ -31,6 +32,11 @@ export function serveApps(cb: (r: AppRequest) => void): () => void {
 }
 
 export function appRespond(topic: string, answer: { result: unknown } | { error: { code: number; message: string } }) {
+  const c = cards.get(topic);
+  if (c) {
+    cards.delete(topic);
+    return "error" in answer ? c.no(new Error(answer.error.message)) : c.ok(answer.result);
+  }
   const o = open.get(topic);
   if (!o) return;
   open.delete(topic);
@@ -39,6 +45,17 @@ export function appRespond(topic: string, answer: { result: unknown } | { error:
   const data =
     o.method === "sendTransactions" ? { safeTxHash: typeof r === "string" ? r : r?.id } : { signature: r }; // signMessage, signTypedMessage
   o.win.postMessage({ id: o.id, success: true, version: VERSION, data }, o.origin);
+}
+
+/** A card on Home (components/safe/Cards.tsx) asks for a transaction: the same signing card as a frame's. Resolves once
+ * it's sent, throws on Reject. */
+export function askCard(app: { name: string; url: string; icon?: string }, chainId: number, calls: { to: Address; value: bigint; data: Hex }[]): Promise<unknown> {
+  const topic = `app:${++rid}`;
+  return new Promise((ok, no) => {
+    cards.set(topic, { ok, no });
+    const params = [{ chainId: numberToHex(chainId), calls: calls.map(c => ({ ...c, value: numberToHex(c.value) })) }];
+    listeners.forEach(l => l({ topic, method: "wallet_sendCalls", params, chainId, dapp: { ...app, origin: app.url, sure: "yes" } }));
+  });
 }
 
 const READS = new Set([

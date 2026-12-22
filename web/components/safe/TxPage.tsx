@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Address, type Hash, type Hex, encodeFunctionData, getAddress, isAddress, parseAbi, size, zeroAddress } from "viem";
-import { chainById, explorerTx, publicClient } from "@/lib/chains";
+import { chainById, codeOnce, explorerTx, publicClient } from "@/lib/chains";
 import { recoverKeys, bio } from "@/lib/passkey";
 import { MULTISEND_CALL_ONLY } from "@/lib/safe/config";
 import { type Call, type Sig, abi, batch, execData, safeTxHash, signerAddress } from "@/lib/safe/core";
@@ -17,7 +17,7 @@ import { startSending } from "@/lib/safe/sending";
 import { executeWaiting, sentOut } from "@/lib/safe/execute";
 import { type ChainState, keyFromCode, loadAccount, loadSigners, readChain, wedgieHome, wedgieSigners } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
-import { Net, BioSigner, Blockie, CopyLink, Eject, ExecutedLine, RemoveX, Who, Words, useToast, FROM_MINE, stageLabel, useOfferMine } from "../bits";
+import { Net, BioSigner, CopyLink, Eject, ExecutedLine, RemoveX, Who, Words, useToast, FROM_MINE, stageLabel, useOfferMine } from "../bits";
 import { friendly } from "@/lib/friendly";
 import { Progress, useSendProgress } from "./Progress";
 import { ErrorLine } from "./WedgieButton";
@@ -70,7 +70,7 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
       pc.readContract({ address: safe, abi: SAFE_VERSION, functionName: "VERSION" }).catch(() => ""),
     ])) as [Address[], bigint, bigint, string];
     const os = owners.map(o => getAddress(o));
-    const codes = await Promise.all(os.map(o => pc.getCode({ address: o }).catch(() => undefined)));
+    const codes = await Promise.all(os.map(o => codeOnce(chainId, o)));
     // each passkey signer's home address (what a wedgie shows on its screen), read from its contract's key
     const homes: Record<string, Address> = {};
     os.forEach((o, i) => {

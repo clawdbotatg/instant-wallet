@@ -112,6 +112,10 @@ Words:
 - Running a signed tx is **Execute** (Executing…, ✓ Executed). Never send.
 - A tx that ran says **✓ Executed** the same way everywhere: `<ExecutedLine>` in a card or a row, the big ✓ and "Executed" on a sheet. Never Swapped / Funded.
 - A finished screen says **Done**, white (the only button, nothing to compete with). Never OK.
+- The control says it, not a sentence (12-22). Before writing words, ask what on the screen could make them
+  unnecessary: a pulldown, a price beside the choice, a picture, before → after. A name's box has a pulldown on its
+  right, "inst.eth (free)" and ".eth ($8/yr)". Never "austin is free, austin.eth costs money". Words are what's left
+  when the screen can't show it. This goes for plans and mockups too.
 - Fewest words (11-10). Make it obvious with less on screen. Never a sentence that explains what the screen
   already shows.
 - Say it once (11-10). The Send sheet is one line: "Send $1.00 of ETH to atg.eth?". Send, Swap and Send
@@ -122,10 +126,10 @@ Words:
   "then tap Execute again", not what the screen already shows, not filler ("a little", "please"). same-check
   fails an error over the word cap.
 - One word per thing (11-12): **recovery address** (never guardian), **coin** (never token), **signer** (never owner or key), **daily limit** (never budget), **network** (never chain), **browser wallet** (never hot wallet), **Instant Wallet**. "Gas" only where your own browser wallet pays it.
-- A fee reads the same everywhere: the coin, then dollars: "Fee 0.03 USDC ($0.03)" (`feeText`, `feeWords`).
+- A fee reads the same everywhere: the coin, then dollars: "Fee 0.03 USDC ($0.03)" (`<Fee>`, `<FeeOf>` in bits.tsx). A fee of $5 or more is big and yellow: "⚠ 0.006 ETH ($21.40) · big fee" (12-12). It is only said: no send is ever refused for needing a lot of gas, by the app or the relay, when the wallet pays for it.
 - A signer is shown the same in Settings and on a tx's page: the name you gave it, else what it is (Wedgie, Browser wallet).
 - A working button says what `stageLabel` says: Getting the fee…, Signing…, Executing….
-- Dollars are cents ($0.25), four places only under a cent.
+- Dollars are cents ($0.25), four places only under a cent. A coin worth far less still shows a price (12-14): from four zeros after the point, the zeros are counted in a small low number, then three digits: $0.0₅294 is $0.00000294. `usd()`, `tools/usd-check.mts`.
 - A warning or a hint is one short line. No new buttons under it (11-20): the app does the obvious thing by itself, and
   where there is something to look at, the words are the link. An address that fails its checksum is used anyway, with
   "Checksum failed. Double-check this address." under the box.

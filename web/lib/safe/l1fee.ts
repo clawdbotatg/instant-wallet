@@ -4,8 +4,9 @@ import { type Hex, type PublicClient, parseAbi } from "viem";
 const OP_STACK = [8453, 10];
 const ORACLE = "0x420000000000000000000000000000000000000F"; // GasPriceOracle, the same on every OP-stack chain
 const oracleAbi = parseAbi(["function getL1FeeUpperBound(uint256 unsignedTxSize) view returns (uint256)"]);
-/** The most calldata the relay sends (bytes). The biggest real one is a swap, about 10 KB. */
-export const MAX_DATA = 32_000;
+/** The most calldata the relay sends (bytes): what nodes take in one transaction (128 KB), with room. A swap is
+ * about 10 KB, a big post-quantum signature up to 50 KB; the sender pays for every byte (l1Owed, the gas estimate). */
+export const MAX_DATA = 100_000;
 
 /** What Ethereum will charge for a tx with this calldata, at most. null: not an OP-stack chain, or it can't be read. */
 export async function l1Fee(pc: Pick<PublicClient, "readContract">, chainId: number, data: Hex): Promise<bigint | null> {

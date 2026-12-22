@@ -3,7 +3,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppEntry, appFor } from "@/lib/apps";
-import { chainById } from "@/lib/chains";
 import { usd } from "@/lib/format";
 import type { Asset, Position } from "@/lib/types";
 import { Fold, Net } from "../bits";

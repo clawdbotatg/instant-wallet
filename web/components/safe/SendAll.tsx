@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Address, type Hash, formatUnits, zeroAddress } from "viem";
 import { chainById, explorerTx, nativeSymbol } from "@/lib/chains";
-import { amount as fmtAmount, usd, feeText } from "@/lib/format";
 import { rememberPaid } from "@/lib/names";
 import { transfer } from "@/lib/safe/core";
 import { hotAvailable } from "@/lib/safe/hot";
@@ -24,7 +23,7 @@ import {
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import type { Asset } from "@/lib/types";
-import { Net, AddressInput, DoneBar, ExecutedLine, Money, Proven, ProvenMark, TokenIcon, FROM_MINE, stageLabel, openFocus } from "../bits";
+import { Net, AddressInput, DoneBar, ExecutedLine, Money, Proven, ProvenMark, TokenIcon, FROM_MINE, stageLabel, openFocus, Fee } from "../bits";
 import { friendly } from "@/lib/friendly";
 import { Progress } from "./Progress";
 import { ErrorLine } from "./WedgieButton";
@@ -111,7 +110,7 @@ export function SendAll({
             ? "eth"
             : null;
       if (!feeToken)
-        throw new Error(noFeeText(chainId, q));
+        throw new Error(noFeeText(chainId));
       const feeAsset = feeToken === "usdc" ? usdcA! : ethA!;
       const net: Record<string, bigint> = {};
       for (const a of held)
@@ -194,7 +193,7 @@ export function SendAll({
         const fee =
           r.prepared &&
           !r.prepared.opts.self &&
-          feeText(r.prepared.fee, r.prepared.opts.feeToken, nativeSymbol(chainId));
+          <Fee fee={r.prepared.fee} token={r.prepared.opts.feeToken} coin={nativeSymbol(chainId)} />;
         const url = r.hash && explorerTx(chainId, r.hash);
         // the same as the card you sign on Home: the batch you're about to sign, run by the simulator
         const ran = r.prepared && r.prepared.opts.state.deployed ? r.prepared.t : null;

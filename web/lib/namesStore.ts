@@ -1,6 +1,7 @@
 import "server-only";
 import { type Address, getAddress, isAddress } from "viem";
 import { kv } from "./kv";
+import { withLock } from "./safe/relayGuard";
 import { MAX_NAMES, labelProblem, labelShape } from "./names";
 
 /**
@@ -37,7 +38,10 @@ export async function namesOf(address: string): Promise<Mine | null> {
 }
 
 /** Give `label` to `address` (first come), or switch back to one it already holds. The caller has checked the passkey. */
-export async function claimName(label: string, address: Address): Promise<{ ok: true; mine: Mine } | { ok: false; error: string; status: number }> {
+type Claimed = { ok: true; mine: Mine } | { ok: false; error: string; status: number };
+/** One at a time per wallet: two at once would each write its own list, and the other's name fell off it. */
+export const claimName = (label: string, address: Address): Promise<Claimed> => withLock(`lock:names:${address.toLowerCase()}`, () => take(label, address));
+async function take(label: string, address: Address): Promise<Claimed> {
   if (!label || labelShape(label)) return { ok: false, error: labelShape(label) || "Name?", status: 400 };
   const mine = (await namesOf(address)) ?? { n: "", all: [] };
   if (!mine.all.includes(label)) {

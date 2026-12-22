@@ -1,9 +1,9 @@
 # Custody model
 
-Austin, 2026-10-28. A proposal, not decided. Decide before launch: old wallets can switch later (one signing
+Austin, 2026-10-28. What was built is in "Built 10-28" below; this top part is the proposal it came from. Decide before launch: old wallets can switch later (one signing
 per chain, same address), but every wallet made before then has to do that.
 
-## Today (as built)
+## Before 10-28
 
 A plain Gnosis Safe with three audited add-ons. No contracts of ours.
 
@@ -45,7 +45,7 @@ Problems:
   `web/lib/safe/send.ts`): this phone's Face ID, the wedgie, or a browser wallet.
 - Settings: Edit signers → add any address, remove one, pick M of N. Going past 1 of N sets up Face ID's daily limit.
 - A new wedgie is one signer. Adding it starts at 1 of 2 (either signs); a picker above Add makes it 2 of 2. Older wallets have it twice; remove one slot to fix.
-- Recovery is the DAO only (7 or 60 days). Own recovery addresses can't be added any more; old ones still show.
+- Recovery is the DAO (7 days, 60 with a wedgie), plus your own recovery addresses if you add them (14 days; Settings → Recovery → Edit).
 
 ## Daily limit beyond sends (Roles)
 
@@ -72,7 +72,7 @@ The passkey is renamed (WebAuthn Signal API) to "name · ~$50" (`docs/NAMES.md`)
 is "0xabcd…1234 · ~$50" (no made-up name, 11-12). The balance is rough and sticky
 (two digits, changes when the real one is more than 15% off it), because every rename can pop an iOS notification. Code:
 `renamePasskey` in `web/lib/passkey.ts`, the rename effect in `web/components/safe/SafeApp.tsx`.
-Next: a public name = an ENS subdomain.
+A public name is an ENS subdomain: `docs/NAMES.md`.
 
 Deleting a test wallet's passkey: Passwords app (iPhone/Mac) or chrome://password-manager. Empty it first.
 

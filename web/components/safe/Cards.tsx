@@ -12,7 +12,7 @@ import { RemoveX } from "../bits";
 import { useRequote } from "./Progress";
 
 /**
- * Home's one card, between Deposit / Apps and the coins (docs/CARDS.md): one thing to do onchain, on behalf of an app.
+ * Home's one card, between Buy / Apps and the coins (docs/CARDS.md): one thing to do onchain, on behalf of an app.
  * Built in, never sold, taps never counted. The app's logo, `say` (six words at most: same-check), one dark button,
  * the ✕. `name`: the part of `say` that stands out, in the call-to-action green (Austin 12-22). The control says it, not a sentence (EXPECTATIONS, Words).
  */

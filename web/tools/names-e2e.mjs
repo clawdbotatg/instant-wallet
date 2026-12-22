@@ -24,7 +24,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", {
 
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").tap();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
 console.log("wallet", acct.address);
 
@@ -36,7 +36,7 @@ const save = page.getByRole("button", { name: "Save" });
 // a private name from before public names: still the title, and where the box starts
 await page.evaluate(a => localStorage.setItem(`iws.name.${a.toLowerCase()}`, "Vacation Fund"), acct.address);
 await page.reload();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 await page.locator(".pill.me").tap();
 await page.getByRole("button", { name: "Rename Vacation Fund" }).tap();
 ok((await box.inputValue()) === "vacation-fund", "an old private name is the title, and the box starts from it");
@@ -71,7 +71,7 @@ ok((await box.inputValue()) === label, "the box starts from its name");
 await page.getByRole("button", { name: "Cancel" }).tap();
 
 await page.reload();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 await page.locator(".pill.me", { hasText: `${label}.inst.eth` }).waitFor({ timeout: 20000 });
 ok(true, "after a reload the top pill shows the name");
 await page.waitForTimeout(1500);
@@ -81,7 +81,7 @@ await page.screenshot({ path: `${OUT}/n4-home.png` });
 await page.route("**/api/ens?address=*", r => r.fulfill({ json: { address: acct.address, name: "alice.eth", avatar: null } }));
 await page.evaluate(() => localStorage.removeItem("iws.ens"));
 await page.reload();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 await page.locator(".pill.me", { hasText: "alice.eth" }).waitFor({ timeout: 20000 });
 await page.locator(".pill.me").tap();
 await page.getByRole("heading", { name: "alice.eth" }).waitFor({ timeout: 10000 });

@@ -39,7 +39,7 @@ Names only. Values live in Vercel and in `web/.env.local` (gitignored).
 | `POSITIONS_URL` | optional: your own positions service (github.com/clawdbotatg/iw-positions); Aave, Spark, Compound, Morpho and Uniswap v3 positions on the networks it reads come from your node, not Zerion (run-local.sh starts it) |
 | `NEXT_PUBLIC_WC_PROJECT_ID` | WalletConnect |
 | `NEXT_PUBLIC_APPS_URL` | optional: where the Apps come from (default instant-wallet-apps.vercel.app). run-local.sh sets it to your own copy, `https://local.instantwallet.io:4174`, at build time |
-| `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET` | Deposit with Coinbase |
+| `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET` | Buy with Coinbase |
 | `NAME_SIGNER_KEY`, `NAME_RESOLVER` | names (alice.inst.eth): the key that signs lookups for other wallets, and the resolver it signs for. `../docs/NAMES.md` |
 | `ALERT_MAIL_USER`, `ALERT_MAIL_PASS`, `ALERT_SITE` | recovery alerts by email |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME`, `TELEGRAM_WEBHOOK_SECRET` | recovery alerts by Telegram |

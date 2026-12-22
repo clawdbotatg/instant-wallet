@@ -6,7 +6,7 @@ import { isLocal } from "@/lib/local";
 
 // each part a copy can be missing: what it needs in web/.env.local, and where to get it (null: only our site can)
 const PARTS: { k: keyof Features; what: string; keys: string; get: string | null }[] = [
-  { k: "deposit", what: "Deposit with Coinbase", keys: "CDP_API_KEY_ID, CDP_API_KEY_SECRET", get: "portal.cdp.coinbase.com" },
+  { k: "deposit", what: "Buy with Coinbase", keys: "CDP_API_KEY_ID, CDP_API_KEY_SECRET", get: "portal.cdp.coinbase.com" },
   { k: "positions", what: "Earn and borrow positions", keys: "ZERION_API_KEY", get: "developers.zerion.io" },
   { k: "safeService", what: "Shared transactions in Safe{Wallet} too", keys: "SAFE_API_KEY", get: "developer.safe.global" },
   { k: "alerts", what: "Recovery alerts", keys: "ALERT_MAIL_USER, ALERT_MAIL_PASS (a Gmail app password)", get: null },

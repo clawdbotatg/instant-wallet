@@ -49,7 +49,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", {
 // a phone that already has Instant Wallet
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").click();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 20000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 20000 });
 const wallet = (await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")))).address;
 
 // A. the camera app opens the link

@@ -28,7 +28,7 @@ and the server may only reach your node (and localhost).
 | Balance proofs | Colibri | not needed: it's your node |
 | Tx words, wedgie words, shared queue | | done (local clones, local store) |
 
-Never local: Deposit (Coinbase), new names (signed by instantwallet.io), WalletConnect (Reown's relay: the
+Never local: Buy (Coinbase), new names (signed by instantwallet.io), WalletConnect (Reown's relay: the
 extension connects sites without it).
 
 ## Each service is its own repo

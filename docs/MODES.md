@@ -75,7 +75,7 @@ While it is on, a network is proven only where your node proves by itself, or wh
 | Only your own nodes | on by default; "Show networks I run no node for" turns it off | not there |
 | Your node over Tor | from your computer, no gateway | from the browser, through a gateway |
 | Page-visit counts (Plausible) | never loaded | on for now (to be removed) |
-| Drops, new names, alerts, Deposit | off | on |
+| Drops, new names, alerts, Buy | off | on |
 
 ## To do (not built)
 

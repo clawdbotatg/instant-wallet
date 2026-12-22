@@ -11,6 +11,10 @@ const RULES = [
   { re: /"✕"|>\s*✕\s*</, say: "a hand-drawn ✕: use <RemoveX>" },
   { re: /<a [^>]*className="pill[^"]*"[^>]*target="_blank"|<a [^>]*target="_blank"[^>]*className="pill/, say: "a pill out to another page: use <Eject>" }, // a big green button that opens a page (Telegram, wedgie.dev) is the action itself
   { re: /^\s*(OK|Ok|Yes|No|Approve|Confirm)\s*$|>\s*(OK|Yes|Approve|Confirm)\s*</, say: "OK/Yes/Approve/Confirm: say Done, Sign or Reject" },
+  // a decision is made once (Austin 12-22: a tap and a passkey led to a second button, "Continue to Coinbase")
+  { re: /\bContinue to\b|btn-green[^>]*href=\{(\w+\.(url|link)|\w*[lL]ink)\}/, say: "a link we just made, behind a second button: open its window on the first tap (EXPECTATIONS #9, lib/buy.ts)" },
+  // the wallet never leaves (Austin 12-22: Coinbase opened in the wallet's tab and never sent him back)
+  { re: /\bleaveFor\(|location(\.assign\(|\.href = )["'`]https?:/, say: "the wallet's own tab leaving for another site: open a window on the tap (EXPECTATIONS #9, lib/buy.ts)", skip: ["components/safe/Buy.tsx", "components/safe/BuyWindow.tsx"] },
   { re: /btn-green[^>]*>\s*(Done|Close|Cancel|Back)\b/, say: "Done/Close/Cancel/Back are white, not green" },
   { re: /\bPress [ABXY]\b|\bthe [ABXY] button\b/, say: "wedgie buttons are <GreenButton /> or 'the green button', never A/B/X/Y" },
   { re: /[>"`]\s*[+−]\{|\{get \? "\+" : "−"\}|`[+−]\$\{/, say: "money with a hand-written + or −: use <Money> (a big dollar number: <Money dollars>)" },

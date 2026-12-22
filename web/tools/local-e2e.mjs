@@ -122,7 +122,7 @@ try {
   // ---- a new wallet; its passkey belongs to instantwallet.io, so it opens on the real site too
   await page.goto(`${APP}/`);
   await page.getByText("Create wallet").tap();
-  await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
   const creds = (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials;
   ok(creds.length === 1 && creds[0].rpId === "instantwallet.io", `passkey made for instantwallet.io (got ${creds.map(c => c.rpId)})`);
   const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
@@ -214,7 +214,7 @@ try {
 
   // ---- 3. Settings: your relay, and what's off here
   await page.goto(`${APP}/`);
-  await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
   // asked from the page (the browser trusts the certificate; this script's Node doesn't)
   const ask = (url, body) => page.evaluate(([u, b]) => fetch(u, b ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) } : {}).then(r => r.json()), [url, body]);
   const words = await ask("/api/explain", { chain: 8453, safe: acct.address, calls: [{ to: acct.address, value: "0", data: "0x0d582f13" + "0".repeat(24) + "3".repeat(40) + "0".repeat(63) + "2" }] });

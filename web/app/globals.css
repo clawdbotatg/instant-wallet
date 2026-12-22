@@ -290,6 +290,9 @@ div.asset:active { background: none; }
 /* Home's one card (Cards.tsx) */
 .home-card { display: grid; gap: 12px; animation: fade .3s; }
 .home-card b { overflow-wrap: anywhere; }
+.home-card.later { width: 100%; border: 0; text-align: left; cursor: pointer; }
+.home-card .ring circle { fill: none; stroke: var(--muted); stroke-width: 3; stroke-dasharray: 1; transform: rotate(-90deg); transform-origin: center; animation: ring linear forwards; }
+@keyframes ring { to { stroke-dashoffset: 1; } }
 .home-card-name { color: var(--mint-d); }
 
 /* NFTs (Nfts.tsx) */

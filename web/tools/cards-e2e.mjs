@@ -1,5 +1,5 @@
 // Home's card "Show <name> in other apps" (docs/CARDS.md), through the real screens on an Ethereum fork: it shows with
-// the fee on its button, Reject keeps it, ✕ hides it (30 days, then for good), Set onchain signs and the chain has the
+// the fee on its button, Reject keeps it, ✕ hides it (3 days, then for good), Set onchain signs and the chain has the
 // name; not shown with no money, or when the chain has the name already.
 //   anvil --fork-url <eth rpc> --port 8545 &
 //   node tools/cards-e2e.mjs proxy &      8546 → anvil, with a real tip (anvil's is always 1 gwei: the fee is over $1 then)
@@ -107,16 +107,24 @@ const key = `iws.card.onchain.${safe.toLowerCase()}.${name}`;
 const older = d => page.evaluate(([k, ms]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), at: Date.now() - ms })), [key, d * 86400000]);
 if ((!PART || PART === "hide")) {
 await no.tap();
-ok((await card.count()) === 0, "✕: gone");
-await older(29);
+const later = page.getByRole("button", { name: "Changed your mind? Apps → ENS" });
+ok((await go.count()) === 0 && (await later.isVisible()), "✕: gone, and where to find it later");
+await page.waitForTimeout(3000);
+await page.screenshot({ path: `${OUT}/c4-later.png` });
+await later.waitFor({ state: "detached", timeout: 8000 });
+ok((await card.count()) === 0, "that goes too, by itself");
+await older(2);
 await reload();
 await page.waitForTimeout(settle);
-ok((await card.count()) === 0, "29 days later: still gone");
-await older(31);
+ok((await card.count()) === 0, "2 days later: still gone");
+await older(4);
 await reload();
 await card.waitFor({ timeout: 25000 });
-ok(true, "31 days later: back");
+ok(true, "4 days later: back");
 await no.tap();
+await later.tap();
+const src = await page.locator("iframe[title=ENS]").getAttribute("src", { timeout: 20000 });
+ok(src?.endsWith(`/ens?name=${name}`), `a tap opens the ENS app, told the name: ${src}`);
 await older(400);
 await reload();
 await page.waitForTimeout(settle);

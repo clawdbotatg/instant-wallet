@@ -16,10 +16,11 @@ Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The co
 
 ## Card 2: a name, not onchain
 
-    (ENS logo)  Show atg.inst.eth in other apps   [Set onchain]   x
+    (ENS logo)  Show atg.inst.eth in other apps   [Set onchain ~$0.05]   x
 
 - Those words are Austin's pick (12-22).
-- One transaction, `setName` on ENS's reverse registrar, through the normal signing screen. The fee shows there.
+- One transaction, `setName` on ENS's reverse registrar, through the normal signing screen.
+- The button has the live fee, about (Austin 12-22). No fee yet: no card.
 - Only when the wallet has enough on Ethereum to pay and the fee is under $1 (limit not agreed yet).
 
 ## Rules

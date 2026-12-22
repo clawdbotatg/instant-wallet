@@ -5,12 +5,12 @@
 //   node tools/cards-e2e.mjs proxy &      8546 → anvil, with a real tip (anvil's is always 1 gwei: the fee is over $1 then)
 //   NEXT_PUBLIC_CHAINS=1 MAINNET_RPC_URL=http://127.0.0.1:8546 LOCAL_TOKENS_ONLY=1 LOCAL_TOKENS=0xA0b8…eB48
 //     RELAY_KV_URL= RELAY_KV_TOKEN= NAME_SIGNER_KEY=<anvil key 1> RELAYER_PRIVATE_KEY=<anvil key 0> npx next dev -p 3100 &
-//   CHROME=<chromium> node tools/cards-e2e.mjs /tmp/shots            PART=send | PART=hide: one half (run them side by side)
+//   CHROME=<chromium> node tools/cards-e2e.mjs /tmp/shots            PART=send | hide | says: a third (run them side by side)
 import { chromium } from "playwright-core";
 import { execSync } from "node:child_process";
 import { createServer } from "node:http";
 
-const PART = process.env.PART; // send: sign it, and what the chain says already. hide: no money, Reject, the ✕
+const PART = process.env.PART; // send: sign it. hide: no money, Reject, the ✕. says: a big fee, and what Ethereum says already
 const APP = process.env.APP || "http://localhost:3100";
 const RPC = process.env.RPC || "http://127.0.0.1:8545";
 const OUT = process.argv[2] || "/tmp";
@@ -55,12 +55,13 @@ const safe = (await page.evaluate(() => JSON.parse(localStorage.getItem("iws.acc
 
 // a name, through the pencil
 const label = `card-${Math.random().toString(36).slice(2, 7)}`, name = `${label}.inst.eth`;
-await page.waitForTimeout(1500); // a dev server may still reload the page
-await page.locator(".pill.me").tap();
-await page.getByRole("button", { name: "Add a name" }).tap().catch(async e => {
-  await page.screenshot({ path: `${OUT}/c0-stuck.png` });
-  throw e;
-});
+const add = page.getByRole("button", { name: "Add a name" });
+for (let i = 0; i < 5 && !(await add.isVisible()); i++) {
+  // a dev server may reload the page under the first tap
+  await page.locator(".pill.me").tap();
+  await add.waitFor({ timeout: 4000 }).catch(() => {});
+}
+await add.tap();
 await page.getByPlaceholder("name", { exact: true }).fill(label);
 await page.locator("form .btn-green:not([disabled])").waitFor({ timeout: 20000 });
 await page.getByRole("button", { name: "Save" }).tap();
@@ -70,7 +71,7 @@ const reload = async () => {
   await page.goto(`${APP}/`);
   await home();
 };
-if (PART !== "send") {
+if ((!PART || PART === "hide")) {
   await reload();
   await page.waitForTimeout(8000);
   ok((await card.count()) === 0, "no money: no card");
@@ -91,7 +92,7 @@ await page.screenshot({ path: `${OUT}/c1-card.png` });
 
 const go = card.getByRole("button", { name: /Set onchain/ });
 const sign = page.getByRole("button", { name: "Sign", exact: true });
-if (PART !== "send") {
+if ((!PART || PART === "hide")) {
 await go.tap();
 await sign.waitFor({ timeout: 25000 });
 await page.waitForTimeout(1500);
@@ -104,7 +105,7 @@ ok(await card.isVisible(), "Reject: the card stays");
 const no = card.getByRole("button", { name: "No thanks" });
 const key = `iws.card.onchain.${safe.toLowerCase()}.${name}`;
 const older = d => page.evaluate(([k, ms]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), at: Date.now() - ms })), [key, d * 86400000]);
-if (PART !== "send") {
+if ((!PART || PART === "hide")) {
 await no.tap();
 ok((await card.count()) === 0, "✕: gone");
 await older(29);
@@ -121,7 +122,7 @@ await reload();
 await page.waitForTimeout(settle);
 ok((await card.count()) === 0, "a second ✕: gone for good");
 }
-if (PART !== "hide") {
+if (!PART || PART === "send") {
 await page.evaluate(k => localStorage.removeItem(k), key);
 await reload();
 await card.waitFor({ timeout: 25000 });
@@ -140,7 +141,8 @@ ok(got.includes(name), `on chain: ${got}`);
 await page.waitForTimeout(4000);
 ok((await card.count()) === 0, "sent: the card is gone");
 await page.screenshot({ path: `${OUT}/c3-after.png` });
-
+}
+if (!PART || PART === "says") {
 // what Ethereum says already, answered by hand (a fork's name isn't in the live gateway)
 await page.route("**/api/safe/relay?*", async r => {
   const q = await r.fetch(), j = await q.json();

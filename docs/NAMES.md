@@ -32,6 +32,11 @@ Every wallet can take a public name under `inst.eth`. Free, first come.
   answer was signed by `NAME_SIGNER_KEY` before handing it on.
 - The gateway answers the address for Ethereum and every network the wallet is on. Nothing else yet (no Solana).
 
+## In other apps
+
+An app that has only the address asks Ethereum for its name (ENS's reverse record). Only the wallet can set it, with one
+transaction (`setName`); our store can't. Home's card offers it (`docs/CARDS.md`), the wallet pays.
+
 ## Trust
 
 Whoever holds `NAME_SIGNER_KEY`, or our store, decides where a name points. So Send always shows the address and

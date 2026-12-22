@@ -36,6 +36,7 @@ import { ErrorLine, WedgieIcon, WedgieProgress } from "./WedgieButton";
 import { Progress, useSendProgress } from "./Progress";
 import { TxPage } from "./TxPage";
 import { WaitingCards } from "./Waiting";
+import { OnchainCard } from "./Cards";
 import { Activity, type Just } from "./Activity";
 import { SafeConnectLayer } from "./SafeConnect";
 import { AndroidWidget } from "./AndroidWidget";
@@ -89,6 +90,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   const [shown, setShownState] = useState<string[]>([]);
   const [showHidden, setShowHidden] = useState(false); // the hidden tokens, under the coin list
   const [sites, setSites] = useState<Session[]>([]); // WalletConnect sites connected to this wallet
+  const [waiting, setWaiting] = useState(0); // transactions waiting for signatures
   const [posUsd, setPosUsd] = useState<number | null>(null); // DeFi positions, added to the big total (null: loading)
   const [receipts, setReceipts] = useState<string[]>([]); // "chainId:address" of tokens a position stands for (aBasUSDC): not shown or counted as coins
   const [dropCode, setDropCode] = useState<string | null>(null); // a drop code scanned before this wallet existed
@@ -644,6 +646,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
   // until one is connected. A plain address (no Safe anywhere) is its own browser wallet's: each sheet's green
   // button connects it (<MineGo>).
   const isSafe = states.some(s => s.deployed);
+  const eth1 = states.find(s => s.chainId === 1);
   const can = account.watch && !states.length ? false : !isSafe || canSign(account, states);
   const signsAs = account.watch && account.me && states.some(s => s.deployed && s.owners.some(o => o.toLowerCase() === account.me!.toLowerCase())) ? account.me : null;
   const groups = signerGroups(states, assets, !!account.watch); // readChain drops a network whose code isn't a Safe: 7702 too
@@ -810,7 +813,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           )}
         </div>
 
-        <WaitingCards account={account} states={states} feeTokenOn={feeTokenOn} can={can} />
+        <WaitingCards account={account} states={states} feeTokenOn={feeTokenOn} can={can} onCount={setWaiting} />
 
         {sites.length > 0 && (
           <div className="card assets sites">
@@ -819,6 +822,18 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
               <SiteRow key={x.topic} name={x.name} url={x.url} icon={x.icon} onDrop={() => disconnect(x.topic).catch(() => {})} />
             ))}
           </div>
+        )}
+
+        {/* one card at a time, and only when nothing else asks for attention here (docs/CARDS.md) */}
+        {fresh && can && !account.watch && !ownEns && instName && eth1 && !sites.length && !waiting && !account.recovered && !states.some(s => s.recoveries.some(r => r.request)) && (
+          <OnchainCard
+            key={`${account.address}${instName}`}
+            account={account}
+            state={eth1}
+            name={instName}
+            feeToken={feeTokenOn(1)}
+            funds={assets.filter(a => a.chainId === 1).map(a => `${a.asset}:${a.balance}`).join()}
+          />
         )}
 
         {(!portfolio || assets.length > 0 || hiddenAssets.length > 0) && <div className={portfolio && !fresh ? "card assets stale" : "card assets"}>

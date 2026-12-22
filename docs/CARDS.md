@@ -1,4 +1,6 @@
-# Cards on Home (plan, 12-22, nothing built)
+# Cards on Home (12-22: card 2 is built, on stage; card 1 is a plan)
+
+Code: `web/components/safe/Cards.tsx`. Test: `web/tools/cards-e2e.mjs`. The words are capped by `same-check`.
 
 One small card between Deposit / Apps and the coins. It offers one thing to do onchain, on behalf of an app.
 Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The control says it, not a sentence
@@ -21,7 +23,7 @@ Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The co
 - Those words are Austin's pick (12-22).
 - One transaction, `setName` on ENS's reverse registrar, through the normal signing screen.
 - The button has the live fee, about (Austin 12-22). No fee yet: no card.
-- Only when the wallet has enough on Ethereum to pay and the fee is under $1 (limit not agreed yet).
+- Only when the wallet has enough on Ethereum to pay and the fee is under $1.
 
 ## Rules
 
@@ -29,11 +31,11 @@ Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The co
 - x hides it 30 days. A second x: gone for good, still in Apps, ENS (not agreed yet).
 - Never on a watched wallet.
 
-## First
+## Renames
 
-Once a name is onchain the wallet takes it for the person's own ENS name and hides the pencil. Keep the pencil for
-inst.eth names. After a rename, other apps show the old name until it's set again, so card 2 comes back.
+The pencil stays for an inst.eth name set onchain, and Home and every `<Who>` show the wallet's current name
+(`/api/ens`). Other apps show the old one until it's set again, so card 2 comes back for the new name.
 
 ## Order
 
-Pencil fix, the slot and card 2, then card 1. On stage first. Later: earn on idle USDC, run your own node.
+The slot and card 2 (done), then card 1. On stage first. Later: earn on idle USDC, run your own node.

@@ -287,6 +287,10 @@ div.asset:active { background: none; }
 .present-code { font-size: clamp(18px, 3.4vh, 40px); }
 .present-count { font-size: clamp(16px, 2.6vh, 30px); color: #666; }
 
+/* Home's one card (Cards.tsx) */
+.home-card { display: grid; gap: 12px; animation: fade .3s; }
+.home-card b { overflow-wrap: anywhere; }
+
 /* NFTs (Nfts.tsx) */
 .sites-head { padding: 6px 10px 4px; }
 .sites .grow { color: inherit; text-decoration: none; }

@@ -109,7 +109,7 @@ for (const p of files) {
   const rel = relative(root, p);
   const src = readFileSync(p, "utf8");
   if (/(Spending|Savings) account/.test(src)) (bad++, console.log(`${rel}  a made-up wallet name: a wallet with no name shows its address (Austin 11-12)`));
-  if (/\/api\/names\?address/.test(src) && rel !== "components/safe/SafeApp.tsx") (bad++, console.log(`${rel}  a wallet's name read its own way: <Who> / useName decide it (its own ENS name first)`));
+  if (/\/api\/names\?address/.test(src.replace(/`[^`]*&onchain=1`/g, "")) && rel !== "components/safe/SafeApp.tsx") (bad++, console.log(`${rel}  a wallet's name read its own way: <Who> / useName decide it (its own ENS name first)`));
   if (/\/api\/ens\?name=/.test(src) && rel !== "components/safe/SafeApp.tsx" && !/NameMoved/.test(src)) (bad++, console.log(`${rel}  a name looked up with no <NameMoved>: say so when it points somewhere new`)); // SafeApp: ?watch, never paid
 }
 // a tap on a coin's row: its chart over Send and over Swap (Austin 12-07)
@@ -136,7 +136,8 @@ for (const f of ["components/safe/SafeSend.tsx", "components/safe/SafeSwap.tsx"]
   if (!/<SendOrSwap\b/.test(readFileSync(join(root, f), "utf8"))) (bad++, console.log(`${f}  no <SendOrSwap>: Send and Swap are one tap apart, on the same coin`));
 // dark gray is the second choice (Austin 11-12): it sits beside a green, and Reject is never it.
 // <CopyLink>, Switch account and the invite link's copy are dark gray on their own.
-const DARK_OK = [SHARED, "components/Receive.tsx", "components/safe/Keys.tsx"];
+// Home's cards: dark gray, Austin 12-22 (an offer, never the one obvious thing)
+const DARK_OK = [SHARED, "components/safe/Cards.tsx", "components/Receive.tsx", "components/safe/Keys.tsx"];
 for (const p of files) {
   const rel = relative(root, p);
   const src = readFileSync(p, "utf8");
@@ -257,6 +258,14 @@ for (const p of files) {
         if (/["`>][^"`<]*\bthen (try|tap|check)\b[^"`<]*again/i.test(line.replace(/\s\/\/ .*$/, "")))
           (bad++, console.log(`${relative(root, p)}:${i + 1}  "then … again": cut it, the button is right there\n    ${line.trim().slice(0, 140)}`));
       });
+}
+// Home's cards (Austin 12-22: the control says it, not a sentence): one line of six words at most, two on the button
+{
+  const src = readFileSync(root + "components/safe/Cards.tsx", "utf8");
+  const words = t => t.replace(/~?\$\{[^}]*\}/g, m => (m[0] === "~" ? "" : "X")).split(/\s+/).filter(Boolean).length;
+  for (const [prop, most] of [["say", 6], ["go", 2]])
+    for (const m of src.matchAll(new RegExp(`\\b${prop}=(?:\\{\`|")(.*?)(?:\`\\}|")`, "g")))
+      if (words(m[1]) > most) (bad++, console.log(`components/safe/Cards.tsx  ${prop} is ${words(m[1])} words, ${most} at most: let the control say it\n    ${m[1]}`));
 }
 console.log(bad ? `\n${bad} not the same as everywhere else` : "same everywhere ✓");
 process.exit(bad ? 1 : 0);

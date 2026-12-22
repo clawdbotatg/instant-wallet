@@ -14,7 +14,7 @@ import { type Prepared, Shared, canSign, finishOwners, ownerSigners, prepareOwne
 import { connectHot, hotAvailable, hotHas } from "@/lib/safe/hot";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
 import { friendly } from "@/lib/friendly";
-import { AppsIcon, BioSigner, ChainIcon, Net, BuyIcon, ReceiveIcon, GearIcon, SendIcon, SendScanIcon, Change, Fold, Proven, ProvenMark, provenCoin, Sheet, sheetOpen, TokenIcon, TrashIcon, CopyLink, SiteRow, Who, named, useName, useToast } from "../bits";
+import { AppsIcon, BioSigner, ChainIcon, Net, BuyIcon, GearIcon, SendIcon, SendScanIcon, Change, Fold, Proven, ProvenMark, provenCoin, Sheet, sheetOpen, TokenIcon, TrashIcon, CopyLink, SiteRow, Who, named, useName, useToast } from "../bits";
 import { see, useProven } from "@/lib/safe/proven";
 import { Receive } from "../Receive";
 import { onSending, sendingNow } from "@/lib/safe/sending";
@@ -64,7 +64,7 @@ if (typeof window !== "undefined") {
 
 type View = { kind: "home" } | { kind: "send"; asset?: Asset; amount?: string; to?: string; scanned?: string; chart?: boolean } | { kind: "swap"; fund?: number; asset?: Asset; amount?: string; to?: string; chart?: boolean } | { kind: "apps" } | { kind: "receive" } | { kind: "buy" } | { kind: "keys" } | { kind: "share"; chainId: number } | { kind: "sendAll" } | { kind: "recover" } | { kind: "tx"; chainId: number; safe: Address; code: string };
 
-/** Instant Wallet on a Safe: a big balance, Buy / Receive / Apps, the connected sites above the coins, the address pill opens Receive, settings bottom left (signatures needed / signers; the wedgie lives in there), a send button on each asset, a green send button that opens on the scanner (addresses, claim cards, WalletConnect QRs). */
+/** Instant Wallet on a Safe: a big balance, Buy / Apps, the connected sites above the coins, the address pill opens Receive, settings bottom left (signatures needed / signers; the wedgie lives in there), a send button on each asset, a green send button that opens on the scanner (addresses, claim cards, WalletConnect QRs). */
 export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: string } = {}) {
   const [account, setAccountState] = useState<SafeAccount | null | undefined>(undefined);
   const features = useFeatures(); // a part this server has no key for is hidden, not broken
@@ -776,7 +776,8 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           )}
           {can ? (
             <div className="actions">
-              {/* dollars in is Buy, crypto in is Receive (Austin 12-22: "Deposit" read as sending crypto). No Buy with no
+              {/* dollars in is Buy (Austin 12-22: "Deposit" read as sending crypto). No Receive button here (his word): the
+                  address pill opens it, and Buy has "Send in crypto instead". No Buy with no
                   Coinbase keys (a copy on your own computer), nor on a wallet opened by its address: Coinbase mints a
                   link for the wallet's own passkey only */}
               {features.deposit && !account.watch && (
@@ -784,9 +785,6 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
                   <BuyIcon /> Buy
                 </button>
               )}
-              <button className="btn" onClick={() => setView({ kind: "receive" })}>
-                <ReceiveIcon /> Receive
-              </button>
               <button className="btn" onClick={() => setView({ kind: "apps" })}>
                 <AppsIcon /> Apps
               </button>
@@ -917,7 +915,7 @@ export function SafeApp({ link, watch: watchAt }: { link?: string; watch?: strin
           {view.kind === "recover" && <Recover account={account} parties={parties} newSigner={recoverTo} onRefresh={refresh} />}
           {view.kind === "apps" && <AppList onOpen={a => (setApp(a), close())} />}
           {view.kind === "swap" && <SafeSwap account={account} assets={assets} states={states} start={view.asset} amount={view.amount} fund={view.fund} chart={view.chart} onSend={(asset, amount) => setView({ kind: "send", asset, amount, to: view.to ?? "", chart: view.chart })} onDone={close} />}
-          {view.kind === "buy" && <Buy account={account} />}
+          {view.kind === "buy" && <Buy account={account} onReceive={() => setView({ kind: "receive" })} />}
           {view.kind === "receive" && (
             <Receive
               account={account}

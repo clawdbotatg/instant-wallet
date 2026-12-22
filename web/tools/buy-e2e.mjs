@@ -25,9 +25,15 @@ await page.route("https://pay.coinbase.com/**", r => ((asked ??= new URL(r.reque
 await page.goto(`${APP}/`, { timeout: 90000 });
 await page.getByText("Create wallet").tap();
 await page.getByRole("button", { name: "Buy" }).waitFor({ timeout: 60000 });
-ok(await page.getByRole("button", { name: "Receive", exact: true }).isVisible(), "Home has Buy and Receive");
+ok(!(await page.getByRole("button", { name: "Receive", exact: true }).count()), "Home has Buy, no Receive button");
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${OUT}/buy-home.png` });
+await page.getByRole("button", { name: "Buy" }).tap();
+await page.getByRole("button", { name: "Send in crypto instead" }).tap();
+ok(await page.getByText("Send in crypto instead").waitFor({ state: "detached" }).then(() => page.locator("svg, canvas, img").first().isVisible()), "Send in crypto instead leaves Buy");
+await page.waitForTimeout(500);
+await page.screenshot({ path: `${OUT}/buy-receive.png` });
+await page.reload();
 await page.getByRole("button", { name: "Buy" }).tap();
 await page.locator("button.pill", { hasText: /ETH$/ }).last().tap();
 await page.getByRole("button", { name: "$100", exact: true }).tap();

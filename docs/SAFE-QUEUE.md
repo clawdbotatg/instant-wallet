@@ -82,5 +82,5 @@ envelopes), every call on the real service. All passed.
 - Safe's own SDK doing the split: https://github.com/safe-global/safe-core-sdk/pull/1454
 - Another project's move, small and readable: https://github.com/banteg/brownie-safe/pull/78
 - API keys and plan: https://developer.safe.global
-- The email: "Action required: migrate to the Safe Queue Service by 19 January 2027", from pro@safe.global,
-  2026-11-24, in Austin's ethereum.org inbox.
+- The email: "Action required: migrate to the Safe Queue Service by 19 January 2027", from Safe,
+  2026-11-24.

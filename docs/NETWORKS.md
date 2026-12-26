@@ -55,7 +55,7 @@ TARGET_USD=10 npx tsx tools/fund-relay.mts --go   # a bigger target (default $5 
 ```
 
 - It sends from a funder wallet on Base: `0x6F608b04253eDA56Ce0C123bFE3814D21f5df1bd`. Fund it with ETH on Base.
-  Its key is `~/.instant-wallet-funder.key` on Austin's machine (outside the repo, never commit it).
+  Its key is a file outside the repo (`FUNDER_KEY_FILE`, default `~/.instant-wallet-funder.key`). Never commit it.
 - Base gets ETH directly. Every other network gets its native coin through LI.FI (bridge + swap), paid straight to
   the relay. Only networks under the target get sent anything.
 - A network sent to in the last 30 min is skipped (log: `~/.instant-wallet-funder.key.sent.json`). Arc's bridge

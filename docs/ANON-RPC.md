@@ -56,10 +56,10 @@ question itself needs PIR, which isn't ready yet.
 
 ## The test node (live)
 
-bgnodetest3 (a home BG Client node on Austin's network, mainnet, reth, archive) serves:
+A home BG Client test node (mainnet, reth, archive) serves:
 
 ```
-http://pyordyljbployp76h5dlnmghwlenp4msm34zwhxcogpxbgc7ksq5a4qd.onion/
+http://<the node>.onion/
 ```
 
 - Tor 0.4.9 runs in user space, with Tor's proof-of-work spam protection turned on.
@@ -72,7 +72,7 @@ http://pyordyljbployp76h5dlnmghwlenp4msm34zwhxcogpxbgc7ksq5a4qd.onion/
 ## Build steps
 
 The user story: in **Settings → Your node**, on Ethereum, paste
-`http://pyordyljbployp76h5dlnmghwlenp4msm34zwhxcogpxbgc7ksq5a4qd.onion/` and press Save. From then on the wallet's
+`http://<the node>.onion/` and press Save. From then on the wallet's
 mainnet reads and sends go over Tor to that node.
 
 No new setting. The existing "Your node" field (`web/components/safe/RpcSetting.tsx`) learns one thing: a URL
@@ -209,7 +209,7 @@ These don't go through `publicClient()`, so they still reach our servers or othe
 
 The plan for these, in order: `docs/ANON-RPC-NEXT.md`.
 
-1. **Our own gateway.** One box with a fixed public IP and one open UDP port (12298). Runbook: `~/anonrpc/GATEWAY-RUNBOOK.md`.
+1. **Our own gateway.** One box with a fixed public IP and one open UDP port (12298). The runbook is not in this repo.
 2. **More nodes.** `node index.js --tor` in buidlguidl-client sets up Tor + the filter and shows the node's `.onion`
    ([PR #70](https://github.com/BuidlGuidl/buidlguidl-client/pull/70), open; bgnodetest3 runs it).
 3. **Finding nodes.** A list of node `.onion` addresses the wallet can pick from. Signed or on chain. The list

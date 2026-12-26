@@ -7,10 +7,11 @@ Vercel has its keys as `RELAY_KV_URL` and `RELAY_KV_TOKEN`.
 
 - It is the **same database as zkllmapi's** (its nullifier store). Not a Vercel store: the keys were pasted into
   Vercel by hand on 10-05.
-- The keys are on Austin's machine in `~/clawd/clawd-md/.env.clawd`: `UPSTASH_URL`, `UPSTASH_TOKEN`,
-  `UPSTASH_READONLY_TOKEN`. Never print or commit them.
-- The account: clawd@buidlguidl.com at console.upstash.com (the credential store, "Upstash Redis"). Austin doesn't
-  know it (12-01): don't ask him to sign in.
+- The keys are kept outside this repo, as `UPSTASH_URL`, `UPSTASH_TOKEN` and `UPSTASH_READONLY_TOKEN`. Never print
+  or commit them.
+- The account is at console.upstash.com. Where the keys and the account's sign-in are kept is not written in this
+  public repo (12-26): a session on the maintainer's machine has it in its own notes (`private/DETAILS.md`, never
+  committed). Don't ask Austin to sign in.
 - The plan: **pay-as-you-go** since 12-08 (Austin added a card). Before that it was free: 500,000 requests a month,
   for the wallet and zkllmapi together, and past that requests were refused until the month turned ("max requests
   limit exceeded"). It ran out on 12-08: every relayed send was refused, and the store's own words showed on the Sign

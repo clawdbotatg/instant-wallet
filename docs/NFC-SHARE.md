@@ -48,7 +48,7 @@ Copy how `window.wedgieDrive` works in `InstantWallet/WebView.swift`.
 - `project.yml`:
   - Info: `NFCReaderUsageDescription: Instant Wallet writes claim links to NFC cards.`
   - Entitlements file: `com.apple.developer.nfc.readersession.formats` = `[NDEF]`.
-- Apple developer portal: turn on **NFC Tag Reading** for `io.instantwallet` (team XX7QP5899Z). Austin may need to do
+- Apple developer portal: turn on **NFC Tag Reading** for `io.instantwallet`. Austin may need to do
   this by hand. Without it the build fails to sign.
 - Update the comment block at the top of `WebView.swift` and the README.
 - Never lock the tag. Locking is permanent.

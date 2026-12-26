@@ -33,7 +33,7 @@ Size: one function, a few lines. Test: change one digit in the constant, and Tor
 **Why:** on instantwallet.io, the browser reaches Tor through the EF's demo gateway (`152.236.3.22`). It says it may
 go away at any time, and it has little capacity. Local copies don't use a gateway.
 
-**Plan:** one Linux box with a fixed public IP and one open UDP port (12298). Steps: `~/anonrpc/GATEWAY-RUNBOOK.md`
+**Plan:** one Linux box with a fixed public IP and one open UDP port (12298). Steps: a runbook kept outside this repo
 (`cargo install`, `tor-js-gateway init`, `install` as a service). It sees only encrypted Tor traffic and isn't an
 exit node. Then put its address first in `GATEWAY` in `web/lib/tor.ts`, keeping the EF's as the second.
 

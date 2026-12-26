@@ -11,7 +11,7 @@ stand. The two live demo signers below can be stopped by anyone and hold nothing
 
 ## Why
 
-Passkeys sign with P-256, an elliptic curve. If curves break (a quantum computer, or Justin Drake's
+Passkeys sign with P-256, an elliptic curve. If curves break (a quantum computer, or the
 2026-10-07 warning that AI-found math could do it first), anyone can forge a passkey signature. Apple and
 Google don't offer post-quantum passkeys yet.
 
@@ -27,7 +27,7 @@ An attacker has to beat both: break the curve **and** steal the hash secret. The
 the web page, so a hacked site could steal it during a tap, but a hacked site can already get a normal
 passkey to sign, so this gives nothing up.
 
-**Rolling keys** (Drake's "use keys that aren't exposed"): the contract stores only a hash of the current
+**Rolling keys** ("use keys that aren't exposed"): the contract stores only a hash of the current
 hash key. Each transaction uses key N and moves the contract to key N+1, all in the same transaction. Each
 public key is seen once, then retired. The user still has one passkey: key N is the PRF secret for input N.
 One tap returns both PRF outputs (key N and key N+1). The passkey's own P-256 key can't roll, but that's fine,
@@ -126,9 +126,9 @@ A plain passkey Safe send is ≈ 90K, so the hybrid adds ≈ 200K per send.
 
 ## Sources (2026-10-08)
 
-- Drake's "bunker mode" post: https://x.com/drakefjustin/status/2107837081313505768 (AI math may break ECDSA
-  before quantum; move funds to unexposed keys; prefer hash-based crypto). Lindell (Coinbase) called it FUD;
-  Vitalik agreed the risk is real and warned lattices may fall too.
+- The "bunker mode" post: https://x.com/drakefjustin/status/2107837081313505768 (AI math may break ECDSA
+  before quantum; move funds to unexposed keys; prefer hash-based crypto). Others called it FUD,
+  or agreed the risk is real and warned lattices may fall too.
 - Native post-quantum passkeys: ML-DSA COSE ids exist (RFC 9882), but no Apple/Google support yet (Keycloak #50084,
   webauthn4j PR #1337). ML-DSA is lattice-based and ≈1.2M gas to verify on-chain (Fireblocks).
 - SPHINCS-: github.com/nconsigny/SPHINCS- (reference + verifiers), github.com/lattice-safe/sphincsminus (byte spec +

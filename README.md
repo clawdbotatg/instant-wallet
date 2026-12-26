@@ -177,7 +177,7 @@ mkcert's root certificate can vouch for any site on your computer. Its key never
 ## Read
 
 - `EXPECTATIONS.md`: what the wallet must always do. Read it first.
-- `docs/FIX-LIST.md`: what's known to be wrong, to fix one at a time.
+- `docs/FIX-LIST.md`: what was known to be wrong, fixed one at a time. All 49 are done (12-21).
 - `docs/MODES.md`: mountain man (your own computer, as CROPS as possible) and finance bro (our site, smooth).
 - `docs/CROPS.md`: the plan from quick sends to full self-custody, against EF's high-CROPS wallet criteria.
 - `docs/SAFE-APP.md`: what's built, the relay, the tests.

@@ -17,13 +17,13 @@ What was found in the old code: the table at the end. (The plan itself was remov
 
 xdai.io now runs this app. These are the steps that were taken; the rollback at the end still works.
 
-Before (10-27) xdai.io was the 2020 Burner build: S3 behind CloudFront `dllztdzvr6cyn.cloudfront.net`. DNS and the
-domain are in Austin's AWS (account 121420011273), Route 53 hosted zone `Z1YYNBSOM7DK7E`. Everything that build
+Before (10-27) xdai.io was the 2020 Burner build: S3 behind CloudFront. DNS and the
+domain are in Austin's AWS, in Route 53. Everything that build
 calls is dead (its RPC `dai.poa.network` no longer exists), so nothing worked there.
 
 1. **Back up the old site.** In S3, find the bucket behind that CloudFront distribution and copy it somewhere (or
    leave it untouched: the rollback below only needs CloudFront to keep serving it).
-2. **Add the domain in Vercel.** Project `instant-wallet-b2jn` (team buidlguidldao) → Settings → Domains → add
+2. **Add the domain in Vercel.** The wallet's Vercel project → Settings → Domains → add
    `xdai.io`, production. Vercel shows the record it wants: for the bare domain an **A record `76.76.21.21`**. Use
    whatever it shows if it differs.
 3. **Point DNS at Vercel.** Route 53 → `xdai.io` zone → edit the `xdai.io  A` record. Today it's an alias to

@@ -2,7 +2,7 @@
 
 ## Built (2026-10-28)
 
-The **Apps** button (where Swap was) opens a list. Swap is first and opens our own sheet. Everything else is a Safe App
+The **Apps** button (where Swap was) opens a list. Swap and Revoke are our own screens, in the same frame as the rest (12-25: was "our own sheet"). Everything else is a Safe App
 in a full-screen frame, talking to the wallet on one network (picker in the frame's top bar). There's also a box to
 paste any Safe App's link.
 
@@ -117,8 +117,7 @@ Plan, smallest first:
 **Decide first:** which domain is the store's home (instantwallet.io, xdai.io, or both). Each one is a separate line
 on every app's allowlist, and passkeys are bound to the hostname anyway.
 
-**Also worth doing (separate):** our wallet pages send no `frame-ancestors`, so any site can frame the wallet.
-Passkeys can't sign in a cross-site frame without `allow=`, but we should send `frame-ancestors 'self'` anyway.
+Our wallet pages send `frame-ancestors 'none'` (`web/next.config.ts`): no site can frame the wallet.
 
 ## Other iframe standards (checked, not worth chasing)
 

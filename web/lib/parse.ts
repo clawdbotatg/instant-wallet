@@ -48,11 +48,12 @@ function eip681(s: string): Parsed {
   if (fn === "transfer") {
     const to = q.get("address") || "";
     const amt = q.get("uint256");
-    if (!isAddress(target) || !to) return { kind: "unknown", text: s }; // a transfer to nobody isn't a payment
+    if (!isAddress(target) || !(isAddress(to) || ENS.test(to))) return { kind: "unknown", text: s }; // a transfer to nobody isn't a payment
     return { kind: "pay", to, chainId, asset: getAddress(target), amountBase: amt ? bigFrom(amt) : undefined };
   }
   if (fn) return { kind: "unknown", text: s }; // another call (an approve…): not a payment to that contract
   const value = q.get("value");
+  if (!isAddress(target) && !ENS.test(target)) return { kind: "unknown", text: s }; // ethereum:0xzzz: nobody to pay
   return { kind: "pay", to: target, chainId, asset: ETH, amountBase: value ? bigFrom(value) : undefined };
 }
 
@@ -66,6 +67,7 @@ function pathForm(s: string): Parsed {
   }
   const [to, amount] = rest.split(";");
   if (!isAddress(to) && !ENS.test(to)) return { kind: "unknown", text: s };
+  if (amount && !/^\d*\.?\d+$/.test(amount)) return { kind: "unknown", text: s }; // ;abc, ;-5: not an amount
   return { kind: "pay", to: isAddress(to) ? getAddress(to) : to, chainId, asset: amount ? ETH : undefined, amount: amount || undefined };
 }
 

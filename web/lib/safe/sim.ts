@@ -12,7 +12,7 @@ import { LIGHT_CHAINS, PROVER, WRAPPED, lightRun, lightWarm } from "./light";
  * clear-signing-safe-kit: asked from the browser, its signed answer checked against the key pinned per simulator.
  * Settings → Simulator points it at your own. A copy on your own computer asks the one run-local.sh started first.
  */
-export { SIM_DEFAULT, asSafeTx, moves, type Moves as Sim, type Move, type SimAnswer } from "clear-signing-safe-kit";
+export { SIM_DEFAULT, asSafeTx, moves, type Moves as Sim } from "clear-signing-safe-kit";
 const KEY = "iws.sim";
 
 export function simUrl(): string {

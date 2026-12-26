@@ -49,10 +49,15 @@ export function PositionList({
     base.current.clear();
     seen.current.clear();
     // a failed load retries in 15 s: the passkey rename waits for the positions total (SafeApp)
+    // Each failure waits twice as long, up to 4 minutes, and not at all while the tab is hidden: the route is paid and
+    // rate limited (120 an hour), and a tab left open through an outage asked 240 times an hour.
     let retry: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
+    let wait = 15_000;
+    let owed = false; // a retry came due while hidden: asked on the way back
     const load = (fresh?: boolean) => {
       clearTimeout(retry);
+      owed = false;
       fetch(`/api/positions?address=${address}${fresh ? "&fresh=1" : ""}`, { cache: "no-store" })
         .then(r => r.json())
         .then(j => {
@@ -64,10 +69,17 @@ export function PositionList({
             if (was && Math.abs(p.usd - was.usd) <= Math.max(0.01, Math.abs(was.usd) * 0.005)) continue;
             base.current.set(p.id, { p, usd: p.usd, held: assetsRef.current ? held(p, assetsRef.current) : null });
           }
+          wait = 15_000;
           setList(j.positions);
         })
-        .catch(() => gone || (retry = setTimeout(load, 15_000)));
+        .catch(() => {
+          if (gone) return;
+          retry = setTimeout(() => (document.hidden ? (owed = true) : load()), wait);
+          wait = Math.min(wait * 2, 240_000);
+        });
     };
+    const back = () => !document.hidden && owed && load();
+    document.addEventListener("visibilitychange", back);
     loadRef.current = load;
     load();
     const pull = () => load(true);
@@ -76,6 +88,7 @@ export function PositionList({
       gone = true;
       clearTimeout(retry);
       window.removeEventListener("instantwallet:refresh", pull);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [address]);
 
@@ -89,7 +102,7 @@ export function PositionList({
     const prev = lastSig.current;
     lastSig.current = sig;
     if (prev === undefined || prev === sig) return;
-    const ts = AFTER_MOVE_MS.map(ms => setTimeout(() => loadRef.current(true), ms));
+    const ts = AFTER_MOVE_MS.map(ms => setTimeout(() => document.hidden || loadRef.current(true), ms));
     return () => ts.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);

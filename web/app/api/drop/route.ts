@@ -44,6 +44,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => null);
   if (!b || typeof b.code !== "string" || !isAddress(b.wallet) || !b.sig) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  // the caller first, as every signed route: checking a signature reads every network, and signing in is free
+  if (await tooMany(req, "drop-claim", 60, 3600)) return NextResponse.json({ error: "Too many. Try again later." }, { status: 429 });
   try {
     const f = await byCode(b.code);
     if (!f) throw new DropRefused("That code isn't one of ours.", 404);

@@ -19,8 +19,8 @@ decoding, the official-bridge fallback.
 2. A live quote under it: "You get ≈ 0.0123 ETH on Ethereum", minimum after slippage, the rate, our network fee,
    the bridge/DEX fee, time ("~20 s" / "~2 min"), price impact (red over 2%). Quote refreshes every ~20 s; a
    stale quote can't be signed.
-3. **Swap** (green) → the same signing as Send: Face ID alone inside the daily budget, the owners over it.
-4. Progress: "Swapping…" → for cross-chain, "Sent from Base, arriving on Ethereum…" → "Done" + toast; the asset
+3. **Sign to swap** (green) → the same signing as Send: Face ID alone inside the daily budget, the owners over it.
+4. Progress: "Executing…" → for cross-chain, "Sent from Base, arriving on Ethereum…" → "✓ Executed"; the asset
    list refreshes on both chains.
 5. Also reachable from an asset row later (long-press or a ⇄ next to the airplane) with From pre-filled.
 
@@ -41,7 +41,7 @@ Austin, 2026-10-06: quote both and take whichever gives more; Uniswap is also th
 
 **Picking:** fetch both in parallel (same-chain); compare what lands in the wallet **after** every fee (DEX/bridge
 fees, LI.FI's integrator fee if any, our relay fee — the Uniswap path's batch is smaller, so its gas is cheaper);
-show the winner with a small "via Uniswap" / "via LI.FI (Across)" line. If LI.FI times out (~3 s) or errors, the
+show the winner with a small "via Uniswap" / "via LI.FI (Across)" line. If LI.FI times out (6 s on one network, 15 s across two) or errors, the
 Uniswap quote is the answer. Cross-chain has no decentralized equivalent of the same quality: when LI.FI is down,
 offer the official Base bridge (Ethereum → Base in minutes; Base → Ethereum takes 7 days — said plainly) or
 "try again later".
@@ -112,7 +112,7 @@ in the same batch. A site's other calls only in an owner-signed batch, never int
 
 ## CoW (added 2026-12-01)
 
-A third source, for a swap with no relay and no coin for the fee (Martin from Gnosis, 12-01: all in EURe, no xDAI or
+A third source, for a swap with no relay and no coin for the fee (a Gnosis user, 12-01: all in EURe, no xDAI or
 USDC, stuck). `lib/safe/cow.ts`, `lib/safe/cowSend.ts`, `app/api/swap/cow`.
 
 - The wallet signs an order off chain (ERC-1271: the Safe's fallback handler checks the passkey). A solver fills it

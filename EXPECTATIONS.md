@@ -22,7 +22,7 @@ What Instant Wallet must always do. If a change breaks one, it doesn't ship. In 
 - A copy on your own computer with No external traffic on still shows the coins: the simulator on that computer
   runs it, from your node, with prices from your indexer. Never the hosted one.
 - On Ethereum and Gnosis you can have this browser work the coins out itself (a light client: the node proves
-  every answer). It says "Checked in this browser". If it can't prove an answer it says so in red: never the
+  every answer). It says nothing when the proof holds. If it can't prove an answer it says so in red: never the
   unchecked answer, never the simulator instead. On our site it's on without asking, softly (11-25): the simulator
   is still asked, and its answer is shown when the proof is late or can't be had. No red line, no real wait.
 - Balances on Ethereum and Gnosis are proven in this browser when the setting is on (Settings → Your node). A coin's
@@ -182,7 +182,7 @@ Button sizes (11-11):
   for your own node, "Slow node (Tor)…" for a .onion. A node over Tor is never a default: only an address typed
   into Settings → Your node, and saving one says "Much slower." `components/NetBar.tsx`, `lib/slow.ts`.
 - The real limits today: Alchemy (calls a second on our key), Safe's service (a quota shared with wedgie.dev), Zerion (positions), LI.FI (swap
-  prices, no key).
+  prices, an optional key).
 
 `node web/tools/same-check.mjs` fails on a list re-read slower than every 30 seconds.
 

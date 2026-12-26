@@ -31,7 +31,7 @@ Line numbers are from before the move.
 Details:
 
 - **One URL for every chain.** The chain goes in the body (`chainId`) or the query (`safes={safe}:{chainId}`).
-  No trailing slashes. The `svc()` helper (`share.ts:55`) builds a per-chain path today.
+  No trailing slashes. The `svc()` helper (`share.ts:55`) built a per-chain path before the move.
 - **Propose.** Send `safe`, `chainId` and a `signatures` array. Drop `sender`, `signature` and
   `contractTransactionHash`: the service works out the hash. `origin` becomes `originName` and `originUrl`.
   All signatures can go in the one call.

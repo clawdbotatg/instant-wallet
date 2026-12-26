@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { coinbaseLink, openBuyWindow } from "@/lib/buy";
+import { friendly } from "@/lib/friendly";
 import { leaveFor } from "@/lib/leave";
 import type { SafeAccount } from "@/lib/safe/state";
 import { BuyIcon, Net, ReceiveIcon, TokenIcon, stageLabel } from "../bits";
+import { ErrorLine } from "./WedgieButton";
 
 const AMOUNTS = [20, 50, 100, 500];
 
@@ -27,7 +29,7 @@ export function Buy({ account, onReceive, onOpened }: { account: SafeAccount; on
       leaveFor(await coinbaseLink(account, asset, dollars, () => setBusy("Opening Coinbase…")));
       setTimeout(() => setBusy(null), 5000); // still here: the app opened it over the wallet
     } catch (e: any) {
-      setErr(e.name === "NotAllowedError" ? "Cancelled." : e.message);
+      setErr(friendly(e));
       setBusy(null);
     }
   }
@@ -56,7 +58,7 @@ export function Buy({ account, onReceive, onOpened }: { account: SafeAccount; on
         <ReceiveIcon size={24} /> Send in crypto instead
       </button>
       <p className="fine">With Coinbase. Lands on <Net chainId={8453} />.</p>
-      {err && <span className="err">{err}</span>}
+      {err && <ErrorLine text={err} />}
     </div>
   );
 }

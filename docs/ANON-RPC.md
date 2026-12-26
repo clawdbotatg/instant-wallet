@@ -6,7 +6,7 @@
 
 Where the build differs from the plan below:
 - Any network, not Ethereum only: the save checks the node's chain id over Tor, same as a normal node.
-- The light client (Prove balances, Check it in this browser) also works over Tor: Colibri takes a custom `fetch`.
+- The light client (Prove balances, Run a light client) also works over Tor: Colibri takes a custom `fetch`.
   The prover (colibri-proof.tech) is still reached directly; it serves header proofs, not your address.
 - Uses viem `http()` with `fetchFn: torFetch()` (batches of 20, at most 6 requests at once, 60 s timeout), not `custom()`.
 - **Sends on a local copy** (local.instantwallet.io, `run-local.sh`): the page sends its Settings → Your node to

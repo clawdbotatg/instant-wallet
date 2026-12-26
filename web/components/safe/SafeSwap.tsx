@@ -329,9 +329,9 @@ export function SafeSwap({
     return () => {
       live = false;
     };
-  }, [best?.tx.data, signers.join(), itself, funded]);
-  // what the swap lands on this network pays the fee too: the fee is the batch's last call, after the swap (Martin
-  // 12-01: all in EURe on Gnosis, no xDAI or USDC, and no way back). Counted at the least the route may give.
+  }, [best?.tx.data, signers.join(), itself, funded, !!st]); // !!st: a price that lands before the wallet is read
+  // what the swap lands on this network pays the fee too: the fee is the batch's last call, after the swap (a Gnosis
+  // user, 12-01: all in EURe on Gnosis, no xDAI or USDC, and no way back). Counted at the least the route may give.
   const lands = landsFee(best, chainId);
   const feeHave = { usdc: BigInt(usdcHeld?.balance ?? "0") + lands.usdc, eth: BigInt(ethHeld?.balance ?? "0") + lands.eth };
   const feeToken: FeeToken = pickFee(fee, fromEth ? "eth" : fromUsdc ? "usdc" : null, feeHave, base ?? 0n);
@@ -341,7 +341,7 @@ export function SafeSwap({
   const spentInFeeToken = (feeToken === "usdc" && fromUsdc) || (feeToken === "eth" && fromEth) ? (base ?? 0n) : 0n;
   const relayShort = !itself && !!fee && feeBalance < spentInFeeToken + feeAmt;
   // CoW wins when it lands more (by enough to be worth its second Face ID), when nothing else has a route, or when
-  // the wallet has no coin for the relay's fee: CoW takes its cost out of the coin being sold (Martin 12-01)
+  // the wallet has no coin for the relay's fee: CoW takes its cost out of the coin being sold (a Gnosis user, 12-01)
   const cow = (!itself && routes?.cow) || null;
   const cowWins = !!cow && (!best || relayShort || BigInt(cow.toAmount) * 1000n > BigInt(best.toAmount) * 1003n);
   const route: SwapRoute | null = cowWins ? cow : best;
@@ -372,9 +372,11 @@ export function SafeSwap({
 
   useOfferMine(stage === "form" && !itself && canSelf && st?.deployed && route && route.via !== "cow" && !needsComputer && !quoting ? () => swap(true) : null);
 
+  const going = useRef(false); // a second tap while the wedgie connects or CoW is read is not a second swap
   async function swap(self = false) {
-    if (!route || !st || (!fee && !self && !itself && route.via !== "cow")) return;
+    if (!route || !st || (!fee && !self && !itself && route.via !== "cow") || going.current) return;
     if (route.until < Date.now()) return setTick(n => n + 1); // a stale price: get a fresh one first
+    going.current = true;
     setError(null);
     let wedgie: Wedgie | null = null;
     try {
@@ -409,6 +411,7 @@ export function SafeSwap({
       setStage("form");
       if (e instanceof Stale) setTick(n => n + 1); // a fresh price now
     } finally {
+      going.current = false;
       await wedgie?.close();
     }
   }

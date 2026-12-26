@@ -123,6 +123,8 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
   // (EXPECTATIONS #6). Our queue and the chain only: Safe's service has a quota (api/safe/svc).
   const wRef = useRef(w);
   wRef.current = w;
+  const validRef = useRef(valid);
+  validRef.current = valid;
   useEffect(() => {
     const look = async () => {
       const cur = wRef.current;
@@ -133,8 +135,11 @@ export function TxPage({ chainId, safe, code: inWallet }: { chainId: number; saf
       ]);
       if (nonce !== null) setChain(c => (c && c.nonce !== nonce ? { ...c, nonce } : c));
       const more = (queue.find(x => x.hash.toLowerCase() === cur.hash.toLowerCase())?.sigs ?? []).filter(s => !cur.sigs.some(x => eq(x.owner, s.owner)));
-      if (!more.length) return;
-      const ok = await checkSigs({ ...cur, sigs: more }).catch(() => []);
+      // and the ones on screen that never checked out: a read that failed as the page opened left them at "not
+      // signed" until a reload
+      const again = cur.sigs.filter(s => !validRef.current.some(x => eq(x.owner, s.owner)));
+      if (!more.length && !again.length) return;
+      const ok = await checkSigs({ ...cur, sigs: [...again, ...more] }).catch(() => []);
       setW(c => (c ? { ...c, sigs: [...c.sigs, ...more.filter(s => !c.sigs.some(x => eq(x.owner, s.owner)))] } : c));
       setValid(c => [...c, ...ok.filter(s => !c.some(x => eq(x.owner, s.owner)))]);
     };

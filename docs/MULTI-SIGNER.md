@@ -41,7 +41,7 @@ Same as the wedgie: clear signing (ERC-7730) first, then our own reader.
 
 A new descriptor of ours: add it in clear-descriptors (its CLAUDE.md), never in this repo.
 
-Home shows "Waiting for signatures" from the merged queue, under the balance, with the same words. Every tx (waiting or sent) gets the Safe{Wallet} button.
+Home shows "Waiting for signatures" from our queue and this browser (Safe's service is only asked on a tx's own page), under the balance, with the same words. Every tx (waiting or sent) gets the Safe{Wallet} button.
 
 ## Built (10-28)
 

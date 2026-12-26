@@ -1,6 +1,6 @@
 # Cards on Home (plan, 12-22, nothing built)
 
-One small card between Deposit / Apps and the coins. It offers one thing to do onchain, on behalf of an app.
+One small card between Buy / Apps and the coins. It offers one thing to do onchain, on behalf of an app.
 Built in: nobody can buy one, taps aren't tracked. The user pays any fee. The control says it, not a sentence
 (`EXPECTATIONS.md`, Words).
 

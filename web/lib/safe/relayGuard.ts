@@ -44,7 +44,10 @@ async function bump(key: string, ttlSec: number): Promise<number> {
   // the life first, then the count: INCR then EXPIRE left a counter that never expired if the second call failed,
   // and that IP or wallet was refused for good
   await kv(["SET", P + key, 0, "EX", ttlSec, "NX"]);
-  return Number(await kv(["INCR", P + key]));
+  const n = Number(await kv(["INCR", P + key]));
+  // the key ran out between the two calls: INCR made a new one with no life. Give it one
+  if (n === 1) await kv(["EXPIRE", P + key, ttlSec]).catch(() => {});
+  return n;
 }
 
 export async function flagged(key: string): Promise<boolean> {

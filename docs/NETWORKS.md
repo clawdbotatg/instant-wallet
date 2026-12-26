@@ -37,8 +37,8 @@ Swap's default "To" list on each network: its coin, USDC, and its most traded to
 
 The burner's native daily limit is about $100 of the coin (`nativeBudget` in `chains.ts`).
 
-Not set up yet: the DAO recovery wallet (dao.buidlguidl.eth) only exists on Base, Ethereum, Arbitrum, Optimism,
-Polygon, Gnosis. On the other 8 networks recovery won't work until that Safe is deployed there.
+The DAO recovery wallet (dao.buidlguidl.eth) is on all 14 networks, at the same address (`web/tools/deploy-dao.mts`;
+read on chain 12-25).
 
 ## Relay gas
 

@@ -29,11 +29,11 @@ with a passkey made on the real site. If it does, everything below is plumbing.
 | Reads: `/api/rpc`, portfolio, prices, NFTs via Alchemy (`ALCHEMY_API_KEY`) | Your own free Alchemy key, or your own node (Settings → Your node already exists, `docs/OWN-NODE.md`) |
 | The relay pays gas (`RELAYER_PRIVATE_KEY`) and takes a fee in the same tx | Your own relay key, funded by you. The fee goes to the relay's own address (`relayCore.ts`), so you pay yourself back: you only pay gas. Or skip it: "I'll pay the gas and execute" |
 | The store: Upstash (`RELAY_KV_*`): tx queue, names, rate limits | A file on disk (`KV_FILE`, set by run-local.sh) |
-| The simulator, sim.instantwallet.io | clear-sim on your computer (open source), set in Settings → Simulator. Or the light client on Ethereum and Gnosis |
+| The simulator, sim.instantwallet.io | iw-sim on your computer (open source), set in Settings → Simulator. Or the light client on Ethereum and Gnosis |
 | Words for a tx: `/api/explain` (EF registry + clear-descriptors from GitHub) | Same route, runs locally, from your own clones of the two repos |
 | Swaps: Uniswap on chain + LI.FI (`LIFI_API_KEY`) | Uniswap works with any node. LI.FI works without our key, with lower limits |
 | DeFi positions: Zerion (`ZERION_API_KEY`) | Your own positions service (iw-positions, started by run-local.sh): Aave, Spark, Compound, Morpho, Uniswap v3 from your node. Other protocols: your own Zerion key, or not shown |
-| Safe Transaction Service (other signers' signatures) | Public, works as is. `SAFE_API_KEY` optional |
+| Safe's Queue Service (other signers' signatures, `docs/SAFE-QUEUE.md`) | Public, works as is. `SAFE_API_KEY` optional |
 | WalletConnect | Public relay. Needs a WalletConnect project id (free) |
 | Names: `alice.inst.eth` (`NAME_SIGNER_KEY`, our gateway) | Reading names works through ENS. Giving out new names needs us: off locally |
 | Alerts (email, Telegram, push) and drops | Off locally |

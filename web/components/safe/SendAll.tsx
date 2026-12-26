@@ -66,6 +66,13 @@ export function SendAll({
   useEffect(() => setCanMine(hotAvailable()), []);
   const set = (chainId: number, r: Row) =>
     setRows((x) => ({ ...x, [chainId]: r }));
+  // A new To (or who pays) starts over: a fee still being fetched for the old one is dropped when it lands, so a row
+  // can never turn "ready" for an address that is no longer in the box. A row already signed stays: it is on its way.
+  const ask = useRef(0);
+  const startOver = () => {
+    ask.current++;
+    setRows((x) => Object.fromEntries(Object.entries(x).filter(([, r]) => r.stage === "busy" || r.stage === "done")));
+  };
   // a network stays listed once it's signed: emptied, it would drop out of `assets` and take "✓ Executed" with it
   const chains = [...new Set([...assets.map((a) => a.chainId), ...Object.keys(rows).map(Number).filter((id) => rows[id]?.stage === "busy" || rows[id]?.stage === "done")])];
   const self = !!to && to.toLowerCase() === account.address.toLowerCase();
@@ -78,7 +85,9 @@ export function SendAll({
       (a) => a.chainId === chainId && BigInt(a.balance) > 0n,
     );
     if (!st || !to) return;
-    const put = (r: Row) => (prev ? setRows((x) => (x[chainId]?.stage === "ready" && x[chainId]?.prepared === prev ? { ...x, [chainId]: r } : x)) : set(chainId, r));
+    const asked = ask.current;
+    const stale = () => ask.current !== asked;
+    const put = (r: Row) => stale() ? undefined : (prev ? setRows((x) => (x[chainId]?.stage === "ready" && x[chainId]?.prepared === prev ? { ...x, [chainId]: r } : x)) : set(chainId, r));
     if (!prev) set(chainId, { stage: "preparing" });
     try {
       const usdcAddr = chainById(chainId)?.usdc?.toLowerCase();
@@ -91,7 +100,7 @@ export function SendAll({
         const net = Object.fromEntries(held.map((a) => [a.asset, BigInt(a.balance)]));
         if (prev) return; // no fee to follow
         const prepared = await prepareOwners({ account, state: st, calls, signers, feeToken: "usdc", self: true, label: "Send everything" });
-        set(chainId, { stage: "ready", prepared, net });
+        if (!stale()) set(chainId, { stage: "ready", prepared, net });
         return;
       }
       const kind = await sendKind(account, st, "owners", signers);
@@ -134,7 +143,7 @@ export function SendAll({
       });
       put({ stage: "ready", prepared, net });
     } catch (e: any) {
-      if (!prev) set(chainId, { stage: "idle", error: friendly(e) }); // a quiet ask that failed: the one on screen stands
+      if (!prev && !stale()) set(chainId, { stage: "idle", error: friendly(e) }); // a quiet ask that failed: the one on screen stands
     }
   }
   const again = useRef<() => void>(() => {});
@@ -176,13 +185,13 @@ export function SendAll({
         <label>To</label>
         <AddressInput
           autoFocus={openFocus}
-          onChange={(a, name) => (setTo(a), setToName(name ?? null), setRows({}))}
+          onChange={(a, name) => (setTo(a), setToName(name ?? null), startOver())}
         />
         {self && <span className="err">That&apos;s this wallet.</span>}
       </div>
       {canMine && (
         <label className="row" style={{ gap: 8 }}>
-          <input type="checkbox" checked={mine} onChange={(e) => (setMine(e.target.checked), setRows({}))} />
+          <input type="checkbox" checked={mine} onChange={(e) => (setMine(e.target.checked), startOver())} />
           {FROM_MINE}
         </label>
       )}

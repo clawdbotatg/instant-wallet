@@ -569,7 +569,7 @@ Off by default; prototype + tests in `PQ-HYBRID.md`.
    (our contract, phase 4). The wait catches tricks, not thieves.
 6. ~~Travel lock~~ **Decided:** yes, in the same contract.
 7. ~~Paper share scheme~~ see #10. Still open: the physical kit (OPSEK sheet printed, or the cards and
-   tamper-evident serial-numbered bags from Austin's buddy; steel for fire?).
+   tamper-evident serial-numbered bags; steel for fire?).
 
 8. ~~If instantwallet.io dies~~ **Decided (Austin 10-05):** the passkey stops working; you replace it. Level 4:
    wedgie + hot swap it out (any Safe tool). Levels 1–3: burner + hot must both sign, so hot alone can't;
@@ -593,7 +593,7 @@ Off by default; prototype + tests in `PQ-HYBRID.md`.
 
 10. ~~Paper format~~ **Decided (Austin 10-05): a plain 24-word BIP-39 phrase on 3 cards, any 2 rebuild it.**
    Card 1 = words 1–16, card 2 = words 9–24, card 3 = words 1–8 + 17–24 (OPSEK's free sheet,
-   github.com/Opsek/seed-phrase-sheet, from Pablo Sabbatella on slop.computer). One card per tamper-evident
+   github.com/Opsek/seed-phrase-sheet, seen on slop.computer). One card per tamper-evident
    sealed bag. Simple, and it types straight into MetaMask. Trade-off accepted: one card leaks 16 words; the
    other 8 are ~2^88 guesses, each slow to check, so years-to-forever to brute force. Recovery address =
    MetaMask's standard first address (m/44'/60'/0'/0/0), no passphrase; the practice restore checks it in

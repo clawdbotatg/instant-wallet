@@ -360,21 +360,6 @@ export async function assertChallenge(credentialId: string | undefined, digest: 
   return { credentialId: a.credentialId, authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, ...parseDerSignature(a.signature) };
 }
 
-/** assertChallenge plus the PRF outputs for two caller-chosen salts (the post-quantum hybrid: lib/safe/pq). */
-export async function assertChallengePrf(credentialId: string | undefined, digest: Hex, first: Uint8Array, second: Uint8Array) {
-  const challenge = hexToBytes(digest) as Uint8Array<ArrayBuffer>;
-  if (challenge.length !== 32) throw new Error("digest must be 32 bytes");
-  const a = await assert(challenge, credentialId, { first, second });
-  return {
-    credentialId: a.credentialId,
-    authenticatorData: a.authenticatorData,
-    clientDataJSON: a.clientDataJSON,
-    ...parseDerSignature(a.signature),
-    prf: a.prf,
-    prfSecond: a.prfSecond,
-  };
-}
-
 /** What this device calls the passkey check, for every label: Face ID on an iPhone/iPad, Touch ID on a Mac, Windows
  * Hello on Windows, else Fingerprint. */
 export function bio(): string {

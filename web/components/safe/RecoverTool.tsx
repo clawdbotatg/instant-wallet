@@ -156,7 +156,7 @@ export function RecoverTool() {
             <Who plain address={newKey} chain={chainId} />
             <p className={checked ? "fine" : "err"}>
               {q?.get("owner") && q.get("owner")!.toLowerCase() === newKey.toLowerCase() ? "From a link. " : ""}
-              This key gets the wallet. Call the owner: check the picture and {newKey.slice(-4)} by voice.
+              This signer gets the wallet. Call the owner: check the picture and {newKey.slice(-4)} by voice.
             </p>
             <button className="btn wide" disabled={checked} onClick={() => setVoiced(newKey)}>
               {checked ? "Checked" : "I checked it by voice"}

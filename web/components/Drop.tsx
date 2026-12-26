@@ -29,7 +29,11 @@ export function Drop() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let c = normCode(decodeURIComponent(window.location.hash.slice(1)));
+    let raw = window.location.hash.slice(1);
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {} // /d#%: as typed
+    let c = normCode(raw);
     if (c.length >= 4) stashCode(c);
     else c = stashedCode() ?? "";
     // a card's code is its money: out of the address bar, a screenshot or a synced tab
@@ -43,9 +47,11 @@ export function Drop() {
     if (!code) return;
     setInfo(null);
     setMissing(null);
+    let live = true; // a slow answer for the last code never lands on this one
     fetch(`/api/drop?code=${code}${account ? `&wallet=${account.address}` : ""}`)
       .then(async r => {
         const j = await r.json();
+        if (!live) return;
         if (!r.ok) {
           if (r.status === 404) clearStash(); // no such code. Anything else (too many, our server) may pass
           setMissing(j.error || "That code didn't work.");
@@ -54,7 +60,10 @@ export function Drop() {
           if (j.closed) clearStash();
         }
       })
-      .catch(() => setMissing("Couldn't reach Instant Wallet. Check your connection."));
+      .catch(() => live && setMissing("Couldn't reach Instant Wallet. Check your connection."));
+    return () => {
+      live = false;
+    };
   }, [code, account, tries]);
 
   if (code === undefined || account === undefined) return null;

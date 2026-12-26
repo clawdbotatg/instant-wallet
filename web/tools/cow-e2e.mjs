@@ -22,7 +22,7 @@ await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").tap();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 60000 });
 const acct = await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));
 console.log("wallet", acct.address);
 const key = fs.readFileSync(os.homedir() + "/.instant-wallet-funder.key", "utf8").trim();

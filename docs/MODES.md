@@ -66,7 +66,7 @@ hand: a proof needs a prover and Colibri's is outside. Set your own prover and t
 | No external traffic | a setting | not there |
 | Your node over Tor | from your computer, no gateway | from the browser, through a gateway |
 | Page-visit counts (Plausible) | never loaded | on for now (to be removed) |
-| Drops, new names, alerts, Deposit | off | on |
+| Drops, new names, alerts, Buy | off | on |
 
 ## To do (not built)
 

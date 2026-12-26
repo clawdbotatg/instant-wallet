@@ -55,7 +55,9 @@ export async function GET(req: NextRequest) {
     if (q.length < 2) return NextResponse.json({ tokens: [] });
     const f = q.toLowerCase();
     // the local copy asks no LI.FI (its token list), only DexScreener
-    const [list, pairs] = await Promise.all([fromLocalCopy(req) ? [] : lifiList(chainId).catch(() => []), dexSearch(chainId, q).catch(() => [])]);
+    let failed = 0; // both lists down: the empty answer isn't kept
+    const miss = () => (failed++, []);
+    const [list, pairs] = await Promise.all([fromLocalCopy(req) ? (failed++, []) : lifiList(chainId).catch(miss), dexSearch(chainId, q).catch(miss)]);
 
     const found = new Map<string, Found>();
     const add = (t: Partial<Found> & { address: string }, liq = 0) => {
@@ -123,7 +125,7 @@ export async function GET(req: NextRequest) {
         }),
       )
     ).filter((t): t is Found => !!t);
-    return NextResponse.json({ tokens }, { headers: { "cache-control": "public, max-age=30" } });
+    return NextResponse.json({ tokens }, { headers: { "cache-control": failed === 2 ? "no-store" : "public, max-age=30" } });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || String(e) }, { status: 400 });
   }

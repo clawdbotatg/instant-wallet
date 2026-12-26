@@ -22,7 +22,7 @@ What Instant Wallet must always do. If a change breaks one, it doesn't ship. In 
 - A copy on your own computer with No external traffic on still shows the coins: the simulator on that computer
   runs it, from your node, with prices from your indexer. Never the hosted one.
 - On Ethereum and Gnosis you can have this browser work the coins out itself (a light client: the node proves
-  every answer). It says "Checked in this browser". If it can't prove an answer it says so in red: never the
+  every answer). It says nothing when the proof holds. If it can't prove an answer it says so in red: never the
   unchecked answer, never the simulator instead. On our site it's on without asking, softly (11-25): the simulator
   is still asked, and its answer is shown when the proof is late or can't be had. No red line, no real wait.
 - Balances on Ethereum and Gnosis are proven in this browser when the setting is on (Settings → Your node). A coin's
@@ -99,7 +99,7 @@ Where it lives: `WhatItDoes`, `<Money>`, `<Proven>`, clear-signing-safe-kit (`da
 | A copy on your own computer whose relay can't pay (empty, or not made) | Fund your relay (11-19): a tap that needs the relay opens the sheet: its address as a QR code, copy, what it has, "Send $1.00 from my wallet" (green), `<FromMine>` (dark). Funded, it closes itself and the send goes on. A fee read in the background doesn't open it: `<ErrorLine>` gets a green Fund your relay button. Every request to the relay goes through `relayJson()`. Never on our site | the node's words ("gas required exceeds allowance"), a relay request by hand |
 | A tap on a position | the app that knows it, in the frame, on its network (11-20): Earn opens on that place, on Withdraw, with a link to the place's own site; a site from the Apps list (Balancer, Superfluid) opens there. One rule, `appFor()`. No app knows it: its website, ↗ after its name | the website when one of our apps can open it |
 | A wallet's link | The address bar is the open wallet (11-23): `/0x…` at once, `/name.eth` once its name is known. It follows a new wallet, Switch account and sign out. A link to any Safe opens it: `/dao.buidlguidl.eth`. Paying someone is `/send/name.eth`. The old `?watch=` still opens and turns into the short one | `?watch=` in a link we make, a reload that opens another wallet than the one on screen |
-| Any Safe, opened by its address | It works like your own once this browser holds one of its signers (11-23): one of its passkeys or a connected browser wallet is found by itself; else Home has **Connect** (green, as on a tx page's signer row) in place of Deposit and Apps, and no Send. "Signs as" and that signer's `<Who>` at the top. Settings shows only what that Safe has: no daily limit, recovery, recovery alerts, invite link or Share unless they are on it. One rule: `canSign()`, `own()` (lib/safe/send.ts), `account.watch` | Send or Apps on a Safe you hold no signer for, recovery or a daily limit drawn on a Safe that has none, `credentialId === "watch"` checked by hand |
+| Any Safe, opened by its address | It works like your own once this browser holds one of its signers (11-23): one of its passkeys or a connected browser wallet is found by itself; else Home has **Connect** (green, as on a tx page's signer row) in place of Buy and Apps, and no Send. "Signs as" and that signer's `<Who>` at the top. Settings shows only what that Safe has: no daily limit, recovery, recovery alerts, invite link or Share unless they are on it. One rule: `canSign()`, `own()` (lib/safe/send.ts), `account.watch` | Send or Apps on a Safe you hold no signer for, recovery or a daily limit drawn on a Safe that has none, `credentialId === "watch"` checked by hand |
 | A wallet you hold a recovery address for, opened by its address | One red button on Home, **Recover this wallet** (11-23), when this browser holds a recovery address: one of its own wallets, a connected browser wallet, or a signer of a Safe that is one (the DAO). Also from the owner's recovery link (`/0x…?recover=<new signer>`), then the sheet has Connect. The sheet: their new signer, the check by voice, then one card per network: Start, `Ready <date>`, Finish. A Safe's Start is a transaction on that Safe for its other signers. `/recover` stays for the rest | The button on a wallet you can't recover, Start before the voice check, a second recover screen |
 | The main green button | Stays on screen (12-09): when rows that load above it push it down, the sheet or the page scrolls to it. One part does it for every screen, `<ButtonWatch>`. A button you scrolled away from is left alone | a green button half cut off at the bottom, a scroll written into one screen |
 | A button's words | One line (12-09). Too long for the button: less padding, then smaller letters (13px at the least), then two small lines, never more. `<ButtonWatch>` | words that wrap to three or four lines or spill out of the button, a font size set on one button |
@@ -182,7 +182,7 @@ Button sizes (11-11):
   for your own node, "Slow node (Tor)…" for a .onion. A node over Tor is never a default: only an address typed
   into Settings → Your node, and saving one says "Much slower." `components/NetBar.tsx`, `lib/slow.ts`.
 - The real limits today: Alchemy (calls a second on our key), Safe's service (a quota shared with wedgie.dev), Zerion (positions), LI.FI (swap
-  prices, no key).
+  prices, an optional key).
 
 `node web/tools/same-check.mjs` fails on a list re-read slower than every 30 seconds.
 
@@ -207,6 +207,26 @@ Button sizes (11-11):
   Settings → Mode.
 
 `docs/MODES.md`, `web/lib/mode.ts`, `npx tsx web/tools/mode-check.mts`.
+
+## 9. A decision is made once
+
+- One tap says what someone wants. The app does everything after that by itself, up to the place where it happens. The
+  next thing they touch is a new decision, never the same one again.
+- So: no screen or button whose only job is to go on ("Continue to…"), and nothing asked that was already picked, by us
+  or by the place we send them. Their choices go along in the link.
+- Before building a flow, list its taps. For each one: what does it decide that isn't known yet? Nothing: cut it.
+- When a step in the middle breaks the flow (a passkey, a slow answer, a blocked new tab), change how we get there.
+  Never hand the gap to the person as another tap.
+- The wallet never leaves (12-22). Another site opens in a window or a tab of its own, one they can close, with the
+  wallet still behind it. Never count on the other site to send them back. A window has to open on the tap itself: work
+  that comes first (a passkey) is done inside that window, on our page, which then goes on. `lib/buy.ts`, `/buy`.
+- Another tap is right only when there is something new to read or agree to (what you sign, a price that moved), or
+  when the browser itself won't go on without one.
+- A button is named for what the person wants, in their words, not for what the app does inside. Dollars in
+  is **Buy** (a bank card), never "Deposit". Someone who took the wrong door gets the right one there, dark gray: Buy
+  has "Send in crypto instead", which opens Receive.
+
+`node web/tools/same-check.mjs` fails a "Continue to" and a green button on a link we just made.
 
 ## Known gaps (2026-10-29)
 

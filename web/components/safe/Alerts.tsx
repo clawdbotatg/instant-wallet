@@ -79,14 +79,14 @@ export function Alerts({ account, toast }: { account: SafeAccount; toast: (m: st
     setError(null);
     try {
       const j = await change(account, ch);
-      if (j.link) setTgLink(j.link);
+      if (j.link) (setTgLink(j.link), window.open(j.link, "_blank")); // straight to Telegram, the wallet stays here; blocked (Safari, after the passkey): the button below
       if (done) toast(done);
       return true;
     } catch (e) {
       setError({ what, msg: friendly(e) });
       return false;
     } finally {
-      await load();
+      await load().catch(() => {}); // the buttons come back even when the re-read fails
       setBusy(null);
     }
   }
@@ -148,7 +148,7 @@ export function Alerts({ account, toast }: { account: SafeAccount; toast: (m: st
               <RemoveX disabled={!!busy} busy={busy === "tg"} label="Remove Telegram alerts" onClick={() => run("tg", { op: "telegram-off" }, "Telegram alerts off")} />
             </div>
           ) : tgLink ? (
-            <a className="btn btn-green wide" href={tgLink} target="_blank" rel="noreferrer">
+            <a className="btn wide" href={tgLink} target="_blank" rel="noreferrer">
               Open Telegram and tap Start
             </a>
           ) : (

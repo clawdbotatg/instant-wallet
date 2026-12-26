@@ -466,4 +466,3 @@ export function keyFromCode(code?: Hex): { x: Hex; y: Hex } | undefined {
 }
 
 export const salt = (): Hex => keccak256(toBytes(`${Date.now()}-${Math.random()}`));
-export { zeroAddress };

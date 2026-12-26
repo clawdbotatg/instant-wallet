@@ -285,7 +285,7 @@ function Manage({
       )}
       <div className="input">
         <input value={uri} onChange={e => setUri(e.target.value)} placeholder="wc:…" autoCapitalize="none" spellCheck={false} />
-        <button className="pill" disabled={!uri.startsWith("wc:")} onClick={() => onPair(uri.trim())}>
+        <button className="pill" disabled={!/^wc:/i.test(uri.trim())} onClick={() => onPair(uri.trim())}>
           Connect
         </button>
       </div>

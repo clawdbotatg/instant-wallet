@@ -10,7 +10,7 @@ Built 11-13, steps 1 to 4, behind Settings → Your node (11-24: on by default i
 ## What exists
 
 - `web/lib/safe/light.ts`: one Colibri client per network, `VerifiedOnly` (a failed proof throws). Used only for the
-  tx preview (`lightRun`), when Settings → your node → "Check it in this browser" is on (the default).
+  tx preview (`lightRun`), when Settings → your node → "Run a light client" is on (the default).
 - No prover (11-25): a local copy with `BEACON_URL_<chainId>` set (`run-local.sh` finds it) proves from your node
   alone, through `app/api/beacon`. Colibri's "local" mode: about 1.2 s a call in Node, against 0.3 to 0.6 s with the
   prover; in a browser, 50 coins proven 8 s after Home drew them. Checked against Alchemy and Colibri's beacon API

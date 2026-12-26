@@ -31,7 +31,7 @@ Line numbers are from before the move.
 Details:
 
 - **One URL for every chain.** The chain goes in the body (`chainId`) or the query (`safes={safe}:{chainId}`).
-  No trailing slashes. The `svc()` helper (`share.ts:55`) builds a per-chain path today.
+  No trailing slashes. The `svc()` helper (`share.ts:55`) built a per-chain path before the move.
 - **Propose.** Send `safe`, `chainId` and a `signatures` array. Drop `sender`, `signature` and
   `contractTransactionHash`: the service works out the hash. `origin` becomes `originName` and `originUrl`.
   All signatures can go in the one call.
@@ -82,5 +82,5 @@ envelopes), every call on the real service. All passed.
 - Safe's own SDK doing the split: https://github.com/safe-global/safe-core-sdk/pull/1454
 - Another project's move, small and readable: https://github.com/banteg/brownie-safe/pull/78
 - API keys and plan: https://developer.safe.global
-- The email: "Action required: migrate to the Safe Queue Service by 19 January 2027", from pro@safe.global,
-  2026-11-24, in Austin's ethereum.org inbox.
+- The email: "Action required: migrate to the Safe Queue Service by 19 January 2027", from Safe,
+  2026-11-24.

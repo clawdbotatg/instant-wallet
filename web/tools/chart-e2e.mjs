@@ -28,7 +28,7 @@ const assets = [
 await page.route("**/api/portfolio*", r => r.fulfill({ json: { totalUsd: assets.reduce((t, a) => t + (a.usd ?? 0), 0), assets } }));
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").click();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 60000 });
 
 // Home: the price small under the name, the day's move beside it
 const row = page.locator(".asset").first();
@@ -79,7 +79,7 @@ await page.screenshot({ path: `${OUT}/chart-4-swap.png` });
 const asks = [];
 page.on("request", r => r.url().includes("/api/chart") && asks.push(r.url()));
 await page.goto(`${APP}/`);
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 60000 });
 await page.locator(".asset").first().locator(".change").waitFor({ timeout: 10000 });
 await page.locator(".asset").first().tap();
 await page.locator(".coin-chart svg").waitFor({ timeout: 10000 });
@@ -87,7 +87,7 @@ await page.getByRole("button", { name: "1Y", exact: true }).tap();
 await page.waitForTimeout(1500);
 ok((await page.locator(".coin-chart svg").count()) === 1 && asks.length === 0, `after a reload the move and the lines come from the device: ${asks.length} asks`);
 await page.goto(`${APP}/`);
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 60000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 60000 });
 await page.getByRole("button", { name: "Send or scan" }).tap();
 await page.waitForTimeout(1500);
 ok((await page.locator(".coin-chart").count()) === 0, "Send opened from its own button has no chart");

@@ -29,15 +29,15 @@ with a passkey made on the real site. If it does, everything below is plumbing.
 | Reads: `/api/rpc`, portfolio, prices, NFTs via Alchemy (`ALCHEMY_API_KEY`) | Your own free Alchemy key, or your own node (Settings → Your node already exists, `docs/OWN-NODE.md`) |
 | The relay pays gas (`RELAYER_PRIVATE_KEY`) and takes a fee in the same tx | Your own relay key, funded by you. The fee goes to the relay's own address (`relayCore.ts`), so you pay yourself back: you only pay gas. Or skip it: "I'll pay the gas and execute" |
 | The store: Upstash (`RELAY_KV_*`): tx queue, names, rate limits | A file on disk (`KV_FILE`, set by run-local.sh) |
-| The simulator, sim.instantwallet.io | clear-sim on your computer (open source), set in Settings → Simulator. Or the light client on Ethereum and Gnosis |
+| The simulator, sim.instantwallet.io | iw-sim on your computer (open source), set in Settings → Simulator. Or the light client on Ethereum and Gnosis |
 | Words for a tx: `/api/explain` (EF registry + clear-descriptors from GitHub) | Same route, runs locally, from your own clones of the two repos |
 | Swaps: Uniswap on chain + LI.FI (`LIFI_API_KEY`) | Uniswap works with any node. LI.FI works without our key, with lower limits |
 | DeFi positions: Zerion (`ZERION_API_KEY`) | Your own positions service (iw-positions, started by run-local.sh): Aave, Spark, Compound, Morpho, Uniswap v3 from your node. Other protocols: your own Zerion key, or not shown |
-| Safe Transaction Service (other signers' signatures) | Public, works as is. `SAFE_API_KEY` optional |
+| Safe's Queue Service (other signers' signatures, `docs/SAFE-QUEUE.md`) | Public, works as is. `SAFE_API_KEY` optional |
 | WalletConnect | Public relay. Needs a WalletConnect project id (free) |
 | Names: `alice.inst.eth` (`NAME_SIGNER_KEY`, our gateway) | Reading names works through ENS. Giving out new names needs us: off locally |
 | Alerts (email, Telegram, push) and drops | Off locally |
-| Deposit (Coinbase Onramp, `CDP_API_KEY_*`) | Off locally |
+| Buy (Coinbase Onramp, `CDP_API_KEY_*`) | Off locally |
 
 ## Phone, app, extension
 
@@ -61,7 +61,7 @@ with a passkey made on the real site. If it does, everything below is plumbing.
    `run-local.sh` sets it.
 3. **A "Local" mark**: none (Austin, 11-19). The address bar says it.
 4. **Hide what can't work locally**: done, by keys, not by name (`/api/features`, `lib/features.ts`): no Coinbase keys →
-   Deposit opens Receive; no alert keys → no Recovery alerts box; no `NAME_SIGNER_KEY` → no name pencil. Drops: /d and /drops are not found on a local copy, and a scanned drop code is not read as one.
+   no Buy button (the address pill opens Receive); no alert keys → no Recovery alerts box; no `NAME_SIGNER_KEY` → no name pencil. Drops: /d and /drops are not found on a local copy, and a scanned drop code is not read as one.
 5. **Your own relay**: done. Settings → Your relay (only on a local copy, `components/safe/LocalRelay.tsx`,
    `app/api/local/relay`), or `npm run relay-key`. Makes the key in `.env.local`, shows its address and balances.
 6. **Offline words**: done. run-local.sh clones the EF registry and clear-descriptors into ~/.instantwallet-local

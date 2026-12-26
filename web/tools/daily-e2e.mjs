@@ -27,7 +27,7 @@ await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").click();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 const safe = (await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")))).address;
 cast(`rpc anvil_setBalance ${safe} 0x6F05B59D3B20000`); // 0.5 ETH
 // 100 USDC (FiatToken keeps balances in slot 9)
@@ -97,7 +97,7 @@ ok((await frame.getByRole("button", { name: "Stop", exact: true }).count()) === 
 
 // ---- off is in Revoke
 await page.goto(`${APP}/`);
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 30000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 30000 });
 await page.getByRole("button", { name: "Apps" }).click();
 await page.getByRole("button", { name: /^Revoke/ }).click();
 const off = page.getByRole("button", { name: "Turn off standing orders", exact: true });

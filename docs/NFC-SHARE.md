@@ -1,6 +1,6 @@
 # Share crypto (QR or NFC card)
 
-**Now (10-24, Austin):** Tap your address → **Share crypto** → pick a network → any token → amount → **QR code** (save or
+**Now (10-24, Austin):** Settings, at the bottom → **Share crypto** → pick a network → any token → amount → **QR code** (save or
 print) or **NFC card** (iOS app only) → **Fund it**. The key is kept in `iw.cards` before the QR / card exists;
 money moves last. A token other than USDC or the native coin also gets a little of the coin for gas, and the
 claim page (`Claim.tsx`) has the card send those tokens itself (found via `/api/portfolio`), then sweeps the rest.
@@ -48,7 +48,7 @@ Copy how `window.wedgieDrive` works in `InstantWallet/WebView.swift`.
 - `project.yml`:
   - Info: `NFCReaderUsageDescription: Instant Wallet writes claim links to NFC cards.`
   - Entitlements file: `com.apple.developer.nfc.readersession.formats` = `[NDEF]`.
-- Apple developer portal: turn on **NFC Tag Reading** for `io.instantwallet` (team XX7QP5899Z). Austin may need to do
+- Apple developer portal: turn on **NFC Tag Reading** for `io.instantwallet`. Austin may need to do
   this by hand. Without it the build fails to sign.
 - Update the comment block at the top of `WebView.swift` and the README.
 - Never lock the tag. Locking is permanent.

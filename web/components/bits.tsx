@@ -546,9 +546,11 @@ export function AmountBox({
   const toCoin = (u: string) => (u && price && isFinite(Number(u)) ? (Number(u) / price).toFixed(Math.min(decimals, 8)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : "");
   // an amount this box didn't type (Max, a filled-in request, a limit as it stands): its dollars follow it
   const own = useRef<string | null>(null);
+  const priced = useRef(!!price); // and a price that arrives after the amount: the box turned to dollars and showed none
   useEffect(() => {
-    if (value === own.current) return;
+    if (value === own.current && priced.current === !!price) return;
     own.current = value;
+    priced.current = !!price;
     setUsdIn(toUsd(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, !!price]);
@@ -1005,7 +1007,7 @@ export function TokenIcon({
   return (
     <span className="token" style={{ width: size, height: size }}>
       {i < sources.length ? (
-        <img src={sources[i]} alt="" width={size} height={size} onError={() => setI(i + 1)} />
+        <img src={sources[i]} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setI(i + 1)} />
       ) : (
         <span className="letter" style={{ fontSize: size * 0.42 }}>
           {symbol.slice(0, 1)}
@@ -1390,10 +1392,12 @@ export function GearIcon({ size = 26 }: { size?: number }) {
   );
 }
 
-export function DepositIcon({ size = 20 }: { size?: number }) {
+/** A bank card: buying crypto with dollars (Austin 12-22). */
+export function BuyIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 5v14M5 12h14" />
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M2.5 10h19M6.5 15h4" />
     </svg>
   );
 }

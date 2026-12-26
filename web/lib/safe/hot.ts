@@ -1,6 +1,7 @@
 import { type Address, type Hex, getAddress } from "viem";
 import { type SafeTx, type Sig, ecdsaSig, safeMessageTypedData, safeTxTypedData } from "./core";
 import { CHAINS, chainById, publicClient } from "../chains";
+import { Late } from "./sending";
 
 /**
  * The hot wallet: MetaMask, Rainbow, any browser wallet. It only ever signs Safe transactions and Safe messages as
@@ -89,7 +90,7 @@ export async function connectHot(expect?: Address[]): Promise<Address> {
 async function onChain(p: Provider, chainId: number) {
   // MetaMask refuses typed data for a chain other than the one it's on
   const want = "0x" + chainId.toString(16);
-  const on = await p.request({ method: "eth_chainId" }).catch(() => want);
+  const on = await p.request({ method: "eth_chainId" }).catch(() => null); // couldn't ask: switch anyway, never assume it's on the right one
   if (on === want) return;
   try {
     await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: want }] });
@@ -237,7 +238,7 @@ export async function hotBatch(chainId: number, from: Address, calls: { to: Addr
     if ((s.status === 200 || s.status === "CONFIRMED") && hash) return hash;
     if (typeof s.status === "number" && s.status >= 400) throw new Error(`It failed${hash ? ` on chain (${hash.slice(0, 10)}…)` : " in the wallet"}.`);
   }
-  throw new Error("The wallet didn't say it went out in 3 minutes. Check the wallet's activity.");
+  throw new Late("The wallet didn't say it went out in 3 minutes. Check the wallet's activity."); // Late: it may be out, never back to Sign
 }
 
 /** A site's message signed by `from` itself, a plain address (a wallet opened to watch): the wallet that holds it

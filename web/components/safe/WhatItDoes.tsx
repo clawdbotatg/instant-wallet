@@ -7,7 +7,7 @@ import { Money, Raw, WhatFor, Who, Words, FeeOf } from "../bits";
 import { txRows } from "@/lib/safe/raw";
 import { WARN, describe, ours, relayFee } from "@/lib/safe/describe";
 import { type Line, type Src, type Told, heardAll, intents, srcOf, warnsOf } from "@/lib/safe/intents";
-export { type Line, type Src, intents };
+export { type Line, intents };
 import type { Call } from "@/lib/safe/core";
 import { type Sim, asSafeTx, lightOn, moves, simulate } from "@/lib/safe/sim";
 import { MARKS } from "clear-signing-safe-kit";

@@ -39,7 +39,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", {
 });
 await page.goto(`${APP}/`);
 await page.getByText("Create wallet").click();
-await page.getByText("Deposit", { exact: true }).waitFor({ timeout: 20000 });
+await page.getByText("Apps", { exact: true }).waitFor({ timeout: 20000 });
 const safe = (await page.evaluate(() => JSON.parse(localStorage.getItem("iws.account")))).address;
 setUsdc(safe, 50_000_000n);
 cast(`rpc anvil_setBalance ${safe} 0x16345785D8A0000`); // 0.1 ETH: a fee in ETH if the card picks it

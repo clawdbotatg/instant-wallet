@@ -23,7 +23,7 @@ if (isLocal()) clearFrom("/clear/");
  *   {"type":"safe_data","at":<bytes so far>,"hex":"..."} -> {"type":"safe_data","have":n}, then safe_sign with data "@".
  * Clear signing (safe-24+, hello's safe_clear = the data tag it trusts): the ERC-7730 bundle for the tx goes first, in
  * pieces, {"type":"safe_clear","at","hex"} -> {"type":"safe_clear","have":n}; the next safe_sign shows the calls it
- * names (lib/safe/clear.ts). Any error answer carries {"type":"error","error":".."}: we always show its text.
+ * names (the bundle is made by clear-signing-safe-kit). Any error answer carries {"type":"error","error":".."}: we always show its text.
  *
  * In the Instant Wallet iPhone app there's no serial port: the app gives the page window.wedgieDrive, and the same
  * requests go as files on the wedgie's WEDGIE drive (docs/WEDGIE-PHONE.md, the app's WebView.swift). The drive

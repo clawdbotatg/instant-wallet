@@ -146,7 +146,7 @@ More nodes: add `RPC_URL_<chainId>=<url>` lines to `web/.env.local` (`RPC_URL_84
 
 Optional free keys, same file. Settings → **Off on this copy** lists the ones you're missing:
 
-- Deposit with Coinbase: `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET` (portal.cdp.coinbase.com)
+- Buy with Coinbase: `CDP_API_KEY_ID`, `CDP_API_KEY_SECRET` (portal.cdp.coinbase.com)
 - Earn and borrow positions: `ZERION_API_KEY` (developers.zerion.io)
 - Shared transactions in Safe{Wallet} too: `SAFE_API_KEY` (developer.safe.global). Without it they still work here.
 
@@ -177,7 +177,7 @@ mkcert's root certificate can vouch for any site on your computer. Its key never
 ## Read
 
 - `EXPECTATIONS.md`: what the wallet must always do. Read it first.
-- `docs/FIX-LIST.md`: what's known to be wrong, to fix one at a time.
+- `docs/FIX-LIST.md`: what was known to be wrong, fixed one at a time. All 49 are done (12-21).
 - `docs/MODES.md`: mountain man (your own computer, as CROPS as possible) and finance bro (our site, smooth).
 - `docs/CROPS.md`: the plan from quick sends to full self-custody, against EF's high-CROPS wallet criteria.
 - `docs/SAFE-APP.md`: what's built, the relay, the tests.

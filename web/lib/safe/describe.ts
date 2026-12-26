@@ -102,7 +102,7 @@ export function describe(chainId: number, safe: Address, c: Call): string {
   const usdc = chainById(chainId)?.usdc;
   const o = ours(chainId, c);
   if (o) return o;
-  // the words with amounts come from the server (/api/explain, lib/safe/urWords.ts); this is the fallback
+  // the words with amounts come from the server (/api/explain, clear-signing-safe-kit); this is the fallback
   if (sel === "0x3593564c" || sel === "0x24856bc3") return UNISWAP.some(u => eq(u, c.to)) ? "Swap on Uniswap" : `Swap through ${addr(c.to)}`;
   if (d === "0x") return `Send ${amount(formatUnits(c.value, 18))} ${sym} to ${addr(c.to)}`;
 

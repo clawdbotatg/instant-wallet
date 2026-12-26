@@ -34,8 +34,15 @@ export async function POST(req: NextRequest) {
   const old = await getContacts(wallet);
   // what this change does to the saved contacts: run on a fresh read, under the wallet's lock (changeContacts)
   let edit: ((c: Contacts) => void) | undefined;
-  const removed = (what: string) =>
-    notify(wallet, old, "Your recovery alerts changed", `${what} on your Instant Wallet ${wallet}. If this wasn't you, someone has your passkey: check your signers in the app.`);
+  // Only called when something really went (review 12-25: every push-off mailed the saved address, removed or not,
+  // and signing in is free). And one address gets 10 of these a day: past that the other channels still hear.
+  const removed = async (what: string) =>
+    notify(
+      wallet,
+      old.email && (await tooManyOf("alertgone", old.email, 10, 86400)) ? { ...old, email: undefined } : old,
+      "Your recovery alerts changed",
+      `${what} on your Instant Wallet ${wallet}. If this wasn't you, someone has your passkey: check your signers in the app.`,
+    );
   let link: string | undefined;
   switch (ch.op) {
     case "email": {
@@ -49,7 +56,7 @@ export async function POST(req: NextRequest) {
       break;
     }
     case "email-off":
-      await removed("Email alerts were turned off");
+      if (old.email) await removed("Email alerts were turned off");
       edit = c => void delete c.email;
       break;
     case "telegram": {
@@ -60,7 +67,7 @@ export async function POST(req: NextRequest) {
       break;
     }
     case "telegram-off":
-      await removed("Telegram alerts were turned off");
+      if (old.telegram) await removed("Telegram alerts were turned off");
       edit = c => void delete c.telegram;
       break;
     case "push": {
@@ -70,7 +77,7 @@ export async function POST(req: NextRequest) {
       break;
     }
     case "push-off":
-      await removed("Notifications were turned off on a device");
+      if (old.push?.some(p => p.endpoint === ch.endpoint)) await removed("Notifications were turned off on a device");
       edit = c => void (c.push = (c.push ?? []).filter(p => p.endpoint !== ch.endpoint));
       break;
     case "test":

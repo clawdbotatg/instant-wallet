@@ -1,7 +1,7 @@
 # Fully local: your node, nothing else
 
 The plan for a copy of Instant Wallet that talks only to your own Ethereum node, with the same screens.
-`docs/LOCAL-MODE.md` is step one (the local copy itself, done). This is everything after it. Plan only.
+`docs/LOCAL-MODE.md` is step one (the local copy itself, done). This is everything after it. Built so far: the indexer, positions, the apps and the simulator on your computer (marked below).
 
 ## The goal
 
@@ -21,14 +21,14 @@ and the server may only reach your node (and localhost).
 | A coin's price over time (`/api/chart`: its chart, the 24-hour move) | Alchemy's price history | **indexer** (`/history`): its own prices, written down every 5 minutes since it started. Nothing from before that; an archive node could fill it in (not built) |
 | Positions (`/api/positions`) | Zerion | **positions service** (`POSITIONS_URL`, 0.1 built 12-12): Aave, Spark, Compound, Morpho, Uniswap v3 on Ethereum, Base, Arbitrum, Optimism. Not yet: Aerodrome, Uniswap v4, Curve |
 | Coin names, decimals | `alchemy_getTokenMetadata` | `eth_call` on the coin (already the fallback in `/api/explain`) |
-| Simulation (coins in and out) | clear-sim | your node: `eth_simulateV1` / `debug_traceCall` |
+| Simulation (coins in and out) | iw-sim | your node: `eth_simulateV1` / `debug_traceCall` |
 | Swap quotes | Uniswap's QuoterV2 on chain, LI.FI | Uniswap's Quoter contract on your node; cross-chain stays LI.FI (off when local) |
 | Earn, Borrow, Stake, ENS, Morpho apps | instant-wallet-apps.vercel.app | your own copy at `https://local.instantwallet.io:4174` (run-local.sh, built 11-25). Still outside, and blocked when No external traffic is on: Morpho's API, LI.FI (cbETH, rETH), ENS's index |
 | Apps icons, coin logos | debank, GitHub raw, coingecko... | packed into the repo, fetched once by run-local.sh |
 | Balance proofs | Colibri | not needed: it's your node |
 | Tx words, wedgie words, shared queue | | done (local clones, local store) |
 
-Never local: Deposit (Coinbase), new names (signed by instantwallet.io), WalletConnect (Reown's relay: the
+Never local: Buy (Coinbase), new names (signed by instantwallet.io), WalletConnect (Reown's relay: the
 extension connects sites without it).
 
 ## Each service is its own repo
@@ -42,7 +42,7 @@ and instantwallet.io moves onto them (in place of Alchemy and Zerion) once they'
 | `iw-indexer` | Alchemy balances, transfers, NFTs, prices |
 | `iw-positions` | Zerion |
 | `iw-quotes` (not built) | nothing yet: same-chain quotes already come from Uniswap's QuoterV2 on chain |
-| clear-sim (exists) | pointed at your node |
+| iw-sim (exists) | pointed at your node |
 | instant-wallet-apps (exists) | run beside the wallet: run-local.sh clones, builds and serves it (its `tools/serve.mjs`) |
 
 ## New repo 1: the indexer (`clawdbotatg/iw-indexer`): 0.1 built 11-14
@@ -111,7 +111,7 @@ local).
 2. **The test**: `tools/local-e2e.mjs` with `LOCAL_ONLY=1` blocks every request that isn't localhost or the node
    (browser: Playwright route; server: a fetch guard) and fails on any. Then: balances, Activity, a price, a send,
    a swap, an Earn deposit and its position, all on a fork.
-3. **Simulation on your node** (clear-sim with your node's URL), icons packed, instant-wallet-apps started by run-local.sh.
+3. **Simulation on your node** (iw-sim with your node's URL), icons packed, instant-wallet-apps started by run-local.sh.
 4. **run-local.sh** clones and starts each service repo, like it does the descriptor repos.
 
 ## Order

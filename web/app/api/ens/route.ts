@@ -48,10 +48,11 @@ export async function GET(req: NextRequest) {
       }
       if (n) return NextResponse.json({ address, name: n, avatar: `/api/avatar?name=${encodeURIComponent(n)}` }, keep); // the picture comes through us (/api/avatar); a name with none gets a 404 there and shows its blockie
       // no ENS name of its own: its inst.eth name (it can be renamed, so brief)
-      const mine = await namesOf(address).catch(() => null);
+      let down = false; // the store couldn't be asked: "no name" then is not kept 5 minutes for everyone
+      const mine = await namesOf(address).catch(() => ((down = true), null));
       if (mine) return NextResponse.json({ address, name: fullName(mine.n), avatar: null }, brief);
       const who = (await whoIs(chain ?? 1, address).catch(() => null)) ?? (chain && chain !== 1 ? await whoIs(1, address).catch(() => null) : null);
-      return NextResponse.json({ address, name: who, avatar: null }, brief);
+      return NextResponse.json({ address, name: who, avatar: null }, down ? { headers: { "Cache-Control": "no-store" } } : brief);
     }
     return NextResponse.json({ error: "name or address required" }, { status: 400 });
   } catch (e: any) {

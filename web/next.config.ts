@@ -14,9 +14,9 @@ const config: NextConfig = {
   async headers() {
     // Not on the routes that set their own (under `next start` these win over a route's): /api/safe/queue
     // (wedgie.dev/safe shares that queue), /api/ens/gw (any wallet asks it), and two that serve pictures, whose own
-    // policy also says no frames.
+    // policy also says no frames. And what an AI reads (docs/AI.md): /api/ai, /mcp, /skill.md, /llms.txt, open to any site.
     return [
-      { source: "/:path((?!api/safe/queue|api/ens/gw).*)", headers: [{ key: "Access-Control-Allow-Origin", value: "https://instantwallet.io" }] },
+      { source: "/:path((?!api/safe/queue|api/ens/gw|api/ai/|mcp$|skill\\.md$|llms\\.txt$).*)", headers: [{ key: "Access-Control-Allow-Origin", value: "https://instantwallet.io" }] },
       // No site may put the wallet in a frame (audit 11-13): a page could frame /tx/<chain>/<safe>#<tx> with a
       // decoy over Sign, and one Face ID signed it. The wallet frames its apps; nothing frames the wallet.
       { source: "/:path((?!api/avatar|api/local/img).*)", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] },

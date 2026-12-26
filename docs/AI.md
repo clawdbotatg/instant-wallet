@@ -4,6 +4,30 @@ Austin, 2026-12-22. Nothing here is built yet. Step one of "talk to your wallet"
 computer, Claude or ChatGPT in the cloud) can find your wallet, read it, and set things up in it. You press the green
 button. Later our own chat uses the same tools.
 
+## Built so far (on stage, not live)
+
+2026-12-26, branch `ai`, https://stage.instantwallet.io. Goes to `main` on Austin's word.
+
+- `/skill.md` and `/llms.txt`: what an AI reads first (`web/lib/ai/skill.ts`). Written for the copy it's on.
+- Five tools, `GET /api/ai/<tool>` (`web/lib/ai/tools.ts`): `wallet`, `contract`, `read`, `try`, `history`. All GET, so
+  an AI that can only open a link can use them.
+- The same five as an MCP server at `/mcp`.
+- Settings → **Connect your AI**: copies "Read <this copy>/skill.md. My wallet is alice.inst.eth (0x…)."
+- Limits on our site: 300 an hour a caller, 300 an hour a wallet, 20,000 a day for everyone. None on a copy on your own
+  computer: it reads your own node.
+- `IW=<a running copy> npx tsx web/tools/ai-check.mts`: 19 checks on the real chain, FOLD among them.
+
+Not built: `why` as one call (the skill file teaches the steps instead), the simulator's coins in and out for `try`,
+the set of questions a fresh AI must answer, links for a swap or any calls (3), everything from 4 on. Source comes
+from Sourcify only.
+
+Decided since the plan (Austin 12-22):
+
+- The token (4) takes no Face ID and no setup: Connect your AI copies the line with it in. It can only ask.
+- Whose node and simulator: the copy's own. On your own computer, yours. On our site, ours, limited, and the skill
+  file tells the AI so ("take it easy").
+- New work goes to stage first.
+
 ## The rules
 
 1. **The agent never signs.** It sets a transaction up. The wallet shows it as it shows any other: its own words, the

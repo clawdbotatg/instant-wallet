@@ -10,6 +10,7 @@ import { LocalOff } from "./LocalOff";
 import { isLocal } from "@/lib/local";
 import { useFeatures } from "@/lib/features";
 import { SimSetting } from "./SimSetting";
+import { ConnectAi } from "./ConnectAi";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type Address, type Hex, encodeFunctionData, formatUnits, zeroAddress } from "viem";
 import { brainKey, isXdai, oldBurnerKey } from "@/lib/brand";
@@ -948,6 +949,8 @@ export function Keys({
           Install the app or extension
         </a>
       )}
+
+      <ConnectAi address={account.address} toast={toast} />
 
       {/* the whole wallet on your own computer, if this site is ever gone: README "Run it fully local" */}
       <a

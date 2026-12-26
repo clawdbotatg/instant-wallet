@@ -64,9 +64,9 @@ Writable lasts until unplug. Next plug-in: the bookmark still works, knock again
   its top. If not: "That's not your wedgie", and don't keep the bookmark **or its path** (a wrong pick saved
   as the start folder sent every later picker to iCloud). Check on every poll too: a bookmark kept before
   the check existed that isn't the drive gets forgotten, and the person picks again.
-- The drive mounted at
-  `/private/var/mobile/Library/LiveFiles/com.apple.filesystems.userfsd/F5842556-5B7B-36D1-96CA-F5201A446FCD`
-  on Austin's iPhone. The id is probably the FAT volume ID in drive.bin (the same on every wedgie), but that's
+- The drive mounted under
+  `/private/var/mobile/Library/LiveFiles/com.apple.filesystems.userfsd/<an id>`
+  on the test iPhone. The id is probably the FAT volume ID in drive.bin (the same on every wedgie), but that's
   seen on one phone only. Setting `directoryURL` to that path did nothing (tested): it opened iCloud.
 
 ## Reading and writing the drive (Swift)

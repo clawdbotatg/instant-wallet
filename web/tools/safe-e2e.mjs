@@ -425,7 +425,7 @@ await cdp2.send("WebAuthn.addVirtualAuthenticator", {
 await page2.goto(`${APP}/`);
 await page2.getByText("Recover a wallet").tap();
 await page2.getByPlaceholder("Your wallet: 0x… or name.eth").fill(acct.address);
-await page2.getByText("Make a new signer").tap();
+await page2.getByRole("button", { name: "Make a new signer" }).tap();
 await page2.getByText("Waiting for recovery").waitFor({ timeout: 30000 });
 await page2.screenshot({ path: `${OUT}/s12-waiting-for-recovery.png` });
 const acct2 = await page2.evaluate(() => JSON.parse(localStorage.getItem("iws.account")));

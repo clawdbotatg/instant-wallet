@@ -1,4 +1,4 @@
-import { type Address, type Hex, getAddress, hashTypedData, isAddress, slice, zeroAddress } from "viem";
+import { type Address, type Hex, getAddress, hashTypedData, isAddress, recoverAddress, recoverMessageAddress, slice, zeroAddress } from "viem";
 import { publicClient } from "../chains";
 import { type SafeTx, type Sig, abi, encodeSignatures, safeTxHash } from "./core";
 import { callsOf, describe } from "./describe";
@@ -220,7 +220,21 @@ export async function dropTx(w: Waiting, s: Sig) {
   window.dispatchEvent(new CustomEvent("iw:txdropped", { detail: w.hash.toLowerCase() }));
 }
 
-/** Which of these signatures the Safe takes as its owners' (one eth_call each). */
+/** Who a signature is from, as the server's queue works it out: the signer in r for a contract or approved-hash
+ *  signature, else the key that signed the hash. Null: not a kind of signature a Safe takes. */
+async function signerOf(hash: Hex, sig: Hex): Promise<Address | null> {
+  try {
+    if ((sig.length - 2) / 2 < 65) return null;
+    const v = Number(BigInt(slice(sig, 64, 65)));
+    if (v === 0 || v === 1) return getAddress(slice(sig, 12, 32));
+    if (v > 30) return await recoverMessageAddress({ message: { raw: hash }, signature: (slice(sig, 0, 64) + (v - 4).toString(16)) as Hex });
+    if (v === 27 || v === 28) return await recoverAddress({ hash, signature: slice(sig, 0, 65) });
+  } catch {}
+  return null;
+}
+
+/** Which of these signatures the Safe takes as its owners' (one eth_call each), each from the signer it is listed
+ *  under: a link can list one good signature under two names, and the Safe only says "a signer signed this". */
 export async function checkSigs(w: Waiting): Promise<Waiting["sigs"]> {
   const pc = publicClient(w.chainId);
   const data = await pc.readContract({
@@ -230,16 +244,18 @@ export async function checkSigs(w: Waiting): Promise<Waiting["sigs"]> {
     args: [w.tx.to, w.tx.value, w.tx.data, w.tx.operation, 0n, 0n, 0n, zeroAddress, zeroAddress, w.tx.nonce],
   });
   const ok = await Promise.all(
-    w.sigs.map(s =>
-      pc
+    w.sigs.map(async s => {
+      const by = await signerOf(w.hash, s.signature);
+      if (!by || by.toLowerCase() !== s.owner.toLowerCase()) return false;
+      return pc
         .readContract({ address: w.safe, abi: abi.safeTxData, functionName: "checkNSignatures", args: [w.hash, data, s.signature, 1n] })
         .then(() => true)
         .catch((e: any) => {
           // the Safe said no. A read that failed says nothing about the signature
           if (e?.walk?.((x: any) => x?.name === "ContractFunctionRevertedError")) return false;
           throw e;
-        }),
-    ),
+        });
+    }),
   );
   return w.sigs.filter((_, i) => ok[i]);
 }
@@ -259,7 +275,11 @@ export function headline(w: Pick<Waiting, "chainId" | "safe" | "tx" | "label">):
 export function openTx(w: Waiting) {
   const link = txLink(w);
   const ev = new CustomEvent("iw:tx", { detail: { chainId: w.chainId, safe: w.safe, code: link.split("#")[1] }, cancelable: true });
-  if (window.dispatchEvent(ev)) location.assign(link);
+  if (!window.dispatchEvent(ev)) return;
+  // on a tx's own page the next tx (a Reject, the one ahead) differs only after the #: that loads nothing by itself
+  const here = location.pathname === new URL(link).pathname;
+  location.assign(link);
+  if (here) location.reload();
 }
 
 /** The link: /tx/<chain>/<safe>#<tx and signatures>. Opened anywhere, it brings the tx with it. */

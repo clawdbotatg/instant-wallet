@@ -17,7 +17,7 @@ This is a list of things we **could** do later. None of it is decided or schedul
 ## Where we stand
 
 Good: open source (MIT), clear signing with simulated coins, a hardware signer (the wedgie), recovery with your own
-addresses, your own node on every network, a standard Safe (opens in Safe{Wallet}), no analytics, no swap fee,
+addresses, your own node on every network, a standard Safe (opens in Safe{Wallet}), page-visit counts only (Plausible, no cookies; to be removed), no swap fee,
 EIP-5792 batches, ENS, one balance across 14 networks.
 
 Bad: no audit, no bug bounty, no private sends, the DAO can replace your keys after 7 days by

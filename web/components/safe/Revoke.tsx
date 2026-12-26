@@ -175,7 +175,7 @@ export function Revoke({ account, assets, states, bare, onDone, onRefresh, onPol
       )}
       {canMine && all.length > 0 && (
         <label className="row" style={{ gap: 8 }}>
-          <input type="checkbox" checked={mine} onChange={e => (setMine(e.target.checked), setRows({}))} />
+          <input type="checkbox" checked={mine} disabled={Object.values(rows).some(r => r?.stage === "preparing" || r?.stage === "busy")} onChange={e => (setMine(e.target.checked), setRows({}))} />
           {FROM_MINE}
         </label>
       )}

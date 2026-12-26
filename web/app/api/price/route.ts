@@ -19,6 +19,7 @@ export async function GET(req: Request) {
     const key = process.env.ALCHEMY_API_KEY;
     const network = alchemyNetwork(id);
     const out: Record<string, number> = {};
+    let failed = false; // a read that failed is never kept: an empty answer here reads as "no price" for a minute
     if (key && network && list.length) {
       const j = await fetch(`https://api.g.alchemy.com/prices/v1/${key}/tokens/by-address`, {
         method: "POST",
@@ -29,12 +30,13 @@ export async function GET(req: Request) {
       })
         .then(r => r.json())
         .catch(() => null);
+      failed = !Array.isArray(j?.data);
       for (const d of j?.data ?? []) {
         const v = Number(d?.prices?.find((p: any) => p.currency === "usd")?.value);
         if (Number.isFinite(v) && v > 0) out[String(d.address).toLowerCase()] = v;
       }
     }
-    return NextResponse.json({ usd: out }, { headers: { "Cache-Control": "public, max-age=60" } });
+    return NextResponse.json({ usd: out }, { headers: { "Cache-Control": failed ? "no-store" : "public, max-age=60" } });
   }
   const usd = await nativeUsd(id).catch(() => 0);
   // a price we couldn't get (0) is never kept: the next ask tries again

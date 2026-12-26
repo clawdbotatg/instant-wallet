@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   if (await tooMany(req, "onramp", 60, 3600)) return Response.json({ error: "Too many. Wait a bit." }, { status: 429 }); // per IP, every instance
-  const b = await req.json().catch(() => ({}));
+  const b = (await req.json().catch(() => null)) ?? {};
   const asset = b.asset === "ETH" ? "ETH" : "USDC";
   const dollars = Math.min(10_000, Math.max(1, Math.round(Number(b.dollars) || 50)));
   const who = await passkeyOwner(req, b, "onramp", (address, ts) => onrampChallenge(address, asset, ts));

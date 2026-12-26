@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { type BuyCoin, coinbaseLink } from "@/lib/buy";
+import { friendly } from "@/lib/friendly";
 import { leaveFor } from "@/lib/leave";
 import { type SafeAccount, loadAccount } from "@/lib/safe/state";
 import { BuyIcon, stageLabel } from "../bits";
+import { ErrorLine } from "./WedgieButton";
 
 /**
  * The window Buy opens (lib/buy.ts): the passkey at once, then Coinbase, with the coin and dollars picked in the wallet
@@ -26,7 +28,7 @@ export function BuyWindow() {
       window.opener = null; // the site we go to gets no hold on the wallet's page
       leaveFor(url);
     } catch (e: any) {
-      setErr(e.name === "NotAllowedError" ? "Cancelled." : e.message);
+      setErr(friendly(e));
       setBusy(null);
     }
   }
@@ -41,7 +43,11 @@ export function BuyWindow() {
     }
     const p = { account, asset: q.get("asset") === "ETH" ? "ETH" as const : "USDC" as const, dollars: Math.round(Number(q.get("dollars"))) || 50 };
     setPick(p);
-    if (window.opener) go(p); // opened by the wallet's Buy: that tap was the decision. A link from elsewhere waits for one
+    // opened by the wallet's Buy: that tap was the decision. A link from elsewhere, or another site's window.open,
+    // waits for a tap: reading another site's opener throws.
+    let ours = false;
+    try { ours = !!window.opener && window.opener.location.origin === window.location.origin; } catch {}
+    if (ours) go(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -54,7 +60,7 @@ export function BuyWindow() {
             {busy ?? <><BuyIcon size={24} /> Buy ${pick.dollars} of {pick.asset}</>}
           </button>
         )}
-        {err && <span className="err">{err}</span>}
+        {err && <ErrorLine text={err} />}
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ import { parse } from "@/lib/parse";
 import { openWalletConnect } from "@/lib/walletconnect";
 import { transfer } from "@/lib/safe/core";
 import type { Quote } from "@/lib/safe/fee";
-import { type FeeToken, type Signer, type Stage, Late, Shared, asItself, budgetSend, feeCalls, feeCoinNames, getQuote, itselfSend, ownersSend, pickFee, plan, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
+import { type FeeToken, type Signer, type Stage, Late, Shared, asItself, budgetSend, feeCalls, feeMoved, feeCoinNames, getQuote, itselfSend, ownersSend, pickFee, plan, sendKind, queueNote, signThenQueue, signerLabel, signerOptions, usesWedgie } from "@/lib/safe/send";
 import { hotAvailable } from "@/lib/safe/hot";
 import type { ChainState, SafeAccount } from "@/lib/safe/state";
 import { Wedgie, wedgieSupported } from "@/lib/safe/wedgie";
@@ -128,18 +128,19 @@ export function SafeSend({
     return () => {
       live = false;
     };
-  }, [signers.join(), stage]);
+  }, [signers.join(), stage, quote?.kind]); // quote?.kind: the first fee lands after this ran (Back, then Review, with other signers picked)
   // the fee follows gas while you look at it (EXPECTATIONS #6): the same kind of send, asked again every 15 s.
   // Not once signing starts: what you signed is what's shown.
-  const live = useRef({ stage, kind: quote?.kind });
-  live.current = { stage, kind: quote?.kind };
+  const live = useRef({ stage, kind: quote?.kind, quote });
+  live.current = { stage, kind: quote?.kind, quote };
   useEffect(() => {
     if (stage !== "review") return;
     const t = setInterval(() => {
       const k = live.current.kind;
       if (document.hidden || !k) return;
       getQuote(chainId, k)
-        .then(q => live.current.stage === "review" && live.current.kind === k && setQuote(q))
+        // the one on screen stands until the fee has really moved, as on Send everything: Sign doesn't blink
+        .then(q => live.current.stage === "review" && live.current.kind === k && (!live.current.quote || feeMoved(live.current.quote, q)) && (fit.current(q), setQuote(q)))
         .catch(() => {});
     }, 15_000);
     return () => clearInterval(t);
@@ -162,7 +163,7 @@ export function SafeSend({
       if (itself) return;
       if (!st || !asset || base === null) return setEarly(true); // Review before the wallet was read: asked as soon as it is
       const q = await quoteFor(base);
-      if (asking.current === n) setQuote(q);
+      if (asking.current === n) (fit.current(q), setQuote(q));
     } catch (e: any) {
       if (asking.current === n) setError(friendly(e));
     }
@@ -205,6 +206,17 @@ export function SafeSend({
 
   // Max: the whole balance, less the fee when the fee is paid in this same token
   const [maxing, setMaxing] = useState(false);
+  // The amount Max put in the box. A later fee (Review asks again, and gas moves) is taken out of the same balance, so
+  // Max never ends on "Not enough … for this plus the fee". Typing any other amount ends it.
+  const maxed = useRef<string | null>(null);
+  const fit = useRef((_q: Quote) => {});
+  fit.current = (q: Quote) => {
+    if (!asset || itself || maxed.current === null || maxed.current !== amountIn || !(sendingUsdc || sendingEth)) return;
+    const left = BigInt(asset.balance) - BigInt(sendingUsdc ? q.feeUsdc : q.feeEth);
+    const t = formatUnits(left > 0n ? left : 0n, asset.decimals);
+    maxed.current = t;
+    setAmountIn(t);
+  };
   const picked = useRef(pick);
   picked.current = pick;
   async function max() {
@@ -227,6 +239,7 @@ export function SafeSend({
     }
     if (amt < 0n) amt = 0n;
     const t = formatUnits(amt, asset.decimals);
+    maxed.current = t;
     setAmountIn(t);
   }
 
@@ -277,8 +290,10 @@ export function SafeSend({
   const [canSelf, setCanSelf] = useState(false);
   useEffect(() => setCanSelf(hotAvailable()), [stage]);
 
+  const going = useRef(false); // a second tap while the wedgie connects is not a second send
   async function send(self = false) {
-    if (!resolved || !asset || base === null || !st || !p) return;
+    if (!resolved || !asset || base === null || !st || !p || going.current) return;
+    going.current = true;
     setError(null);
     let wedgie: Wedgie | null = null;
     try {
@@ -301,6 +316,7 @@ export function SafeSend({
       setError(friendly(e));
       if (!(e instanceof Late)) setStage("review"); // it's out: no second Sign, it could pay twice
     } finally {
+      going.current = false;
       await wedgie?.close();
     }
   }

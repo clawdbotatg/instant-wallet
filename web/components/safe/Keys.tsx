@@ -137,6 +137,14 @@ export function Keys({
   // The confirm replaces the step's own button, in place.
   type Ready = { label: ReactNode; note?: ReactNode; p: Prepared; after?: () => void; close?: () => Promise<void>; settled?: (s: ChainState) => boolean };
   const [pending, setPending] = useState<({ what: string } & Ready) | null>(null);
+  // Close on Add a wedgie with its Sign waiting: the change goes too, or every button in Settings stays off behind
+  // the closed sheet and the wedgie's port stays held
+  const closeWedgieAdd = async () => {
+    setWedgieAdd(false);
+    if (pending?.what !== "wedgie") return; // another change, made ready before the sheet opened, stays
+    await pending.close?.();
+    setPending(null);
+  };
   useRequote(pending?.p, p => setPending(r => r && { ...r, p }), !!busy);
   // closed with a Sign waiting: let the wedgie go (its port stays taken otherwise)
   const open = useRef(pending);
@@ -738,13 +746,13 @@ export function Keys({
                 </div>
               )}
               {wedgieAdd && !st.hasWedgie && (
-                <Sheet onClose={() => !busy && setWedgieAdd(false)}>
+                <Sheet onClose={() => !busy && closeWedgieAdd()}>
                   <div className="stack">
                     <div className="keyrow" style={{ padding: 0 }}>
                       <h2 className="row" style={{ gap: 8 }}>
                         <WedgieIcon size={34} /> Add a wedgie
                       </h2>
-                      <button className="btn btn-sm" onClick={() => setWedgieAdd(false)} disabled={!!busy}>Close</button>
+                      <button className="btn btn-sm" onClick={closeWedgieAdd} disabled={!!busy}>Close</button>
                     </div>
                     <WedgiePanel
                       account={account}

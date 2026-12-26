@@ -25,7 +25,7 @@ still sign.
   Safari: it only allows them for a home-screen app). A job reads every listed wallet's recovery on every chain every
   5 min (`.github/workflows/alerts.yaml` → `/api/alerts/check`) and sends once, then once more in the last day.
   Changing them takes Face ID (P-256 checked on the server, the key must own the wallet), and the old contacts are
-  told. `web/lib/alerts.ts`; test `web/tools/alerts-check.mts`. Env: `ALERT_MAIL_USER` + `ALERT_MAIL_PASS` (wedgie@buidlguidl.com, Gmail app password, same as wedgie.dev),
+  told. `web/lib/alerts.ts`; test `web/tools/alerts-check.mts`. Env: `ALERT_MAIL_USER` + `ALERT_MAIL_PASS` (a Gmail app password, the same sender as wedgie.dev),
   `TELEGRAM_BOT_TOKEN` + `TELEGRAM_BOT_NAME` + `TELEGRAM_WEBHOOK_SECRET` (setWebhook: see the route),
   `NEXT_PUBLIC_VAPID_KEY` + `VAPID_PRIVATE_KEY`. A channel without its env is hidden.
 - **Each chain is its own Safe** (same address): level up per chain (Keys has a chain picker).
@@ -64,7 +64,7 @@ still sign.
 |---|---|---|
 | Solidity, Base fork (levels 1/2/4, recovery, groups) | `cd packages/foundry && BASE_RPC_URL=… forge test --match-path 'test/safe/*'` (libs: `git submodule update --init`) | 38 tests |
 | TS address math = chain | `cd web && npx tsx tools/safe-check.mts <base rpc>` | ok |
-| Full UI journey, fork (virtual passkey, fake MetaMask, fake wedgie) | `tools/safe-e2e.mjs` (setup in its header) | 27/27 on Base and on Ethereum forks |
+| Full UI journey, fork (virtual passkey, fake MetaMask, fake wedgie) | `tools/safe-e2e.mjs` (setup in its header) | 47/47 on a Base fork (12-25, `SKIP_LIFI=1`) |
 | Relay defences, fork | `tools/safe-relay-check.mts` | 10/10 on both forks and against the live relay (Base) |
 | WalletConnect, fork (scan a site's QR, 6492/1271 signatures, a 2-call batch, a call into the wallet refused) | `tools/safe-wc-e2e.mjs` | 12/12 on Base |
 | The local copy (run-local.sh): passkey for instantwallet.io from local.instantwallet.io, a send through your own relay, one from your browser wallet, words, store | `cd web && node tools/local-e2e.mjs` (Base fork; header) | 15/15 (11-14) |

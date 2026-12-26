@@ -66,7 +66,7 @@ export function Recover({ account, parties, newSigner, onRefresh }: { account: S
           <Who plain address={newKey} />
           <p className={checked ? "fine" : "err"}>
             {from && from.toLowerCase() === newKey.toLowerCase() ? "From a link. " : ""}
-            This key gets the wallet. Call the owner: check the picture and {newKey.slice(-4)} by voice.
+            This signer gets the wallet. Call the owner: check the picture and {newKey.slice(-4)} by voice.
           </p>
           <button className="btn wide" disabled={checked} onClick={() => setVoiced(newKey)}>
             {checked ? "Checked" : "I checked it by voice"}

@@ -10,7 +10,6 @@
 # Alchemy key (not needed with a node: Enter skips it).
 set -euo pipefail
 cd "$(dirname "$0")"
-ROOT="$PWD"
 
 NAME=local.instantwallet.io
 DIR="$HOME/.instantwallet-local"

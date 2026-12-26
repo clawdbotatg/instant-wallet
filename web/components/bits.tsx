@@ -546,9 +546,11 @@ export function AmountBox({
   const toCoin = (u: string) => (u && price && isFinite(Number(u)) ? (Number(u) / price).toFixed(Math.min(decimals, 8)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : "");
   // an amount this box didn't type (Max, a filled-in request, a limit as it stands): its dollars follow it
   const own = useRef<string | null>(null);
+  const priced = useRef(!!price); // and a price that arrives after the amount: the box turned to dollars and showed none
   useEffect(() => {
-    if (value === own.current) return;
+    if (value === own.current && priced.current === !!price) return;
     own.current = value;
+    priced.current = !!price;
     setUsdIn(toUsd(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, !!price]);
@@ -1005,7 +1007,7 @@ export function TokenIcon({
   return (
     <span className="token" style={{ width: size, height: size }}>
       {i < sources.length ? (
-        <img src={sources[i]} alt="" width={size} height={size} onError={() => setI(i + 1)} />
+        <img src={sources[i]} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setI(i + 1)} />
       ) : (
         <span className="letter" style={{ fontSize: size * 0.42 }}>
           {symbol.slice(0, 1)}

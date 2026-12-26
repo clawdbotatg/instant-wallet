@@ -43,8 +43,11 @@ export async function GET() {
       missed.push(id);
     } else {
       await stash(fresh ? `sent:${id}` : `soon:${id}`, "1", KEEP);
+      if (fresh && soon) await stash(`soon:${id}`, "1", KEEP).catch(() => {}); // first seen in its last day: that one alert is both
       sent.push(id);
     }
   }
-  return NextResponse.json({ wallets: list.length, sent, missed, errors }, { status: missed.length || unread.length ? 500 : 200 });
+  // this answer is public (anyone can ask, and the workflow's log is open): a mail server's refusal can name an address
+  const safe = errors.map(e => e.replace(/[^\s<>"']+@[^\s<>"']+/g, "(address)"));
+  return NextResponse.json({ wallets: list.length, sent, missed, errors: safe }, { status: missed.length || unread.length ? 500 : 200 });
 }

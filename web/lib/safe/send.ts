@@ -1,6 +1,7 @@
 import { type Address, type Hash, type Hex, zeroAddress } from "viem";
 import { chainById, codeOnce, publicClient } from "../chains";
-import { relayJson } from "./relayFund";
+import { RelayEmpty, relayJson } from "./relayFund";
+import { Late } from "./sending";
 import {
   type Call,
   type SafeTx,
@@ -148,29 +149,38 @@ export function feeCall(q: Quote, token: FeeToken): Call {
 }
 
 async function post(body: { chainId: number; [k: string]: unknown }): Promise<Hash> {
+  // No answer (the connection dropped, or a gateway gave up waiting) is not a no: the relay may have sent it. Never
+  // back to Sign on that (review 12-25).
+  const lost = () => new Late("Lost the connection. Check Activity before you send it again.");
   const { ok, status, j } = await relayJson(body.chainId, "/api/safe/relay", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+  }).catch(e => {
+    throw e instanceof RelayEmpty ? e : lost();
   });
+  if (!ok && !j.error && status >= 502) throw lost();
   if (!ok) throw new Error(j.error === "fee too low" ? "Gas went up while you signed. Try again." : j.error || `relay: ${status}`);
   return j.hash;
 }
 
-/** Sent, and not on chain after 3 minutes. It can still land: a screen never goes back to Sign on this (a daily-limit
- * send signed again is a second payment). It used to say "Cancelled." with Sign live (review 12-21). */
-export class Late extends Error {
-  constructor(message = "Slow to land. Check Activity before you send it again.") {
-    super(message);
-  }
-}
+export { Late };
 
 export async function waitFor(chainId: number, hash: Hash) {
-  const rc = await publicClient(chainId)
-    .waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 1500 })
-    .catch(e => {
-      throw e?.name === "WaitForTransactionReceiptTimeoutError" ? new Late() : e;
-    });
+  // It is out. Only the network saying it failed brings Sign back: a read that fails (a phone that lost its signal
+  // for a moment, another app in front) is asked again until the 3 minutes are up, then it is Late (review 12-25:
+  // any read error but the timeout went back to Sign with the first send still on its way).
+  const end = Date.now() + 180_000;
+  let rc: Awaited<ReturnType<ReturnType<typeof publicClient>["waitForTransactionReceipt"]>>;
+  for (;;) {
+    try {
+      rc = await publicClient(chainId).waitForTransactionReceipt({ hash, timeout: Math.max(1500, end - Date.now()), pollingInterval: 1500 });
+      break;
+    } catch (e: any) {
+      if (e?.name === "WaitForTransactionReceiptTimeoutError" || Date.now() > end - 3000) throw new Late();
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
   if (rc.status !== "success") throw new Error("It failed on the network. Nothing moved.");
   // it may have set this wallet's ENS name (the ENS app): useName re-reads the wallet's own name, past every cache
   try {

@@ -89,3 +89,12 @@ export function onSending(on: (landed: boolean) => void) {
   window.addEventListener(EVT, h);
   return () => window.removeEventListener(EVT, h);
 }
+
+/** Sent, and not on chain after 3 minutes (or its answer never came). It can still land: a screen never goes back to
+ * Sign on this (a daily-limit send signed again is a second payment). It used to say "Cancelled." with Sign live
+ * (review 12-21). Here, not in send.ts, so hot.ts can throw it too. */
+export class Late extends Error {
+  constructor(message = "Slow to land. Check Activity before you send it again.") {
+    super(message);
+  }
+}

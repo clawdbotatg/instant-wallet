@@ -86,7 +86,7 @@ export function Alerts({ account, toast }: { account: SafeAccount; toast: (m: st
       setError({ what, msg: friendly(e) });
       return false;
     } finally {
-      await load();
+      await load().catch(() => {}); // the buttons come back even when the re-read fails
       setBusy(null);
     }
   }

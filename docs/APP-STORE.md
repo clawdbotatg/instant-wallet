@@ -2,11 +2,7 @@
 
 ## Built (2026-10-28)
 
-<<<<<<< HEAD
-The **Apps** button (where Swap was) opens a list. Swap is first (then ENS, Austin 12-22) and opens our own sheet. Everything else is a Safe App
-=======
-The **Apps** button (where Swap was) opens a list. Swap and Revoke are our own screens, in the same frame as the rest (12-25: was "our own sheet"). Everything else is a Safe App
->>>>>>> origin/main
+The **Apps** button (where Swap was) opens a list. Swap is first, then ENS (Austin 12-22). Swap and Revoke are our own screens, in the same frame as the rest (12-25: was "our own sheet"). Everything else is a Safe App
 in a full-screen frame, talking to the wallet on one network (picker in the frame's top bar). There's also a box to
 paste any Safe App's link.
 
